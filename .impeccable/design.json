@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "project": "API Mystifier",
+  "world": "Swiss Industrial Specification & Equipment Catalog",
+  "seedReference": "seed:8bdf6b4fa8b4aa6d",
+  "tokens": {
+    "color": {
+      "bg": "#eef0f4",
+      "bgAlt": "#e3e7ef",
+      "surface": "#f9fafc",
+      "bay": "#11141b",
+      "bayHeader": "#181c26",
+      "ink": "#111318",
+      "inkBody": "#2d323e",
+      "inkMuted": "#4b5262",
+      "border": "#c5ccd8",
+      "borderStrong": "#1a1d24",
+      "vermilion": "#c81e1e",
+      "cobalt": "#123b7a",
+      "emerald": "#0d6b4f",
+      "emeraldBay": "#34d399",
+      "brass": "#8a5200",
+      "brassBay": "#fbbf24"
+    },
+    "typography": {
+      "display": "Archivo",
+      "sans": "Source Sans 3",
+      "mono": "JetBrains Mono",
+      "baseSizePx": 16
+    },
+    "radius": {
+      "xs": "2px",
+      "sm": "4px",
+      "md": "6px",
+      "lg": "10px"
+    },
+    "breakpoints": {
+      "tablet": "1120px",
+      "stack": "920px",
+      "mobile": "680px"
+    }
+  },
+  "surfaces": [
+    "web/index.html",
+    "web/marketplace.html",
+    "web/blog.html"
+  ]
+}

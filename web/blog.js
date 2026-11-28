@@ -178,7 +178,7 @@
   const crtBtn = document.getElementById("btnToggleCrt");
   if (crtBtn) {
     crtBtn.addEventListener("click", () => {
-      document.body.classList.toggle("crt-on");
+      document.body.classList.toggle("high-contrast-print");
     });
   }
 })();

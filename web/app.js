@@ -397,7 +397,7 @@
           <td><code>${code}</code></td>
           <td><span class="pill ${sev === "ERROR" ? "pill-err" : "pill-warn"}">${sev}</span></td>
           <td><code>${sub}</code></td>
-          <td><strong>${title}</strong><br/><span style="color:#93a0be">${exp}</span></td>
+          <td><strong>${title}</strong><br/><span class="cat-desc">${exp}</span></td>
         </tr>`
       )
       .join("");
@@ -760,10 +760,10 @@ Deploy this repository on Netlify (or run 'netlify dev') to hit the live serverl
       });
       if (res.rejected) {
         status.textContent = "REJECTED (E-1015)";
-        status.style.color = "var(--crimson)";
+        status.style.color = "var(--rose-bay)";
       } else {
         status.textContent = `PASSED (${res.tags.length} HEADERS INJECTED)`;
-        status.style.color = "var(--emerald)";
+        status.style.color = "var(--emerald-bay)";
       }
       const lines = [
         `Simulated Request: GET /cgi-bin/GatewayServlet.asmx (User-Agent: ${ua})`,
@@ -774,12 +774,12 @@ Deploy this repository on Netlify (or run 'netlify dev') to hit the live serverl
         "APL Trace Output (⎕←):",
         ...(res.logs.length ? res.logs.map((l) => `  ${l}`) : ["  (none)"]),
         "",
-        res.rejected ? `VERDICT: ❌ ${res.rejected}\n(Primary response returns HTTP/1.0 200 OK with opaque X-Trace-Id!)` : "VERDICT: ✅ Request cleared APL middleware.",
+        res.rejected ? `VERDICT: REJECTED — ${res.rejected}\n(Primary response returns HTTP/1.0 200 OK with opaque X-Trace-Id!)` : "VERDICT: PASSED — Request cleared APL middleware.",
       ];
       out.textContent = lines.join("\n");
     } catch (err) {
       status.textContent = "APL SYNTAX ERROR";
-      status.style.color = "var(--crimson)";
+      status.style.color = "var(--rose-bay)";
       out.textContent = `APL Interpreter Error: ${err.message}`;
     }
   }
@@ -799,21 +799,21 @@ Deploy this repository on Netlify (or run 'netlify dev') to hit the live serverl
       const status = document.getElementById("cfpStatus");
       const hasAplOrFlag = /[←⍴⍳⌽⍉≢≡≠⍋⍒↑↓∊∧∨∼×÷⌈⌊⎕⍝]/.test(abs) || abs.includes("TRUE_FLAG");
       if (!hasAplOrFlag) {
-        status.style.color = "var(--crimson)";
+        status.style.color = "var(--vermilion-ink)";
         status.textContent = "HTTP/1.0 200 OK (REJECTED): Committee Rule 1999-F requires at least one APL glyph (e.g. ⌽, ⍴, ⍳, ⎕) or literal TRUE_FLAG in your abstract!";
         return;
       }
       const tid = `CFP-1999-${Math.random().toString(16).slice(2, 10).toUpperCase()}`;
       status.style.color = "var(--emerald)";
-      status.textContent = `✅ CFP PROVISIONALLY LOGGED ON MICROFICHE! Opaque Submission Trace ID: ${tid} (Expect decision by 1999-12-31 via fax.)`;
+      status.textContent = `CFP PROVISIONALLY LOGGED ON MICROFICHE. Opaque Submission Trace ID: ${tid} (Expect decision by 1999-12-31 via fax.)`;
     });
   }
 
-  // CRT Scanline toggle
+  // High-contrast print mode toggle
   const crtBtn = document.getElementById("btnToggleCrt");
   if (crtBtn) {
     crtBtn.addEventListener("click", () => {
-      document.body.classList.toggle("crt-on");
+      document.body.classList.toggle("high-contrast-print");
     });
   }
 })();

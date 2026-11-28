@@ -85,7 +85,7 @@
         <div class="cart-empty">
           <div style="margin-bottom:10px">Your Form 88-B cart is currently empty.</div>
           <button id="btnAddStarterBundle" type="button" class="btn btn-secondary btn-sm">
-            + Load Recommended Starter Kit (ESB-9000 + TYPE-APL)
+            + Load Starter Kit (ESB-9000 + APL)
           </button>
         </div>
       `;
@@ -294,7 +294,7 @@
           showReceipt(
             `<div><strong>FORM 88-B HARDWARE ORDER CONFIRMED</strong></div>
              <div>Order Trace ID: <strong>${data.orderId}</strong> · Items: <strong>${data.itemCount}</strong> · Total: <strong>$${Number(data.total).toLocaleString("en-US")}</strong></div>
-             <div style="margin-top:6px;color:#cbd5e1">${dispatchLine}</div>
+             <div style="margin-top:6px;color:var(--ink-body)">${dispatchLine}</div>
              <div class="order-receipt-actions">
                <a class="btn btn-primary btn-sm" href="${data.mailtoUrl}">Open Pre-Filled Email to ${data.recipient}</a>
              </div>`
@@ -323,7 +323,7 @@
   const crtBtn = document.getElementById("btnToggleCrt");
   if (crtBtn) {
     crtBtn.addEventListener("click", () => {
-      document.body.classList.toggle("crt-on");
+      document.body.classList.toggle("high-contrast-print");
     });
   }
 })();
