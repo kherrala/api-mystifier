@@ -789,110 +789,31 @@ Deploy this repository on Netlify (or run 'netlify dev') to hit the live serverl
   runAplSandbox();
 
   // =========================================================================
-  // 7. Fake Hardware Appliance Marketplace (Form 88-B Requisition Cart)
+  // 7. MYSTICON '26 Conference Call For Papers Form
   // =========================================================================
-  const hwCart = [];
-  function renderCart() {
-    const total = hwCart.reduce((acc, item) => acc + item.price, 0);
-    const summary = document.getElementById("hwCartSummary");
-    if (hwCart.length === 0) {
-      summary.textContent = "Form 88-B Hardware Requisition Cart: 0 appliances ($0) — Fax transmission fee: $499";
-    } else {
-      summary.textContent = `Form 88-B Cart: ${hwCart.length} appliance(s) ($${total.toLocaleString()} + $499 fax fee) — Items: ${hwCart.map((i) => i.sku).join(", ")}`;
-    }
-  }
-  document.querySelectorAll(".hw-add").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      hwCart.push({ sku: btn.dataset.sku, price: Number(btn.dataset.price) });
-      renderCart();
-    });
-  });
-  document.getElementById("btnClearCart").addEventListener("click", () => {
-    hwCart.length = 0;
-    renderCart();
-  });
-  document.getElementById("btnSubmitCart").addEventListener("click", () => {
-    if (hwCart.length === 0) {
-      alert("Form 88-B rejected (E-4002): Add at least one esoteric hardware appliance first!");
-      return;
-    }
-    const ref = `FAX-88B-${Math.random().toString(16).slice(2, 10).toUpperCase()}`;
-    alert(`📠 FORM 88-B QUEUED FOR MAINFRAME PROCUREMENT!\n\nRequisition Trace ID: ${ref}\nEstimated delivery: 2–3 fiscal quarters via armored tape van.\n(Zero actual money was charged; your CFO is safe.)`);
-  });
-
-  // =========================================================================
-  // 8. 22-Article Enterprise Blog Grid & Full Article Reader Modal
-  // =========================================================================
-  const posts = window.MYSTIFIER_BLOG_POSTS || [];
-  let activeBlogCat = "all";
-  const blogGrid = document.getElementById("blogGrid");
-  const blogModal = document.getElementById("blogModal");
-
-  function openBlogModal(post) {
-    document.getElementById("blogModalTag").textContent = post.tag;
-    document.getElementById("blogModalTitle").textContent = post.title;
-    document.getElementById("blogModalMeta").textContent = `${post.author}  •  ${post.date}  •  ${post.readTime}`;
-    document.getElementById("blogModalBody").innerHTML = post.body.map((p) => `<p>${p}</p>`).join("");
-    document.getElementById("blogModalCodeTitle").textContent = post.codeTitle;
-    document.getElementById("blogModalCode").textContent = post.code;
-    blogModal.classList.add("open");
-  }
-
-  function renderBlog(searchText = "") {
-    const q = searchText.trim().toLowerCase();
-    const filtered = posts.filter((p) => {
-      const catOk = activeBlogCat === "all" || p.category === activeBlogCat;
-      const qOk = !q || `${p.title} ${p.excerpt} ${p.author} ${p.tag} ${p.code}`.toLowerCase().includes(q);
-      return catOk && qOk;
-    });
-    blogGrid.innerHTML = "";
-    filtered.forEach((p) => {
-      const card = document.createElement("article");
-      card.className = "blog-card";
-      card.innerHTML = `
-        <div class="blog-meta"><span class="blog-tag">${p.tag}</span><span>${p.date} · ${p.readTime}</span></div>
-        <h3>${p.title}</h3>
-        <p>${p.excerpt}</p>
-        <div class="blog-author">${p.author} →</div>
-      `;
-      card.addEventListener("click", () => openBlogModal(p));
-      blogGrid.appendChild(card);
+  const cfpForm = document.getElementById("cfpForm");
+  if (cfpForm) {
+    cfpForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const abs = document.getElementById("cfpAbstract").value;
+      const status = document.getElementById("cfpStatus");
+      const hasAplOrFlag = /[←⍴⍳⌽⍉≢≡≠⍋⍒↑↓∊∧∨∼×÷⌈⌊⎕⍝]/.test(abs) || abs.includes("TRUE_FLAG");
+      if (!hasAplOrFlag) {
+        status.style.color = "var(--crimson)";
+        status.textContent = "HTTP/1.0 200 OK (REJECTED): Committee Rule 1999-F requires at least one APL glyph (e.g. ⌽, ⍴, ⍳, ⎕) or literal TRUE_FLAG in your abstract!";
+        return;
+      }
+      const tid = `CFP-1999-${Math.random().toString(16).slice(2, 10).toUpperCase()}`;
+      status.style.color = "var(--emerald)";
+      status.textContent = `✅ CFP PROVISIONALLY LOGGED ON MICROFICHE! Opaque Submission Trace ID: ${tid} (Expect decision by 1999-12-31 via fax.)`;
     });
   }
-
-  document.querySelectorAll(".filter-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      document.querySelectorAll(".filter-btn").forEach((b) => b.classList.remove("active"));
-      btn.classList.add("active");
-      activeBlogCat = btn.dataset.cat;
-      renderBlog(document.getElementById("blogSearch").value);
-    });
-  });
-  document.getElementById("blogSearch").addEventListener("input", (e) => renderBlog(e.target.value));
-  document.getElementById("btnCloseBlogModal").addEventListener("click", () => blogModal.classList.remove("open"));
-  blogModal.addEventListener("click", (e) => { if (e.target === blogModal) blogModal.classList.remove("open"); });
-  renderBlog();
-
-  // =========================================================================
-  // 9. MYSTICON '26 Conference Call For Papers Form
-  // =========================================================================
-  document.getElementById("cfpForm").addEventListener("submit", (e) => {
-    e.preventDefault();
-    const abs = document.getElementById("cfpAbstract").value;
-    const status = document.getElementById("cfpStatus");
-    const hasAplOrFlag = /[←⍴⍳⌽⍉≢≡≠⍋⍒↑↓∊∧∨∼×÷⌈⌊⎕⍝]/.test(abs) || abs.includes("TRUE_FLAG");
-    if (!hasAplOrFlag) {
-      status.style.color = "var(--crimson)";
-      status.textContent = "HTTP/1.0 200 OK (REJECTED): Committee Rule 1999-F requires at least one APL glyph (e.g. ⌽, ⍴, ⍳, ⎕) or literal TRUE_FLAG in your abstract!";
-      return;
-    }
-    const tid = `CFP-1999-${Math.random().toString(16).slice(2, 10).toUpperCase()}`;
-    status.style.color = "var(--emerald)";
-    status.textContent = `✅ CFP PROVISIONALLY LOGGED ON MICROFICHE! Opaque Submission Trace ID: ${tid} (Expect decision by 1999-12-31 via fax.)`;
-  });
 
   // CRT Scanline toggle
-  document.getElementById("btnToggleCrt").addEventListener("click", () => {
-    document.body.classList.toggle("crt-on");
-  });
+  const crtBtn = document.getElementById("btnToggleCrt");
+  if (crtBtn) {
+    crtBtn.addEventListener("click", () => {
+      document.body.classList.toggle("crt-on");
+    });
+  }
 })();

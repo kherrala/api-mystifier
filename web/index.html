@@ -41,19 +41,26 @@
   <!-- Navigation -->
   <header class="site-nav">
     <div class="container nav-inner">
-      <a href="#top" class="brand">
+      <a href="/" class="brand">
         <span class="brand-badge">ESB/99</span>
         <span class="brand-name">API MYSTIFIER<sup class="tm">™</sup></span>
       </a>
-      <nav class="nav-links">
+      <nav class="nav-links" aria-label="Primary Navigation">
         <a href="#quantum">⚛️ Quantum TLS</a>
         <a href="#apl-middleware">APL Keyboard</a>
-        <a href="#hardware">Hardware Store</a>
-        <a href="#blog">Blog (22)</a>
+        <a href="/marketplace.html">Hardware Store</a>
+        <a href="/blog.html">Blog (22)</a>
         <a href="#services">Pro Services &amp; CFP</a>
         <a href="#live-api" class="nav-cta">Live API</a>
       </nav>
     </div>
+    <nav class="mobile-subnav" aria-label="Mobile Navigation">
+      <a href="/" class="active">Home</a>
+      <a href="/marketplace.html">Hardware Store</a>
+      <a href="/blog.html">Blog (22)</a>
+      <a href="#quantum">Quantum TLS</a>
+      <a href="#live-api">Live API</a>
+    </nav>
   </header>
 
   <main id="top">
@@ -161,7 +168,7 @@
           </div>
           <div class="hero-actions" style="margin-bottom: 0">
             <a href="#live-api" class="btn btn-primary">⚛️ TEST LIVE PQ-TLS ON NETLIFY</a>
-            <a href="#hardware" class="btn btn-secondary">🧊 BUY Q-TAPE-3329 APPLIANCE</a>
+            <a href="/marketplace.html?add=Q-TAPE-3329#order-form" class="btn btn-secondary">🧊 ORDER Q-TAPE-3329 APPLIANCE</a>
           </div>
         </div>
         <div class="hero-terminal">
@@ -535,15 +542,15 @@ SUM ← +/⍳10
       </div>
     </section>
 
-    <!-- Fake Esoteric Hardware Appliance Marketplace -->
+    <!-- Hardware Appliance Marketplace Preview (Full catalog + Order Form on /marketplace.html) -->
     <section id="hardware" class="section">
       <div class="container">
         <div class="section-head">
           <div class="section-tag">CERTIFIED ENTERPRISE SILICON &amp; STEEL</div>
           <h2>Esoteric Hardware Appliance Marketplace</h2>
           <p>
-            Why run API Mystifier on boring cloud VMs when you can bolt 42 kilograms of glowing Nixie tubes,
-            cryogenic lattice tape drives, and physical APL keyboards directly into your datacenter rack?
+            Why run API Mystifier on boring cloud VMs when you can bolt glowing Nixie tubes,
+            cryogenic lattice tape drives, and physical buckling-spring APL keyboards directly into your rack?
           </p>
         </div>
 
@@ -551,15 +558,14 @@ SUM ← +/⍳10
           <article class="hw-card">
             <div class="hw-img-wrap">
               <span class="hw-sku">SKU: ESB-9000-4U</span>
-              <img src="/images/hw-rack-esb99.jpg" alt="MYSTIFIER-9000 4U Rackmount Quantum-EBCDIC XML Appliance" loading="lazy" />
+              <img src="/images/hw-rack-esb99.jpg" width="960" height="536" decoding="async" loading="lazy" alt="MYSTIFIER-9000 4U Rackmount Quantum-EBCDIC XML Appliance" />
             </div>
             <div class="hw-body">
               <h3>MYSTIFIER-9000™ 4U Rackmount XML Appliance</h3>
-              <p>Dedicated hardware XML-DSig canonicalizer with glowing amber Nixie cruelty gauges, a brass keylock for Level 5, and an integrated front-panel twin-reel 9-track trace archiver.</p>
-              <div class="hw-specs">4U Steel • 1,999W PSU • 12-NS ASIC • Brass Keylock Included</div>
+              <p>Dedicated hardware XML-DSig canonicalizer with glowing amber Nixie cruelty gauges, brass Level 5 keylock, and twin-reel 9-track trace archiver.</p>
               <div class="hw-foot">
                 <span class="hw-price">$49,999</span>
-                <button class="btn btn-primary btn-sm hw-add" data-sku="MYSTIFIER-9000 4U" data-price="49999" type="button">+ ADD TO FORM 88-B</button>
+                <a class="btn btn-primary btn-sm" href="/marketplace.html?add=ESB-9000-4U#order-form">ORDER →</a>
               </div>
             </div>
           </article>
@@ -567,15 +573,14 @@ SUM ← +/⍳10
           <article class="hw-card">
             <div class="hw-img-wrap">
               <span class="hw-sku">SKU: Q-TAPE-3329</span>
-              <img src="/images/hw-quantum-tape.jpg" alt="Q-TAPE-3329 Cryogenic Lattice and 9-Track Trace Archiver" loading="lazy" />
+              <img src="/images/hw-quantum-tape.jpg" width="960" height="536" decoding="async" loading="lazy" alt="Q-TAPE-3329 Cryogenic Lattice and 9-Track Trace Archiver" />
             </div>
             <div class="hw-body">
               <h3>Q-TAPE-3329™ Cryo Ring-LWE &amp; 9-Track Archiver</h3>
-              <p>A gleaming golden quantum-grade cryogenic chandelier bolted directly onto a vintage 9-track magnetic tape drive. Auto-archives every Trace ID after lookup #3 at 15 millikelvin.</p>
-              <div class="hw-specs">q=3329 Lattice Core • 15 mK Cryostat • 1600 BPI Magnetic Tape</div>
+              <p>Golden quantum-grade cryogenic chandelier bolted onto a vintage 9-track magnetic tape drive. Auto-archives Trace IDs at 15 millikelvin.</p>
               <div class="hw-foot">
                 <span class="hw-price">$189,000</span>
-                <button class="btn btn-primary btn-sm hw-add" data-sku="Q-TAPE-3329 Cryo Archiver" data-price="189000" type="button">+ ADD TO FORM 88-B</button>
+                <a class="btn btn-primary btn-sm" href="/marketplace.html?add=Q-TAPE-3329#order-form">ORDER →</a>
               </div>
             </div>
           </article>
@@ -583,82 +588,62 @@ SUM ← +/⍳10
           <article class="hw-card">
             <div class="hw-img-wrap">
               <span class="hw-sku">SKU: TYPE-APL-1979</span>
-              <img src="/images/hw-apl-keyboard.jpg" alt="TYPE-APL-1979 Enterprise Mechanical APL Keyboard" loading="lazy" />
+              <img src="/images/hw-apl-keyboard.jpg" width="960" height="536" decoding="async" loading="lazy" alt="TYPE-APL-1979 Enterprise Mechanical APL Keyboard" />
             </div>
             <div class="hw-body">
               <h3>TYPE-APL-1979™ Mechanical Middleware Keyboard</h3>
-              <p>4.2 kg buckling-spring keyboard featuring luminous amber APL glyphs (<code>⍴ ⍳ ⌽ ⍒ ⎕</code>) and a giant glossy crimson "200 OK FAULT" slam key for executive middleware authoring.</p>
-              <div class="hw-specs">Buckling Spring • PS/2 + AT Din-5 • Native APL2 Layout</div>
+              <p>4.2 kg buckling-spring keyboard with luminous amber APL glyphs (<code>⍴ ⍳ ⌽ ⍒ ⎕</code>) and a crimson "200 OK FAULT" slam key.</p>
               <div class="hw-foot">
                 <span class="hw-price">$1,979</span>
-                <button class="btn btn-primary btn-sm hw-add" data-sku="TYPE-APL-1979 Keyboard" data-price="1979" type="button">+ ADD TO FORM 88-B</button>
-              </div>
-            </div>
-          </article>
-
-          <article class="hw-card">
-            <div class="hw-img-wrap">
-              <span class="hw-sku">SKU: SUDOKU-HSM-81</span>
-              <img src="/images/hw-sudoku-hsm.jpg" alt="SUDOKU-HSM-81 Proof-of-Humanity Hardware Accelerator" loading="lazy" />
-            </div>
-            <div class="hw-body">
-              <h3>SUDOKU-HSM-81™ Proof-of-Humanity Accelerator</h3>
-              <p>FIPS-adjacent tamper-evident aluminum HSM with a live 9×9 mechanical LED Sudoku display on the bezel. Generates 240,000 isomorphic puzzles/sec while glaring judgmentally at bots.</p>
-              <div class="hw-specs">Dual 10G SFP+ • 9×9 LED Matrix • Tamper Hex Bolts</div>
-              <div class="hw-foot">
-                <span class="hw-price">$24,500</span>
-                <button class="btn btn-primary btn-sm hw-add" data-sku="SUDOKU-HSM-81 Accelerator" data-price="24500" type="button">+ ADD TO FORM 88-B</button>
-              </div>
-            </div>
-          </article>
-
-          <article class="hw-card">
-            <div class="hw-img-wrap">
-              <span class="hw-sku">SKU: CP037-DB25</span>
-              <img src="/images/hw-ebcdic-dongle.jpg" alt="EBCDIC-037-PRO Parallel-Port BOM Injector" loading="lazy" />
-            </div>
-            <div class="hw-body">
-              <h3>EBCDIC-037-PRO™ Parallel-Port BOM Injector</h3>
-              <p>Smoked-amber DB-25 Centronics hardware dongle that physically injects <code>EF BB BF</code> + <code>0E 0F</code> Shift-Out/Shift-In bytes into every outbound TCP socket. Warranty void upon valid JSON.</p>
-              <div class="hw-specs">Gold DB-25 Parallel • Zero USB Support • 3 Emerald LEDs</div>
-              <div class="hw-foot">
-                <span class="hw-price">$899</span>
-                <button class="btn btn-primary btn-sm hw-add" data-sku="EBCDIC-037-PRO Dongle" data-price="899" type="button">+ ADD TO FORM 88-B</button>
+                <a class="btn btn-primary btn-sm" href="/marketplace.html?add=TYPE-APL-1979#order-form">ORDER →</a>
               </div>
             </div>
           </article>
         </div>
 
-        <div class="cart-banner">
-          <div id="hwCartSummary">Form 88-B Hardware Requisition Cart: 0 appliances ($0) — Fax transmission fee: $499</div>
-          <div style="display:flex;gap:10px">
-            <button id="btnClearCart" class="mini-btn" type="button">Clear Requisition</button>
-            <button id="btnSubmitCart" class="btn btn-primary btn-sm" type="button">📠 TRANSMIT FORM 88-B BY FAX</button>
-          </div>
+        <div class="teaser-cta-bar">
+          <p><strong>5 certified appliances available</strong> — including the <code>SUDOKU-HSM-81™</code> accelerator &amp; <code>EBCDIC-037-PRO™</code> parallel dongle, plus direct Form 88-B order dispatch.</p>
+          <a href="/marketplace.html" class="btn btn-primary">🛒 OPEN FULL MARKETPLACE &amp; ORDER FORM →</a>
         </div>
       </div>
     </section>
 
-    <!-- Enterprise Blog (22 Articles: Testimonials, Visionary Exports & Esoteric Walkthroughs) -->
+    <!-- Engineering Blog Preview (Full 22-article catalog on /blog.html) -->
     <section id="blog" class="section alt-bg">
       <div class="container">
         <div class="section-head">
           <div class="section-tag">THOUGHT LEADERSHIP &amp; ESOTERIC DISPATCHES</div>
-          <h2>The API Mystifier Engineering Blog (22 Articles)</h2>
-          <p>Fake customer case studies, visionary technology export manifestos, and step-by-step code walkthroughs for surviving the proxy.</p>
+          <h2>Featured Dispatches From Our 22-Article Blog</h2>
+          <p>Fake enterprise customer case studies, visionary technology export manifestos, and step-by-step code walkthroughs.</p>
         </div>
 
-        <div class="blog-controls">
-          <div class="blog-filters">
-            <button class="filter-btn active" data-cat="all" type="button">All Articles (22)</button>
-            <button class="filter-btn" data-cat="testimonial" type="button">Customer Case Studies</button>
-            <button class="filter-btn" data-cat="visionary" type="button">Visionary Exports</button>
-            <button class="filter-btn" data-cat="walkthrough" type="button">Esoteric Code Walkthroughs</button>
-          </div>
-          <input id="blogSearch" type="search" placeholder="Search 22 articles (e.g. APL, MD2, Sudoku, EBCDIC, Quantum)..." />
+        <div class="blog-grid">
+          <a href="/blog.html#globalbank-onboarding-11-months" class="blog-card" style="text-decoration:none;color:inherit">
+            <div class="blog-meta"><span class="blog-tag">CASE STUDY</span><span>Nov 28, 2026 · 6 min read</span></div>
+            <h3>How GlobalBank Extended Partner Onboarding From 4 Minutes to 11 Fiscal Months</h3>
+            <p>When fintech partners integrated in under five minutes, our consulting division panicked. API Mystifier saved Q4 billable hours.</p>
+            <div class="blog-author">Dr. Günther Von Synergien →</div>
+          </a>
+
+          <a href="/blog.html#quantum-safe-md2-manifesto" class="blog-card" style="text-decoration:none;color:inherit">
+            <div class="blog-meta"><span class="blog-tag">VISIONARY EXPORT</span><span>Nov 25, 2026 · 7 min read</span></div>
+            <h3>Why Your 2040-Proof Quantum-Safe Lattice TLS Tunnel Deserves 1989 MD2 Inside</h3>
+            <p>Wrapping FIPS 203 ML-KEM / Ring-LWE around RFC 1319 MD2 isn't a contradiction—it's multi-century cryptographic diversity.</p>
+            <div class="blog-author">Prof. Alistair Lattice →</div>
+          </a>
+
+          <a href="/blog.html#walkthrough-apl-middleware" class="blog-card" style="text-decoration:none;color:inherit">
+            <div class="blog-meta"><span class="blog-tag">CODE WALKTHROUGH</span><span>Nov 20, 2026 · 8 min read</span></div>
+            <h3>Walkthrough: Writing Single-Line APL Request Middleware With ⌽, ⍴, ⍳, ⍒ &amp; ⎕REJECT</h3>
+            <p>Why write readable 40-line middleware in TypeScript when a 19-character APL glyph sequence can reverse-sort request paths and reject curl?</p>
+            <div class="blog-author">Ken Iverson Memorial Fan Club →</div>
+          </a>
         </div>
 
-        <div id="blogGrid" class="blog-grid"></div>
+        <div class="teaser-cta-bar">
+          <p><strong>Explore all 22 articles</strong> with category filters, live full-text search, and runnable wire code snippets.</p>
+          <a href="/blog.html" class="btn btn-primary">📰 READ ALL 22 BLOG ARTICLES →</a>
+        </div>
       </div>
     </section>
 
@@ -858,26 +843,6 @@ cargo run --release --bin reference-client -- --proxy 127.0.0.1:8080</code></pre
     </div>
   </footer>
 
-  <!-- Blog Article Reader Modal -->
-  <div id="blogModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="blogModalTitle">
-    <div class="modal-box">
-      <div class="modal-top">
-        <div>
-          <span id="blogModalTag" class="blog-tag">ARTICLE</span>
-          <h3 id="blogModalTitle">Article Title</h3>
-          <div id="blogModalMeta" style="font-family:var(--mono);font-size:11px;color:var(--muted);margin-top:6px"></div>
-        </div>
-        <button id="btnCloseBlogModal" class="mini-btn" type="button">✕ CLOSE</button>
-      </div>
-      <div id="blogModalBody" class="modal-paragraphs"></div>
-      <div style="margin-top:16px">
-        <div id="blogModalCodeTitle" style="font-family:var(--mono);font-size:11px;color:var(--amber);margin-bottom:6px"></div>
-        <pre id="blogModalCode" class="code-output compact"></pre>
-      </div>
-    </div>
-  </div>
-
-  <script src="/blog-data.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

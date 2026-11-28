@@ -1,0 +1,378 @@
+// ============================================================================
+// API MYSTIFIER™ — Hardware Order Form 88-B Serverless Handler (Netlify v2)
+// ============================================================================
+// Bound to POST /submit-order (and /.netlify/functions/order).
+// Validates hardware appliance orders, calculates authoritative totals, and
+// dispatches formatted order emails to kyosti.herrala@gmail.com via:
+//   1. Resend API (when RESEND_API_KEY env var is configured in Netlify)
+//   2. SendGrid API (when SENDGRID_API_KEY env var is configured in Netlify)
+//   3. Generic JSON webhook (when ORDER_WEBHOOK_URL env var is configured)
+// Also pairs with Netlify Forms (data-netlify="true") on /marketplace.html and
+// returns a pre-filled mailto: link as an instant zero-config fallback.
+
+import crypto from "node:crypto";
+
+export const config = {
+  path: "/submit-order",
+};
+
+export const ORDER_RECIPIENT = "kyosti.herrala@gmail.com";
+export const FAX_HANDLING_FEE = 499;
+
+export const HARDWARE_CATALOG = {
+  "ESB-9000-4U": {
+    sku: "ESB-9000-4U",
+    name: "MYSTIFIER-9000™ 4U Rackmount XML Appliance",
+    price: 49999,
+  },
+  "Q-TAPE-3329": {
+    sku: "Q-TAPE-3329",
+    name: "Q-TAPE-3329™ Cryo Ring-LWE & 9-Track Archiver",
+    price: 189000,
+  },
+  "TYPE-APL-1979": {
+    sku: "TYPE-APL-1979",
+    name: "TYPE-APL-1979™ Mechanical Middleware Keyboard",
+    price: 1979,
+  },
+  "SUDOKU-HSM-81": {
+    sku: "SUDOKU-HSM-81",
+    name: "SUDOKU-HSM-81™ Proof-of-Humanity Accelerator",
+    price: 24500,
+  },
+  "CP037-DB25": {
+    sku: "CP037-DB25",
+    name: "EBCDIC-037-PRO™ Parallel-Port BOM Injector",
+    price: 899,
+  },
+};
+
+function jsonResponse(data, status = 200) {
+  return new Response(JSON.stringify(data, null, 2), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "X-Powered-By": "API-Mystifier-Procurement-ESB/1.999.0",
+      "Cache-Control": "no-store",
+    },
+  });
+}
+
+function escapeHtml(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function sanitizeText(val, maxLen = 500) {
+  return String(val ?? "").trim().slice(0, maxLen);
+}
+
+function normalizeItems(rawItems) {
+  if (!Array.isArray(rawItems)) return [];
+  const merged = new Map();
+  for (const item of rawItems) {
+    if (!item || typeof item !== "object") continue;
+    const sku = sanitizeText(item.sku, 40).toUpperCase();
+    const qty = Math.min(99, Math.max(1, Math.floor(Number(item.qty ?? 1) || 1)));
+    const catalogItem = HARDWARE_CATALOG[sku];
+    if (!catalogItem) continue;
+    const prev = merged.get(sku);
+    if (prev) {
+      prev.qty = Math.min(99, prev.qty + qty);
+      prev.lineTotal = prev.qty * prev.price;
+    } else {
+      merged.set(sku, {
+        sku: catalogItem.sku,
+        name: catalogItem.name,
+        price: catalogItem.price,
+        qty,
+        lineTotal: catalogItem.price * qty,
+      });
+    }
+  }
+  return [...merged.values()];
+}
+
+export function buildOrderEmailContent(order) {
+  const itemLines = order.items
+    .map(
+      (i) =>
+        `  - ${i.qty}x [${i.sku}] ${i.name} @ $${i.price.toLocaleString("en-US")} = $${i.lineTotal.toLocaleString("en-US")}`
+    )
+    .join("\n");
+
+  const subject = `[API Mystifier Order ${order.orderId}] ${order.itemCount} appliance(s) — $${order.total.toLocaleString("en-US")} (${order.company || order.name})`;
+
+  const text = [
+    `API MYSTIFIER™ — FORM 88-B HARDWARE APPLIANCE ORDER`,
+    `====================================================`,
+    `Order Trace ID : ${order.orderId}`,
+    `Submitted At   : ${order.submittedAt}`,
+    `Recipient      : ${order.recipient}`,
+    ``,
+    `CUSTOMER DETAILS`,
+    `  Name          : ${order.name}`,
+    `  Email         : ${order.email}`,
+    `  Company       : ${order.company || "(Not provided)"}`,
+    `  Fax Number    : ${order.fax || "(Not provided)"}`,
+    `  Cruelty Level : Level ${order.crueltyLevel}`,
+    `  Ship-To Rack  : ${order.shippingAddress}`,
+    ``,
+    `ORDERED APPLIANCES`,
+    itemLines,
+    ``,
+    `PRICING SUMMARY`,
+    `  Hardware Subtotal         : $${order.subtotal.toLocaleString("en-US")}`,
+    `  Form 88-B Fax & Van Fee   : $${order.faxFee.toLocaleString("en-US")}`,
+    `  GRAND TOTAL               : $${order.total.toLocaleString("en-US")}`,
+    ``,
+    `SPECIAL NOTES`,
+    `  ${order.notes || "(None)"}`,
+  ].join("\n");
+
+  const rowsHtml = order.items
+    .map(
+      (i) =>
+        `<tr>
+          <td style="padding:8px;border:1px solid #ddd;font-family:monospace">${escapeHtml(i.sku)}</td>
+          <td style="padding:8px;border:1px solid #ddd">${escapeHtml(i.name)}</td>
+          <td style="padding:8px;border:1px solid #ddd;text-align:center">${i.qty}</td>
+          <td style="padding:8px;border:1px solid #ddd;text-align:right">$${i.lineTotal.toLocaleString("en-US")}</td>
+        </tr>`
+    )
+    .join("");
+
+  const html = `
+    <div style="font-family:system-ui,-apple-system,sans-serif;max-width:680px;color:#111">
+      <h2 style="margin:0 0 8px">API MYSTIFIER™ — Form 88-B Hardware Order</h2>
+      <p style="margin:0 0 16px;color:#555">Order Trace ID: <strong>${escapeHtml(order.orderId)}</strong> · Submitted: ${escapeHtml(order.submittedAt)}</p>
+      <table style="border-collapse:collapse;width:100%;margin-bottom:16px">
+        <tr><td style="padding:4px 8px"><strong>Name:</strong></td><td style="padding:4px 8px">${escapeHtml(order.name)}</td></tr>
+        <tr><td style="padding:4px 8px"><strong>Email:</strong></td><td style="padding:4px 8px">${escapeHtml(order.email)}</td></tr>
+        <tr><td style="padding:4px 8px"><strong>Company:</strong></td><td style="padding:4px 8px">${escapeHtml(order.company || "—")}</td></tr>
+        <tr><td style="padding:4px 8px"><strong>Fax:</strong></td><td style="padding:4px 8px">${escapeHtml(order.fax || "—")}</td></tr>
+        <tr><td style="padding:4px 8px"><strong>Cruelty Preset:</strong></td><td style="padding:4px 8px">Level ${escapeHtml(order.crueltyLevel)}</td></tr>
+        <tr><td style="padding:4px 8px"><strong>Shipping Address:</strong></td><td style="padding:4px 8px">${escapeHtml(order.shippingAddress)}</td></tr>
+      </table>
+      <table style="border-collapse:collapse;width:100%;margin-bottom:16px">
+        <thead>
+          <tr style="background:#f4f4f4">
+            <th style="padding:8px;border:1px solid #ddd;text-align:left">SKU</th>
+            <th style="padding:8px;border:1px solid #ddd;text-align:left">Appliance</th>
+            <th style="padding:8px;border:1px solid #ddd">Qty</th>
+            <th style="padding:8px;border:1px solid #ddd;text-align:right">Total</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+      <p><strong>Subtotal:</strong> $${order.subtotal.toLocaleString("en-US")}<br/>
+         <strong>Form 88-B Fax &amp; Tape Van Fee:</strong> $${order.faxFee.toLocaleString("en-US")}<br/>
+         <strong>Grand Total:</strong> $${order.total.toLocaleString("en-US")}</p>
+      ${order.notes ? `<p><strong>Notes:</strong><br/>${escapeHtml(order.notes).replace(/\n/g, "<br/>")}</p>` : ""}
+    </div>
+  `.trim();
+
+  const mailtoUrl = `mailto:${encodeURIComponent(order.recipient)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`;
+
+  return { subject, text, html, mailtoUrl };
+}
+
+async function dispatchEmail(order, emailContent) {
+  const env = typeof process !== "undefined" && process.env ? process.env : {};
+
+  if (env.RESEND_API_KEY) {
+    const resp = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${env.RESEND_API_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from: env.ORDER_FROM_EMAIL || "API Mystifier Orders <onboarding@resend.dev>",
+        to: [order.recipient],
+        reply_to: order.email,
+        subject: emailContent.subject,
+        text: emailContent.text,
+        html: emailContent.html,
+      }),
+    });
+    if (!resp.ok) {
+      const errBody = await resp.text().catch(() => "");
+      return {
+        emailDispatched: false,
+        provider: "resend",
+        error: `Resend HTTP ${resp.status}: ${errBody.slice(0, 200)}`,
+      };
+    }
+    return { emailDispatched: true, provider: "resend" };
+  }
+
+  if (env.SENDGRID_API_KEY) {
+    const resp = await fetch("https://api.sendgrid.com/v3/mail/send", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${env.SENDGRID_API_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        personalizations: [{ to: [{ email: order.recipient }] }],
+        from: { email: env.ORDER_FROM_EMAIL || order.recipient, name: "API Mystifier Orders" },
+        reply_to: { email: order.email, name: order.name },
+        subject: emailContent.subject,
+        content: [
+          { type: "text/plain", value: emailContent.text },
+          { type: "text/html", value: emailContent.html },
+        ],
+      }),
+    });
+    if (!resp.ok) {
+      const errBody = await resp.text().catch(() => "");
+      return {
+        emailDispatched: false,
+        provider: "sendgrid",
+        error: `SendGrid HTTP ${resp.status}: ${errBody.slice(0, 200)}`,
+      };
+    }
+    return { emailDispatched: true, provider: "sendgrid" };
+  }
+
+  if (env.ORDER_WEBHOOK_URL) {
+    const resp = await fetch(env.ORDER_WEBHOOK_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ order, subject: emailContent.subject, text: emailContent.text }),
+    });
+    return {
+      emailDispatched: resp.ok,
+      provider: "webhook",
+      ...(resp.ok ? {} : { error: `Webhook HTTP ${resp.status}` }),
+    };
+  }
+
+  return { emailDispatched: false, provider: "netlify-forms-only" };
+}
+
+export default async function handler(req) {
+  if (req.method === "OPTIONS") {
+    return new Response(null, {
+      status: 204,
+      headers: {
+        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Allow-Methods": "POST, OPTIONS",
+        "Access-Control-Allow-Headers": "Content-Type",
+      },
+    });
+  }
+
+  if (req.method !== "POST") {
+    return jsonResponse(
+      {
+        ok: false,
+        error: "METHOD_NOT_ALLOWED",
+        message: "Submit hardware appliance orders using POST /submit-order with JSON payload.",
+        recipient: ORDER_RECIPIENT,
+      },
+      405
+    );
+  }
+
+  let body;
+  try {
+    const ct = (req.headers.get("content-type") || "").toLowerCase();
+    if (ct.includes("application/x-www-form-urlencoded")) {
+      const params = new URLSearchParams(await req.text());
+      body = {
+        name: params.get("name"),
+        email: params.get("email"),
+        company: params.get("company"),
+        fax: params.get("fax"),
+        shippingAddress: params.get("shippingAddress"),
+        crueltyLevel: params.get("crueltyLevel"),
+        notes: params.get("notes"),
+        items: JSON.parse(params.get("itemsJson") || "[]"),
+      };
+    } else {
+      body = await req.json();
+    }
+  } catch {
+    return jsonResponse({ ok: false, error: "INVALID_PAYLOAD", message: "Request body must be valid JSON." }, 400);
+  }
+
+  const name = sanitizeText(body.name, 140);
+  const email = sanitizeText(body.email, 160);
+  const company = sanitizeText(body.company, 160);
+  const fax = sanitizeText(body.fax, 60);
+  const shippingAddress = sanitizeText(body.shippingAddress, 300);
+  const crueltyLevel = Math.min(5, Math.max(1, Math.floor(Number(body.crueltyLevel ?? 5) || 5)));
+  const notes = sanitizeText(body.notes, 1000);
+  const items = normalizeItems(body.items);
+
+  if (!name || !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return jsonResponse(
+      { ok: false, error: "VALIDATION_ERROR", message: "Please provide a valid customer name and email address." },
+      400
+    );
+  }
+  if (!shippingAddress) {
+    return jsonResponse(
+      { ok: false, error: "VALIDATION_ERROR", message: "Please provide a shipping / datacenter rack address." },
+      400
+    );
+  }
+  if (items.length === 0) {
+    return jsonResponse(
+      { ok: false, error: "EMPTY_ORDER", message: "Add at least one certified hardware appliance to your Form 88-B order." },
+      400
+    );
+  }
+
+  const env = typeof process !== "undefined" && process.env ? process.env : {};
+  const recipient = sanitizeText(env.ORDER_TO_EMAIL || ORDER_RECIPIENT, 160);
+  const subtotal = items.reduce((sum, i) => sum + i.lineTotal, 0);
+  const itemCount = items.reduce((sum, i) => sum + i.qty, 0);
+  const total = subtotal + FAX_HANDLING_FEE;
+  const orderId = `ORD-1999-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
+
+  const order = {
+    orderId,
+    submittedAt: new Date().toISOString(),
+    recipient,
+    name,
+    email,
+    company,
+    fax,
+    shippingAddress,
+    crueltyLevel,
+    notes,
+    items,
+    itemCount,
+    subtotal,
+    faxFee: FAX_HANDLING_FEE,
+    total,
+  };
+
+  const emailContent = buildOrderEmailContent(order);
+  const delivery = await dispatchEmail(order, emailContent);
+
+  return jsonResponse({
+    ok: true,
+    orderId: order.orderId,
+    submittedAt: order.submittedAt,
+    recipient: order.recipient,
+    itemCount: order.itemCount,
+    subtotal: order.subtotal,
+    faxFee: order.faxFee,
+    total: order.total,
+    items: order.items,
+    emailDispatched: delivery.emailDispatched,
+    provider: delivery.provider,
+    ...(delivery.error ? { providerError: delivery.error } : {}),
+    mailtoUrl: emailContent.mailtoUrl,
+    message: delivery.emailDispatched
+      ? `Form 88-B order ${order.orderId} emailed directly to ${order.recipient} via ${delivery.provider}.`
+      : `Form 88-B order ${order.orderId} logged for ${order.recipient}. Configure Netlify Form Email Notifications (for hardware-order-form-88b -> ${order.recipient}) or set RESEND_API_KEY in Netlify environment variables for automatic email delivery, or click the pre-filled email button below.`,
+  });
+}

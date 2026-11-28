@@ -1,0 +1,305 @@
+(() => {
+  const FAX_FEE = 499;
+  const RECIPIENT = "kyosti.herrala@gmail.com";
+
+  const CATALOG = {
+    "ESB-9000-4U": {
+      sku: "ESB-9000-4U",
+      name: "MYSTIFIER-9000™ 4U Rackmount XML Appliance",
+      price: 49999,
+    },
+    "Q-TAPE-3329": {
+      sku: "Q-TAPE-3329",
+      name: "Q-TAPE-3329™ Cryo Ring-LWE & 9-Track Archiver",
+      price: 189000,
+    },
+    "TYPE-APL-1979": {
+      sku: "TYPE-APL-1979",
+      name: "TYPE-APL-1979™ Mechanical Middleware Keyboard",
+      price: 1979,
+    },
+    "SUDOKU-HSM-81": {
+      sku: "SUDOKU-HSM-81",
+      name: "SUDOKU-HSM-81™ Proof-of-Humanity Accelerator",
+      price: 24500,
+    },
+    "CP037-DB25": {
+      sku: "CP037-DB25",
+      name: "EBCDIC-037-PRO™ Parallel-Port BOM Injector",
+      price: 899,
+    },
+  };
+
+  // Map<sku, qty>
+  const cart = new Map();
+
+  const cartListEl = document.getElementById("cartList");
+  const subtotalEl = document.getElementById("cartSubtotal");
+  const grandTotalEl = document.getElementById("cartGrandTotal");
+  const heroCartCountEl = document.getElementById("heroCartCount");
+  const hiddenSummaryEl = document.getElementById("hiddenOrderSummary");
+  const hiddenTotalEl = document.getElementById("hiddenOrderTotal");
+  const orderForm = document.getElementById("hardwareOrderForm");
+  const receiptEl = document.getElementById("orderReceipt");
+  const submitBtn = document.getElementById("btnSubmitOrder");
+
+  function getCartItems() {
+    const items = [];
+    for (const [sku, qty] of cart.entries()) {
+      const product = CATALOG[sku];
+      if (!product || qty <= 0) continue;
+      items.push({
+        sku: product.sku,
+        name: product.name,
+        price: product.price,
+        qty,
+        lineTotal: product.price * qty,
+      });
+    }
+    return items;
+  }
+
+  function renderCart() {
+    const items = getCartItems();
+    const totalCount = items.reduce((sum, i) => sum + i.qty, 0);
+    const subtotal = items.reduce((sum, i) => sum + i.lineTotal, 0);
+    const grandTotal = items.length > 0 ? subtotal + FAX_FEE : 0;
+
+    if (heroCartCountEl) heroCartCountEl.textContent = String(totalCount);
+    subtotalEl.textContent = `$${subtotal.toLocaleString("en-US")}`;
+    grandTotalEl.textContent = `$${grandTotal.toLocaleString("en-US")}`;
+
+    hiddenSummaryEl.value = items
+      .map((i) => `${i.qty}x [${i.sku}] ${i.name} ($${i.lineTotal.toLocaleString("en-US")})`)
+      .join(" | ");
+    hiddenTotalEl.value = `$${grandTotal.toLocaleString("en-US")}`;
+
+    if (items.length === 0) {
+      cartListEl.innerHTML = `<div class="cart-empty">Your Form 88-B cart is empty.<br/>Click <strong>+ ADD TO ORDER</strong> on any hardware appliance above.</div>`;
+      return;
+    }
+
+    cartListEl.innerHTML = "";
+    items.forEach((item) => {
+      const row = document.createElement("div");
+      row.className = "cart-row";
+      row.innerHTML = `
+        <div class="cart-row-info">
+          <strong>${item.name}</strong>
+          <span>${item.sku} · $${item.price.toLocaleString("en-US")} each · Line: $${item.lineTotal.toLocaleString("en-US")}</span>
+        </div>
+        <div class="qty-controls">
+          <button type="button" class="qty-btn" data-act="dec" data-sku="${item.sku}" aria-label="Decrease quantity">−</button>
+          <span class="qty-val">${item.qty}</span>
+          <button type="button" class="qty-btn" data-act="inc" data-sku="${item.sku}" aria-label="Increase quantity">+</button>
+        </div>
+      `;
+      cartListEl.appendChild(row);
+    });
+
+    cartListEl.querySelectorAll(".qty-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const sku = btn.dataset.sku;
+        const cur = cart.get(sku) || 0;
+        if (btn.dataset.act === "inc") {
+          cart.set(sku, Math.min(99, cur + 1));
+        } else if (cur <= 1) {
+          cart.delete(sku);
+        } else {
+          cart.set(sku, cur - 1);
+        }
+        renderCart();
+      });
+    });
+  }
+
+  function addSku(sku) {
+    if (!CATALOG[sku]) return;
+    cart.set(sku, Math.min(99, (cart.get(sku) || 0) + 1));
+    renderCart();
+  }
+
+  document.querySelectorAll(".hw-add").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const sku = btn.dataset.sku;
+      addSku(sku);
+      const original = btn.textContent;
+      btn.textContent = "✓ ADDED TO FORM 88-B";
+      setTimeout(() => {
+        btn.textContent = original;
+      }, 900);
+    });
+  });
+
+  document.getElementById("btnClearCart").addEventListener("click", () => {
+    cart.clear();
+    renderCart();
+  });
+
+  // Support deep links like /marketplace.html?add=Q-TAPE-3329
+  const params = new URLSearchParams(window.location.search);
+  const preAdd = (params.get("add") || "").toUpperCase();
+  if (preAdd && CATALOG[preAdd]) {
+    addSku(preAdd);
+  } else {
+    renderCart();
+  }
+
+  function buildClientMailto(orderPayload, orderId, subtotal, total) {
+    const lines = orderPayload.items
+      .map(
+        (i) =>
+          `  - ${i.qty}x [${i.sku}] ${i.name} @ $${i.price.toLocaleString("en-US")} = $${i.lineTotal.toLocaleString("en-US")}`
+      )
+      .join("\n");
+    const subject = `[API Mystifier Order ${orderId}] ${orderPayload.items.reduce((s, i) => s + i.qty, 0)} appliance(s) — $${total.toLocaleString("en-US")}`;
+    const body = [
+      `API MYSTIFIER™ — FORM 88-B HARDWARE ORDER`,
+      `Order ID: ${orderId}`,
+      `Name: ${orderPayload.name}`,
+      `Email: ${orderPayload.email}`,
+      `Company: ${orderPayload.company}`,
+      `Fax: ${orderPayload.fax || "(none)"}`,
+      `Cruelty Level: ${orderPayload.crueltyLevel}`,
+      `Shipping Address: ${orderPayload.shippingAddress}`,
+      ``,
+      `Items:`,
+      lines,
+      ``,
+      `Subtotal: $${subtotal.toLocaleString("en-US")}`,
+      `Form 88-B Fax & Armored Tape Van Fee: $${FAX_FEE}`,
+      `Grand Total: $${total.toLocaleString("en-US")}`,
+      ``,
+      `Notes: ${orderPayload.notes || "(none)"}`,
+    ].join("\n");
+    return `mailto:${encodeURIComponent(RECIPIENT)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  }
+
+  function showReceipt(html, isError = false) {
+    receiptEl.style.display = "block";
+    receiptEl.className = isError ? "order-receipt error" : "order-receipt";
+    receiptEl.innerHTML = html;
+    receiptEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  orderForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const items = getCartItems();
+    if (items.length === 0) {
+      showReceipt(
+        `<strong>❌ FORM 88-B REJECTED (E-4002):</strong> Add at least one certified hardware appliance to your cart above before submitting.`,
+        true
+      );
+      return;
+    }
+
+    const payload = {
+      name: document.getElementById("orderName").value.trim(),
+      email: document.getElementById("orderEmail").value.trim(),
+      company: document.getElementById("orderCompany").value.trim(),
+      fax: document.getElementById("orderFax").value.trim(),
+      crueltyLevel: Number(document.getElementById("orderCruelty").value || 5),
+      shippingAddress: document.getElementById("orderAddress").value.trim(),
+      notes: document.getElementById("orderNotes").value.trim(),
+      items,
+    };
+
+    const subtotal = items.reduce((sum, i) => sum + i.lineTotal, 0);
+    const total = subtotal + FAX_FEE;
+
+    submitBtn.disabled = true;
+    const origBtnLabel = submitBtn.textContent;
+    submitBtn.textContent = "⏳ TRANSMITTING FORM 88-B...";
+
+    // 1. Submit to Netlify Forms (for Netlify Form Email Notifications -> kyosti.herrala@gmail.com)
+    let netlifyFormOk = false;
+    try {
+      const formData = new URLSearchParams();
+      formData.set("form-name", "hardware-order-form-88b");
+      formData.set("recipient-email", RECIPIENT);
+      formData.set("name", payload.name);
+      formData.set("email", payload.email);
+      formData.set("company", payload.company);
+      formData.set("fax", payload.fax);
+      formData.set("crueltyLevel", String(payload.crueltyLevel));
+      formData.set("shippingAddress", payload.shippingAddress);
+      formData.set("notes", payload.notes);
+      formData.set("order-summary", hiddenSummaryEl.value);
+      formData.set("order-total", hiddenTotalEl.value);
+      const nfResp = await fetch("/", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: formData.toString(),
+      });
+      netlifyFormOk = nfResp.ok;
+    } catch {
+      netlifyFormOk = false;
+    }
+
+    // 2. Submit to serverless order API (/submit-order) for direct email dispatch
+    try {
+      const apiResp = await fetch("/submit-order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const contentType = (apiResp.headers.get("content-type") || "").toLowerCase();
+      if (!contentType.includes("application/json")) {
+        // Local static preview fallback without Netlify Functions
+        const localId = `ORD-1999-${Math.random().toString(16).slice(2, 10).toUpperCase()}`;
+        const mailtoUrl = buildClientMailto(payload, localId, subtotal, total);
+        showReceipt(
+          `<div><strong>✅ FORM 88-B PREPARED (LOCAL STATIC MODE)</strong></div>
+           <div>Order Trace ID: <strong>${localId}</strong> • Grand Total: <strong>$${total.toLocaleString("en-US")}</strong></div>
+           <div>Recipient: <strong>${RECIPIENT}</strong></div>
+           <div class="order-receipt-actions">
+             <a class="btn btn-primary btn-sm" href="${mailtoUrl}">✉️ SEND ORDER EMAIL TO ${RECIPIENT}</a>
+           </div>`
+        );
+      } else {
+        const data = await apiResp.json();
+        if (!apiResp.ok || !data.ok) {
+          showReceipt(`<strong>❌ ORDER VALIDATION FAILED:</strong> ${data.message || "Please check your order fields."}`, true);
+        } else {
+          const dispatchLine = data.emailDispatched
+            ? `✅ Order email dispatched automatically to <strong>${data.recipient}</strong> via <strong>${data.provider}</strong>.`
+            : netlifyFormOk
+              ? `✅ Submitted to Netlify Forms (<code>hardware-order-form-88b</code>) for <strong>${data.recipient}</strong>. You can also send a direct copy via your mail client below:`
+              : `✅ Order <strong>${data.orderId}</strong> validated for <strong>${data.recipient}</strong>. Click below to send via your mail client:`;
+
+          showReceipt(
+            `<div><strong>✅ FORM 88-B HARDWARE ORDER CONFIRMED</strong></div>
+             <div>Order Trace ID: <strong>${data.orderId}</strong> • Items: <strong>${data.itemCount}</strong> • Total: <strong>$${Number(data.total).toLocaleString("en-US")}</strong></div>
+             <div style="margin-top:6px;color:#d6e0f5">${dispatchLine}</div>
+             <div class="order-receipt-actions">
+               <a class="btn btn-primary btn-sm" href="${data.mailtoUrl}">✉️ OPEN PRE-FILLED EMAIL TO ${data.recipient}</a>
+             </div>`
+          );
+          cart.clear();
+          renderCart();
+          orderForm.reset();
+        }
+      }
+    } catch {
+      const localId = `ORD-1999-${Math.random().toString(16).slice(2, 10).toUpperCase()}`;
+      const mailtoUrl = buildClientMailto(payload, localId, subtotal, total);
+      showReceipt(
+        `<div><strong>✅ FORM 88-B READY FOR EMAIL DISPATCH</strong></div>
+         <div>Order Trace ID: <strong>${localId}</strong> • Total: <strong>$${total.toLocaleString("en-US")}</strong></div>
+         <div class="order-receipt-actions">
+           <a class="btn btn-primary btn-sm" href="${mailtoUrl}">✉️ SEND ORDER EMAIL TO ${RECIPIENT}</a>
+         </div>`
+      );
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = origBtnLabel;
+    }
+  });
+
+  const crtBtn = document.getElementById("btnToggleCrt");
+  if (crtBtn) {
+    crtBtn.addEventListener("click", () => {
+      document.body.classList.toggle("crt-on");
+    });
+  }
+})();

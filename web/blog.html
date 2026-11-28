@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Engineering Blog (22 Articles) — API MYSTIFIER™</title>
+  <meta name="description" content="22 API Mystifier blog articles: fake enterprise customer case studies, visionary technology export manifestos, and esoteric proxy code walkthroughs covering Quantum TLS, APL middleware, 12-namespace SOAP, MD2/MD4, and 9x9 Sudoku." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;800&family=Space+Grotesk:wght@500;700&family=Syne:wght@700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="crt-overlay" aria-hidden="true"></div>
+
+  <!-- Ticker -->
+  <div class="marquee-bar" role="region" aria-label="Blog Dispatches">
+    <div class="marquee-track">
+      <span>📰 22 CERTIFIED ENTERPRISE THOUGHT-LEADERSHIP ARTICLES</span>
+      <span>•</span>
+      <span>⚛️ POST-QUANTUM RING-LWE LATTICE TLS MEETS 1989 MD2</span>
+      <span>•</span>
+      <span>⌨️ SINGLE-LINE APL REQUEST MIDDLEWARE WALKTHROUGHS</span>
+      <span>•</span>
+      <span>📼 CUSTOMER CASE STUDIES IN 11-MONTH PARTNER ONBOARDING</span>
+      <span>•</span>
+      <span>📰 22 CERTIFIED ENTERPRISE THOUGHT-LEADERSHIP ARTICLES</span>
+      <span>•</span>
+      <span>⚛️ POST-QUANTUM RING-LWE LATTICE TLS MEETS 1989 MD2</span>
+    </div>
+  </div>
+
+  <!-- Shared Navigation -->
+  <header class="site-nav">
+    <div class="container nav-inner">
+      <a href="/" class="brand">
+        <span class="brand-badge">ESB/99</span>
+        <span class="brand-name">API MYSTIFIER<sup class="tm">™</sup></span>
+      </a>
+      <nav class="nav-links" aria-label="Primary Navigation">
+        <a href="/">Home</a>
+        <a href="/#quantum">⚛️ Quantum TLS</a>
+        <a href="/#apl-middleware">APL Keyboard</a>
+        <a href="/marketplace.html">Hardware Store</a>
+        <a href="/blog.html" class="active">Blog (22)</a>
+        <a href="/#services">Pro Services</a>
+        <a href="/#live-api" class="nav-cta">Live API</a>
+      </nav>
+    </div>
+    <nav class="mobile-subnav" aria-label="Mobile Navigation">
+      <a href="/">Home</a>
+      <a href="/marketplace.html">Hardware Store</a>
+      <a href="/blog.html" class="active">Blog (22)</a>
+      <a href="/#quantum">Quantum TLS</a>
+      <a href="/#live-api">Live API</a>
+    </nav>
+  </header>
+
+  <main>
+    <!-- Blog Subpage Hero -->
+    <section class="subpage-hero">
+      <div class="container">
+        <div class="section-tag">THOUGHT LEADERSHIP, CASE STUDIES &amp; ESOTERIC DISPATCHES</div>
+        <h1>The API Mystifier Engineering Blog (22 Articles)</h1>
+        <p>
+          Read deeply questionable enterprise customer testimonials, visionary technology export manifestos,
+          and step-by-step code walkthroughs for surviving Quantum Lattice TLS, APL middleware, 12-namespace
+          SOAP envelopes, stacked EBCDIC BOMs, and 9×9 Sudoku gates.
+        </p>
+        <div class="subpage-actions">
+          <a href="/marketplace.html" class="btn btn-primary">🛒 VISIT HARDWARE MARKETPLACE</a>
+          <a href="/" class="btn btn-secondary">← BACK TO HOME</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Blog Catalog -->
+    <section class="section">
+      <div class="container">
+        <div class="blog-controls">
+          <div class="blog-filters">
+            <button class="filter-btn active" data-cat="all" type="button">All Articles (22)</button>
+            <button class="filter-btn" data-cat="testimonial" type="button">Customer Case Studies</button>
+            <button class="filter-btn" data-cat="visionary" type="button">Visionary Exports</button>
+            <button class="filter-btn" data-cat="walkthrough" type="button">Esoteric Code Walkthroughs</button>
+          </div>
+          <input id="blogSearch" type="search" placeholder="Search 22 articles (e.g. APL, MD2, Sudoku, EBCDIC, Quantum)..." />
+        </div>
+
+        <div id="blogCountBar" class="blog-count-bar">Showing 22 of 22 articles</div>
+        <div id="blogGrid" class="blog-grid"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div>
+        <strong>API MYSTIFIER™ v1.999.0</strong> — Enterprise Thought Leadership &amp; Esoteric Proxy Dispatches.
+        <div class="footnote">All customer testimonials are 100% satirical; all cryptographic &amp; wire protocol walkthroughs are 100% real.</div>
+      </div>
+      <div class="footer-right">
+        <button id="btnToggleCrt" class="mini-btn" type="button">Toggle CRT Scanlines</button>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Blog Article Reader Modal -->
+  <div id="blogModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="blogModalTitle">
+    <div class="modal-box">
+      <div class="modal-top">
+        <div>
+          <span id="blogModalTag" class="blog-tag">ARTICLE</span>
+          <h3 id="blogModalTitle">Article Title</h3>
+          <div id="blogModalMeta" style="font-family:var(--mono);font-size:11px;color:var(--muted);margin-top:6px"></div>
+        </div>
+        <div style="display:flex;gap:8px;flex-shrink:0">
+          <button id="btnCopyPostLink" class="mini-btn" type="button">🔗 COPY LINK</button>
+          <button id="btnCloseBlogModal" class="mini-btn" type="button">✕ CLOSE</button>
+        </div>
+      </div>
+      <div id="blogModalBody" class="modal-paragraphs"></div>
+      <div style="margin-top:16px">
+        <div id="blogModalCodeTitle" style="font-family:var(--mono);font-size:11px;color:var(--amber);margin-bottom:6px"></div>
+        <pre id="blogModalCode" class="code-output compact"></pre>
+      </div>
+    </div>
+  </div>
+
+  <script src="/blog-data.js"></script>
+  <script src="/blog.js"></script>
+</body>
+</html>

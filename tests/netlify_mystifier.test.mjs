@@ -8,6 +8,10 @@ import handler, {
   computePuzzleProof,
   buildHmacCanonical,
 } from "../netlify/functions/mystifier.mjs";
+import orderHandler, {
+  config as orderConfig,
+  ORDER_RECIPIENT,
+} from "../netlify/functions/order.mjs";
 
 const SECRET = "ENTERPRISE-1999-DO-NOT-ROTATE-EVER";
 const ORIGIN = "https://api-mystifier.netlify.app";
@@ -419,5 +423,82 @@ test("Secret Variaattori endpoint proxies http://mkvl.mf.variaattori.fi/openapi.
     assert.equal((await res3.json()).info.title, "Variaattori API");
   } finally {
     globalThis.fetch = origFetch;
+  }
+});
+
+test("Hardware Order Form 88-B (/submit-order) validates orders, computes totals, and emails kyosti.herrala@gmail.com", async () => {
+  assert.equal(orderConfig.path, "/submit-order");
+  assert.equal(ORDER_RECIPIENT, "kyosti.herrala@gmail.com");
+
+  // Rejects empty cart
+  const badRes = await orderHandler(
+    new Request(`${ORIGIN}/submit-order`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: "Test Buyer",
+        email: "buyer@example.com",
+        shippingAddress: "Rack 1, Bunker 4B",
+        items: [],
+      }),
+    })
+  );
+  assert.equal(badRes.status, 400);
+  assert.equal((await badRes.json()).error, "EMPTY_ORDER");
+
+  // Accepts valid order & dispatches email via Resend when RESEND_API_KEY is configured
+  const origFetch = globalThis.fetch;
+  const origResendKey = process.env.RESEND_API_KEY;
+  let capturedEmailPayload = null;
+  process.env.RESEND_API_KEY = "re_test_mock_key";
+  globalThis.fetch = async (url, init) => {
+    assert.equal(String(url), "https://api.resend.com/emails");
+    capturedEmailPayload = JSON.parse(init.body);
+    return new Response(JSON.stringify({ id: "email_1999" }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  };
+  try {
+    const okRes = await orderHandler(
+      new Request(`${ORIGIN}/submit-order`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: "Dr. Pat Synergy",
+          email: "pat@megacorp.example",
+          company: "MegaCorp ESB Division",
+          fax: "+358 9 1999 0000",
+          crueltyLevel: 5,
+          shippingAddress: "Sub-Basement 4B, Kouvola",
+          notes: "Include extra 9-track tape reels.",
+          items: [
+            { sku: "Q-TAPE-3329", qty: 1 },
+            { sku: "TYPE-APL-1979", qty: 2 },
+          ],
+        }),
+      })
+    );
+    assert.equal(okRes.status, 200);
+    const data = await okRes.json();
+    assert.equal(data.ok, true);
+    assert.match(data.orderId, /^ORD-1999-[0-9A-F]{8}$/);
+    assert.equal(data.recipient, "kyosti.herrala@gmail.com");
+    assert.equal(data.itemCount, 3);
+    assert.equal(data.subtotal, 189000 + 2 * 1979);
+    assert.equal(data.faxFee, 499);
+    assert.equal(data.total, 189000 + 2 * 1979 + 499);
+    assert.equal(data.emailDispatched, true);
+    assert.equal(data.provider, "resend");
+    assert.ok(data.mailtoUrl.startsWith("mailto:kyosti.herrala%40gmail.com?"));
+    assert.deepEqual(capturedEmailPayload.to, ["kyosti.herrala@gmail.com"]);
+    assert.equal(capturedEmailPayload.reply_to, "pat@megacorp.example");
+    assert.match(capturedEmailPayload.subject, /ORD-1999-/);
+    assert.match(capturedEmailPayload.text, /Q-TAPE-3329/);
+    assert.match(capturedEmailPayload.text, /TYPE-APL-1979/);
+  } finally {
+    globalThis.fetch = origFetch;
+    if (origResendKey === undefined) delete process.env.RESEND_API_KEY;
+    else process.env.RESEND_API_KEY = origResendKey;
   }
 });
