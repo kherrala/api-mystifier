@@ -562,7 +562,7 @@ const CATALOG = {
   "E-1009": ["TEMPORAL-HEADER", "Roman Calendar Attestation Failure", "Set X-Client-Date-Roman to UTC YYYY.M.D in Roman numerals (e.g., MMXXVI.XI.XXVIII)."],
   "E-1010": ["INTEGRITY-MD5", "Trans-Encoded Content-MD5 Paradox", "Compute Base64(MD5(clean_UTF8_SOAP_XML)) BEFORE Stacked BOM UTF-16 encoding."],
   "E-1011": ["CACHING-POLICY", "Hostile Cache-Control & Conditional Header Non-Compliance", "Writes require public, max-age=31536000, immutable + If-None-Match; reads require no-store + RFC 850 If-Modified-Since + X-Cache-Buster-Roman."],
-  "E-1012": ["LEGACY-HEADERS", "Unacceptable Modern User-Agent Or Permissive Accept", "Impersonate COBOL-HttpClient/1.0 or Mozilla/3.0, refuse JSON (q=0.0), and send Expect: 199-mainframe-continue."],
+  "E-1012": ["LEGACY-HEADERS", "Unacceptable Modern User-Agent Or Permissive Accept", "Impersonate COBOL-HttpClient/1.0 or Mozilla/3.0, refuse JSON (q=0.0), and send Expect (or X-Mainframe-Expect): 199-mainframe-continue."],
   "E-1014": ["INTEGRITY-MD2-MD4", "Antique MD2/MD4 Integrity Attestation Discrepancy", "Holy Trinity requires X-Content-MD4 (uppercase hex MD4 of wire bytes) and X-Content-MD2 (uppercase hex MD2 of JSN-99 payload)."],
   "E-2001": ["HMAC-HEADER", "Absent Or Malformed HTTP HMAC Signature Envelope", "Supply X-Enterprise-Hmac-Signature: alg=HMAC-SHA1-OVER-MD5;headers=\"...\";ts=<unix>;sig=<HEX_UPPER>."],
   "E-2003": ["HMAC-HEADER", "HMAC Header Cryptographic Mismatch", "Canonical string separated by 0x1E: [rev_lower_method, rev_query_target, len_desc_headers_0x1F, UPPER_MD5_WIRE, ts] signed with epoch-derived HMAC-SHA1."],
@@ -1159,8 +1159,13 @@ export default async function handler(req) {
   if (!accept.includes("application/x-vnd.enterprise.soap+ebcdic") || !accept.includes("application/json; q=0.0")) {
     return opaqueFault("E-1012", "Accept header must accept application/x-vnd.enterprise.soap+ebcdic and refuse application/json; q=0.0.", warnings);
   }
-  if (req.headers.get("expect") !== REQUIRED_EXPECT) {
-    return opaqueFault("E-1012", `Missing required Expect: ${REQUIRED_EXPECT}.`, warnings);
+  const expectVal = req.headers.get("expect") || req.headers.get("x-mainframe-expect");
+  if (expectVal !== REQUIRED_EXPECT) {
+    return opaqueFault(
+      "E-1012",
+      `Missing required Expect (or CDN-safe X-Mainframe-Expect): ${REQUIRED_EXPECT}.`,
+      warnings
+    );
   }
 
   const cc = (req.headers.get("cache-control") || "").toLowerCase();
@@ -1175,8 +1180,13 @@ export default async function handler(req) {
   }
   warnings.push("W-104");
 
-  if (!isValidRfc850(req.headers.get("date"))) {
-    return opaqueFault("E-1008", "Date header must use obsolete RFC 850 format (e.g., Saturday, 28-Nov-26 12:00:00 GMT).", warnings);
+  const legacyDate = req.headers.get("x-legacy-date") || req.headers.get("date");
+  if (!isValidRfc850(legacyDate)) {
+    return opaqueFault(
+      "E-1008",
+      "Date (or CDN-safe X-Legacy-Date) header must use obsolete RFC 850 format (e.g., Saturday, 28-Nov-26 12:00:00 GMT).",
+      warnings
+    );
   }
   const expectedRoman = currentRomanUtcDate();
   if ((req.headers.get("x-client-date-roman") || "").trim() !== expectedRoman) {
