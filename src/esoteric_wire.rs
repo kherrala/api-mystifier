@@ -2,12 +2,15 @@
 //! - **UN/EDIFACT D.96A** (`UNA:+.?'UNB+UNOA:1...UNT+<count>+1'UNZ+1+1999'`)
 //! - **HL7 v2.3 MLLP** (`0x0B` + `MSH|^~\&|...` + `ZMY|...` + `0x1C 0x0D`)
 //! - **ISO 8583 Financial Bitmap Frame** (`0100` MTI + 64-bit hex Primary Bitmap `7020000000810000` + LLVAR/LLLVAR)
+//! - **W3C Semantic Web 3.0 OWL 2 DL / RDF-XML** (`http://www.w3.org/2002/07/owl#` with `owl:Ontology` & `owl:Restriction`)
+//! - **SAP R/3 IDoc Flat File** (`EDI_DC40` exact 524-byte control record + `EDI_DD40` exact 1,063-byte `SDATA` records)
 //!
 //! Zero external dependencies (`std` only). Strictly validates framing, release escaping,
-//! segment counts, MLLP control bytes, and 64-bit ISO 8583 bitmap presence masks, returning
-//! catalog errors `E-4501`, `E-4502`, or `E-4503` on any deviation.
+//! segment counts, MLLP control bytes, 64-bit ISO 8583 bitmaps, W3C OWL 2 DL restrictions,
+//! and exact SAP IDoc fixed record widths, returning catalog errors `E-4501`..`E-4505`.
 
 use crate::broken_json::{emit_standard_json, parse_standard_json, JsonValue};
+use crate::soap_xmldsig::xml_escape;
 
 /// Supported esoteric wire protocols for `/cgi-bin/EsotericBridge.asmx`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -15,6 +18,8 @@ pub enum EsotericProtocol {
     Edifact,
     Hl7Mllp,
     Iso8583,
+    Owl2RdfXml,
+    SapIdoc,
 }
 
 impl EsotericProtocol {
@@ -23,6 +28,8 @@ impl EsotericProtocol {
             "edifact" | "un-edifact" | "d96a" => Some(Self::Edifact),
             "hl7" | "hl7v2" | "hl7-mllp" | "mllp" => Some(Self::Hl7Mllp),
             "iso8583" | "iso-8583" | "bcd" => Some(Self::Iso8583),
+            "owl" | "owl2" | "rdf" | "web3" | "semantic" => Some(Self::Owl2RdfXml),
+            "sap-idoc" | "idoc" | "sap" | "edi_dc40" => Some(Self::SapIdoc),
             _ => None,
         }
     }
@@ -32,6 +39,8 @@ impl EsotericProtocol {
             Self::Edifact => "UN/EDIFACT-D.96A",
             Self::Hl7Mllp => "HL7-v2.3-MLLP",
             Self::Iso8583 => "ISO-8583-1987-BITMAP",
+            Self::Owl2RdfXml => "W3C-OWL2-RDF-XML",
+            Self::SapIdoc => "SAP-R3-IDOC-46C",
         }
     }
 
@@ -40,6 +49,8 @@ impl EsotericProtocol {
             Self::Edifact => "application/EDIFACT; charset=\"us-ascii\"",
             Self::Hl7Mllp => "application/x-hl7-mllp; version=\"2.3\"",
             Self::Iso8583 => "application/x-iso8583-bitmap; mti=\"0100\"",
+            Self::Owl2RdfXml => "application/rdf+xml; charset=\"utf-8\"",
+            Self::SapIdoc => "application/x-sap-idoc-flat; rel=\"46C\"",
         }
     }
 }
@@ -719,6 +730,398 @@ fn parse_fixed_digits(
         .map_err(|_| ("E-4503", format!("Failed parsing {} '{}'.", label, s)))
 }
 
+// ============================================================================
+// 4. W3C Web 3.0 — OWL 2 DL / RDF-XML Ontology Engine (Catalog E-4504)
+// ============================================================================
+
+fn xsd_datatype_for(v: &JsonValue) -> &'static str {
+    match v {
+        JsonValue::Null => "xsd:nil",
+        JsonValue::Bool(_) => "xsd:boolean",
+        JsonValue::Int(_) => "xsd:integer",
+        JsonValue::Float(_) => "xsd:decimal",
+        JsonValue::String(_) => "xsd:string",
+        JsonValue::Array(_) | JsonValue::Object(_) => "rdf:JSON",
+    }
+}
+
+fn xml_unescape_basic(s: &str) -> String {
+    s.replace("&quot;", "\"")
+        .replace("&apos;", "'")
+        .replace("&gt;", ">")
+        .replace("&lt;", "<")
+        .replace("&amp;", "&")
+}
+
+/// Encode a `JsonValue` into authentic W3C Semantic Web 3.0 OWL 2 DL (`http://www.w3.org/2002/07/owl#`)
+/// serialized as RDF/XML with `owl:Ontology`, `owl:Class`, `owl:Restriction`, and `owl:NamedIndividual`.
+pub fn encode_owl2_rdf_xml(val: &JsonValue) -> String {
+    let mut fields_xml = String::new();
+    match val {
+        JsonValue::Object(entries) => {
+            for (idx, (k, v)) in entries.iter().enumerate() {
+                let raw = emit_standard_json(v);
+                fields_xml.push_str(&format!(
+                    "    <myst:hasBureaucraticField>\n\
+      <owl:NamedIndividual rdf:about=\"#Field_{idx}\">\n\
+        <rdf:type rdf:resource=\"#TypedAssertion\"/>\n\
+        <myst:predicateName>{k}</myst:predicateName>\n\
+        <myst:xsdDatatype>{dt}</myst:xsdDatatype>\n\
+        <myst:lexicalValue rdf:datatype=\"http://www.w3.org/2001/XMLSchema#string\">{val}</myst:lexicalValue>\n\
+      </owl:NamedIndividual>\n\
+    </myst:hasBureaucraticField>\n",
+                    idx = idx + 1,
+                    k = xml_escape(k),
+                    dt = xsd_datatype_for(v),
+                    val = xml_escape(&raw)
+                ));
+            }
+        }
+        other => {
+            let raw = emit_standard_json(other);
+            fields_xml.push_str(&format!(
+                "    <myst:hasBureaucraticField>\n\
+      <owl:NamedIndividual rdf:about=\"#Field_1\">\n\
+        <rdf:type rdf:resource=\"#TypedAssertion\"/>\n\
+        <myst:predicateName>__root__</myst:predicateName>\n\
+        <myst:xsdDatatype>{dt}</myst:xsdDatatype>\n\
+        <myst:lexicalValue rdf:datatype=\"http://www.w3.org/2001/XMLSchema#string\">{val}</myst:lexicalValue>\n\
+      </owl:NamedIndividual>\n\
+    </myst:hasBureaucraticField>\n",
+                dt = xsd_datatype_for(other),
+                val = xml_escape(&raw)
+            ));
+        }
+    }
+
+    format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
+<rdf:RDF\n\
+    xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"\n\
+    xmlns:rdfs=\"http://www.w3.org/2000/01/rdf-schema#\"\n\
+    xmlns:owl=\"http://www.w3.org/2002/07/owl#\"\n\
+    xmlns:xsd=\"http://www.w3.org/2001/XMLSchema#\"\n\
+    xmlns:myst=\"http://api-mystifier.corp/ontology/1999#\"\n\
+    xml:base=\"http://api-mystifier.corp/ontology/1999#\">\n\
+  <owl:Ontology rdf:about=\"http://api-mystifier.corp/ontology/1999\">\n\
+    <owl:versionInfo>OWL2-DL-1999.4</owl:versionInfo>\n\
+    <rdfs:comment>True W3C Web 3.0 Semantic Enterprise Payload (OWL 2 DL, Not Blockchain)</rdfs:comment>\n\
+  </owl:Ontology>\n\
+  <owl:Class rdf:about=\"#TypedAssertion\"/>\n\
+  <owl:Class rdf:about=\"#EnterprisePayload\">\n\
+    <rdfs:subClassOf>\n\
+      <owl:Restriction>\n\
+        <owl:onProperty rdf:resource=\"#hasBureaucraticField\"/>\n\
+        <owl:minQualifiedCardinality rdf:datatype=\"http://www.w3.org/2001/XMLSchema#nonNegativeInteger\">1</owl:minQualifiedCardinality>\n\
+        <owl:onClass rdf:resource=\"#TypedAssertion\"/>\n\
+      </owl:Restriction>\n\
+    </rdfs:subClassOf>\n\
+  </owl:Class>\n\
+  <owl:NamedIndividual rdf:about=\"#PayloadInstance\">\n\
+    <rdf:type rdf:resource=\"#EnterprisePayload\"/>\n\
+{fields}\
+  </owl:NamedIndividual>\n\
+</rdf:RDF>\n",
+        fields = fields_xml
+    )
+}
+
+/// Strictly decode and validate a W3C OWL 2 DL RDF/XML document into a `JsonValue`.
+pub fn decode_owl2_rdf_xml(input: &str) -> Result<JsonValue, (&'static str, String)> {
+    let s = input.trim();
+    if !s.contains("http://www.w3.org/2002/07/owl#") {
+        let lower = s.to_ascii_lowercase();
+        if lower.contains("ethereum") || lower.contains("solidity") || lower.contains("wallet") {
+            return Err((
+                "E-4504",
+                "Cryptocurrency/blockchain payload rejected! API Mystifier strictly enforces Tim Berners-Lee's W3C Web 3.0 Semantic Web (xmlns:owl=\"http://www.w3.org/2002/07/owl#\").".to_string(),
+            ));
+        }
+        return Err((
+            "E-4504",
+            "Missing mandatory W3C OWL 2 namespace URI 'http://www.w3.org/2002/07/owl#'.".to_string(),
+        ));
+    }
+    if !s.contains("http://www.w3.org/1999/02/22-rdf-syntax-ns#") || !s.contains("<rdf:RDF") {
+        return Err((
+            "E-4504",
+            "Missing mandatory RDF/XML root <rdf:RDF> and namespace 'http://www.w3.org/1999/02/22-rdf-syntax-ns#'.".to_string(),
+        ));
+    }
+    if !s.contains("<owl:Ontology") || !s.contains("<owl:Restriction>") {
+        return Err((
+            "E-4504",
+            "OWL 2 DL document must declare both <owl:Ontology> and an <owl:Restriction> cardinality axiom.".to_string(),
+        ));
+    }
+    if !s.contains("<owl:NamedIndividual rdf:about=\"#PayloadInstance\">") {
+        return Err((
+            "E-4504",
+            "Missing <owl:NamedIndividual rdf:about=\"#PayloadInstance\"> instance graph.".to_string(),
+        ));
+    }
+
+    let mut entries: Vec<(String, JsonValue)> = Vec::new();
+    let mut cursor = s;
+    while let Some(start) = cursor.find("<myst:predicateName>") {
+        let after_name_open = &cursor[start + "<myst:predicateName>".len()..];
+        let name_end = after_name_open.find("</myst:predicateName>").ok_or_else(|| {
+            (
+                "E-4504",
+                "Unterminated <myst:predicateName> element in OWL 2 RDF/XML.".to_string(),
+            )
+        })?;
+        let key = xml_unescape_basic(&after_name_open[..name_end]);
+        let after_name = &after_name_open[name_end + "</myst:predicateName>".len()..];
+
+        let val_tag_start = after_name.find("<myst:lexicalValue").ok_or_else(|| {
+            (
+                "E-4504",
+                format!("Missing <myst:lexicalValue> for OWL predicate '{}'.", key),
+            )
+        })?;
+        let from_val_tag = &after_name[val_tag_start..];
+        let gt_pos = from_val_tag.find('>').ok_or_else(|| {
+            (
+                "E-4504",
+                "Malformed <myst:lexicalValue> opening tag.".to_string(),
+            )
+        })?;
+        let after_val_open = &from_val_tag[gt_pos + 1..];
+        let val_end = after_val_open.find("</myst:lexicalValue>").ok_or_else(|| {
+            (
+                "E-4504",
+                format!("Unterminated <myst:lexicalValue> for OWL predicate '{}'.", key),
+            )
+        })?;
+        let raw_val = xml_unescape_basic(&after_val_open[..val_end]);
+        let parsed = parse_standard_json(&raw_val).unwrap_or(JsonValue::String(raw_val));
+        entries.push((key, parsed));
+        cursor = &after_val_open[val_end + "</myst:lexicalValue>".len()..];
+    }
+
+    if entries.is_empty() {
+        return Err((
+            "E-4504",
+            "OWL 2 PayloadInstance violated minQualifiedCardinality=1: zero <myst:predicateName> assertions found.".to_string(),
+        ));
+    }
+    if entries.len() == 1 && entries[0].0 == "__root__" {
+        return Ok(entries.remove(0).1);
+    }
+    Ok(JsonValue::Object(entries))
+}
+
+// ============================================================================
+// 5. SAP R/3 IDoc Flat File (EDI_DC40 524B + EDI_DD40 1,063B) (Catalog E-4505)
+// ============================================================================
+
+/// Exact byte width of an SAP R/3 4.x `EDI_DC40` Control Record.
+pub const SAP_IDOC_DC40_LEN: usize = 524;
+/// Exact byte width of an SAP R/3 4.x `EDI_DD40` Data Record (63B header + 1,000B `SDATA`).
+pub const SAP_IDOC_DD40_LEN: usize = 1063;
+const SAP_IDOC_SDATA_LEN: usize = 1000;
+
+fn pad_right_ascii(s: &str, width: usize) -> Result<String, (&'static str, String)> {
+    if s.len() > width {
+        return Err((
+            "E-4505",
+            format!(
+                "SAP IDoc fixed-width field overflow: '{}' is {} bytes (max {} bytes).",
+                s,
+                s.len(),
+                width
+            ),
+        ));
+    }
+    let mut out = String::with_capacity(width);
+    out.push_str(s);
+    for _ in 0..(width - s.len()) {
+        out.push(' ');
+    }
+    Ok(out)
+}
+
+/// Encode a `JsonValue` into an authentic SAP R/3 4.6C flat-file IDoc:
+/// - Line 1: `EDI_DC40` Control Record (exact **524 bytes**)
+/// - Lines 2..N: `EDI_DD40` Data Records (exact **1,063 bytes** each: 63B header + 1,000B `SDATA`)
+pub fn encode_sap_idoc(val: &JsonValue) -> Result<String, (&'static str, String)> {
+    let mut dc40 = String::with_capacity(SAP_IDOC_DC40_LEN);
+    dc40.push_str(&pad_right_ascii("EDI_DC40", 10)?);
+    dc40.push_str("800"); // MANDT (SAP IDES Client 800)
+    dc40.push_str("0000000000001999"); // DOCNUM (16)
+    dc40.push_str("46C "); // DOCREL (4)
+    dc40.push_str("30"); // STATUS (2)
+    dc40.push('2'); // DIRECT (1: Inbound)
+    dc40.push('2'); // OUTMOD (1)
+    dc40.push_str("  "); // EXPRSS (2)
+    dc40.push_str(&pad_right_ascii("ZMYST_ORDERS05", 30)?); // IDOCTYP (30)
+    dc40.push_str(&pad_right_ascii("ZMYST_EXT99", 30)?); // CIMTYP (30)
+    dc40.push_str(&pad_right_ascii("ORDERS", 30)?); // MESTYP (30)
+    dc40.push_str(&pad_right_ascii("LS", 10)?); // SNDPRT (10)
+    dc40.push_str(&pad_right_ascii("MYSTIFIER", 10)?); // SNDPRN (10)
+    dc40.push_str(&pad_right_ascii("LS", 10)?); // RCVPRT (10)
+    dc40.push_str(&pad_right_ascii("SAPIDES800", 10)?); // RCVPRN (10)
+    while dc40.len() < SAP_IDOC_DC40_LEN {
+        dc40.push(' ');
+    }
+
+    let mut lines: Vec<String> = vec![dc40];
+    let mut pairs: Vec<(String, String)> = Vec::new();
+    match val {
+        JsonValue::Object(entries) => {
+            for (k, v) in entries {
+                pairs.push((k.clone(), emit_standard_json(v)));
+            }
+        }
+        other => {
+            pairs.push(("__root__".to_string(), emit_standard_json(other)));
+        }
+    }
+
+    for (idx, (k, raw)) in pairs.iter().enumerate() {
+        let mut dd40 = String::with_capacity(SAP_IDOC_DD40_LEN);
+        dd40.push_str(&pad_right_ascii("Z1MYST_FIELD", 30)?); // SEGNAM (30)
+        dd40.push_str("800"); // MANDT (3)
+        dd40.push_str("0000000000001999"); // DOCNUM (16)
+        dd40.push_str(&format!("{:06}", idx + 1)); // SEGNUM (6)
+        dd40.push_str("000000"); // PSGNUM (6)
+        dd40.push_str("01"); // HLEVEL (2) -> total header = 63 bytes
+
+        // SDATA (1,000 bytes): 32B FIELDNAME + 4B VAL_LEN + 964B FIELDVAL
+        if raw.len() > SAP_IDOC_SDATA_LEN - 36 {
+            return Err((
+                "E-4505",
+                format!(
+                    "SAP IDoc EDI_DD40 SDATA overflow for field '{}': {} bytes exceeds 964-byte segment payload limit.",
+                    k,
+                    raw.len()
+                ),
+            ));
+        }
+        let mut sdata = String::with_capacity(SAP_IDOC_SDATA_LEN);
+        sdata.push_str(&pad_right_ascii(k, 32)?);
+        sdata.push_str(&format!("{:04}", raw.len()));
+        sdata.push_str(raw);
+        while sdata.len() < SAP_IDOC_SDATA_LEN {
+            sdata.push(' ');
+        }
+        dd40.push_str(&sdata);
+        lines.push(dd40);
+    }
+
+    Ok(lines.join("\n"))
+}
+
+/// Strictly decode and validate an SAP R/3 flat-file IDoc (`EDI_DC40` 524B + `EDI_DD40` 1,063B).
+pub fn decode_sap_idoc(input: &str) -> Result<JsonValue, (&'static str, String)> {
+    let mut lines: Vec<&str> = input
+        .split('\n')
+        .map(|l| l.strip_suffix('\r').unwrap_or(l))
+        .collect();
+    while lines.last().map(|l| l.is_empty()).unwrap_or(false) {
+        lines.pop();
+    }
+    if lines.len() < 2 {
+        return Err((
+            "E-4505",
+            "SAP IDoc flat file requires an EDI_DC40 control line (524B) plus at least one EDI_DD40 data record (1,063B).".to_string(),
+        ));
+    }
+
+    let dc40 = lines[0];
+    if !dc40.starts_with("EDI_DC40  ") {
+        return Err((
+            "E-4505",
+            "SAP IDoc line 1 must begin with 10-byte TABNAM 'EDI_DC40  '.".to_string(),
+        ));
+    }
+    if dc40.len() != SAP_IDOC_DC40_LEN {
+        return Err((
+            "E-4505",
+            format!(
+                "SAP EDI_DC40 control record byte-width violation: expected exact {} bytes, got {} bytes.",
+                SAP_IDOC_DC40_LEN,
+                dc40.len()
+            ),
+        ));
+    }
+
+    let mut entries: Vec<(String, JsonValue)> = Vec::new();
+    for (i, line) in lines[1..].iter().enumerate() {
+        if line.len() != SAP_IDOC_DD40_LEN {
+            return Err((
+                "E-4505",
+                format!(
+                    "SAP EDI_DD40 data record #{} byte-width violation: expected exact {} bytes (63B header + 1,000B SDATA), got {} bytes.",
+                    i + 1,
+                    SAP_IDOC_DD40_LEN,
+                    line.len()
+                ),
+            ));
+        }
+        let b = line.as_bytes();
+        if !b[..63].is_ascii() {
+            return Err((
+                "E-4505",
+                format!("SAP EDI_DD40 record #{} 63-byte metadata header must be pure ASCII.", i + 1),
+            ));
+        }
+        let segnam = &line[..30].trim_end();
+        if *segnam != "Z1MYST_FIELD" {
+            return Err((
+                "E-4505",
+                format!(
+                    "Unsupported SAP IDoc segment '{}' on record #{}: expected 'Z1MYST_FIELD'.",
+                    segnam,
+                    i + 1
+                ),
+            ));
+        }
+        let sdata = &b[63..];
+        if !sdata[..36].is_ascii() {
+            return Err((
+                "E-4505",
+                format!("SAP EDI_DD40 record #{} SDATA field header (bytes 0..36) must be ASCII.", i + 1),
+            ));
+        }
+        let key = std::str::from_utf8(&sdata[..32])
+            .unwrap()
+            .trim_end()
+            .to_string();
+        let len_str = std::str::from_utf8(&sdata[32..36]).unwrap();
+        let val_len: usize = len_str.parse().map_err(|_| {
+            (
+                "E-4505",
+                format!("Invalid 4-digit SDATA value length '{}' on record #{}.", len_str, i + 1),
+            )
+        })?;
+        if 36 + val_len > sdata.len() {
+            return Err((
+                "E-4505",
+                format!(
+                    "SAP SDATA length {} exceeds 964-byte payload area on record #{}.",
+                    val_len,
+                    i + 1
+                ),
+            ));
+        }
+        let raw_val = std::str::from_utf8(&sdata[36..36 + val_len]).map_err(|_| {
+            (
+                "E-4505",
+                format!("SAP SDATA payload on record #{} is not valid UTF-8.", i + 1),
+            )
+        })?;
+        let parsed = parse_standard_json(raw_val).unwrap_or_else(|_| JsonValue::String(raw_val.to_string()));
+        entries.push((key, parsed));
+    }
+
+    if entries.len() == 1 && entries[0].0 == "__root__" {
+        return Ok(entries.remove(0).1);
+    }
+    Ok(JsonValue::Object(entries))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -783,5 +1186,38 @@ mod tests {
         let bad2 = format!("{}EXTRA", wire);
         let err2 = decode_iso8583(&bad2).unwrap_err();
         assert_eq!(err2.0, "E-4503");
+    }
+
+    #[test]
+    fn owl2_rdf_xml_roundtrip_and_strict_web3_validation() {
+        let orig = sample_json();
+        let wire = encode_owl2_rdf_xml(&orig);
+        assert!(wire.contains("http://www.w3.org/2002/07/owl#"));
+        assert!(wire.contains("<owl:Restriction>"));
+        let decoded = decode_owl2_rdf_xml(&wire).unwrap();
+        assert_eq!(decoded, orig);
+
+        // Blockchain impostor -> E-4504
+        let err = decode_owl2_rdf_xml(r#"{"wallet":"0xabc","ethereum":true}"#).unwrap_err();
+        assert_eq!(err.0, "E-4504");
+
+        // Missing owl:Restriction -> E-4504
+        let bad = wire.replace("<owl:Restriction>", "<owl:Ignore>");
+        assert_eq!(decode_owl2_rdf_xml(&bad).unwrap_err().0, "E-4504");
+    }
+
+    #[test]
+    fn sap_idoc_roundtrip_and_exact_1063_byte_validation() {
+        let orig = sample_json();
+        let wire = encode_sap_idoc(&orig).unwrap();
+        let lines: Vec<&str> = wire.split('\n').collect();
+        assert_eq!(lines[0].len(), SAP_IDOC_DC40_LEN);
+        assert_eq!(lines[1].len(), SAP_IDOC_DD40_LEN);
+        let decoded = decode_sap_idoc(&wire).unwrap();
+        assert_eq!(decoded, orig);
+
+        // Trim 1 space off EDI_DD40 (1062 bytes instead of 1063) -> E-4505
+        let bad = format!("{}\n{}", lines[0], &lines[1][..1062]);
+        assert_eq!(decode_sap_idoc(&bad).unwrap_err().0, "E-4505");
     }
 }

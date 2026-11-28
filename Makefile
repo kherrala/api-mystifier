@@ -126,7 +126,7 @@ web-check: ## Validate Netlify config, website JS, and Netlify Function syntax
 	node --check netlify/functions/order.mjs
 	@test -f netlify.toml && test -f web/index.html && test -f web/marketplace.html && test -f web/blog.html && test -f web/legal.html && test -f web/trust.html && test -f web/styles.css
 	@test -f web/images/hw-rack-esb99.jpg && test -f web/images/hw-apl-keyboard.jpg && test -f web/images/hw-sudoku-hsm.jpg && test -f web/images/hw-quantum-tape.jpg && test -f web/images/hw-ebcdic-dongle.jpg
-	@echo "Netlify multi-page enterprise portal (index, marketplace, blog, trust, legal), 5 web-optimized hardware images, 24 publications, and serverless functions validated OK."
+	@echo "Netlify multi-page enterprise portal (index, marketplace, blog, trust, legal), 5 web-optimized hardware images, 26 publications, and serverless functions validated OK."
 
 netlify-test: ## Run automated Node end-to-end tests for the Netlify serverless sample API
 	node --test tests/netlify_mystifier.test.mjs

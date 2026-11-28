@@ -78,7 +78,100 @@
 }`;
 
   let activeTab = "jsn99";
-  let lastRendered = { jsn99: "", soap: "", hex: "", edifact: "", hl7: "", iso8583: "", meta: "" };
+  let lastRendered = { jsn99: "", soap: "", hex: "", edifact: "", hl7: "", iso8583: "", owl: "", sapidoc: "", meta: "" };
+
+  function toOwl2RdfXml(val) {
+    const xesc = (s) =>
+      String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    const xsd = (v) =>
+      v === null ? "xsd:nil" : typeof v === "boolean" ? "xsd:boolean" : typeof v === "number" ? (Number.isInteger(v) ? "xsd:integer" : "xsd:decimal") : typeof v === "string" ? "xsd:string" : "rdf:JSON";
+    const pairs =
+      val !== null && typeof val === "object" && !Array.isArray(val)
+        ? Object.entries(val)
+        : [["__root__", val]];
+    const fields = pairs
+      .map(
+        ([k, v], i) => `    <myst:hasBureaucraticField>
+      <owl:NamedIndividual rdf:about="#Field_${i + 1}">
+        <rdf:type rdf:resource="#TypedAssertion"/>
+        <myst:predicateName>${xesc(k)}</myst:predicateName>
+        <myst:xsdDatatype>${xsd(v)}</myst:xsdDatatype>
+        <myst:lexicalValue rdf:datatype="http://www.w3.org/2001/XMLSchema#string">${xesc(JSON.stringify(v))}</myst:lexicalValue>
+      </owl:NamedIndividual>
+    </myst:hasBureaucraticField>`
+      )
+      .join("\n");
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<rdf:RDF
+    xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+    xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#"
+    xmlns:owl="http://www.w3.org/2002/07/owl#"
+    xmlns:xsd="http://www.w3.org/2001/XMLSchema#"
+    xmlns:myst="http://api-mystifier.corp/ontology/1999#"
+    xml:base="http://api-mystifier.corp/ontology/1999#">
+  <owl:Ontology rdf:about="http://api-mystifier.corp/ontology/1999">
+    <owl:versionInfo>OWL2-DL-1999.4</owl:versionInfo>
+    <rdfs:comment>True W3C Web 3.0 Semantic Enterprise Payload (OWL 2 DL, Not Blockchain)</rdfs:comment>
+  </owl:Ontology>
+  <owl:Class rdf:about="#TypedAssertion"/>
+  <owl:Class rdf:about="#EnterprisePayload">
+    <rdfs:subClassOf>
+      <owl:Restriction>
+        <owl:onProperty rdf:resource="#hasBureaucraticField"/>
+        <owl:minQualifiedCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:minQualifiedCardinality>
+        <owl:onClass rdf:resource="#TypedAssertion"/>
+      </owl:Restriction>
+    </rdfs:subClassOf>
+  </owl:Class>
+  <owl:NamedIndividual rdf:about="#PayloadInstance">
+    <rdf:type rdf:resource="#EnterprisePayload"/>
+${fields}
+  </owl:NamedIndividual>
+</rdf:RDF>`;
+  }
+
+  function toSapIdocDisplay(val) {
+    const enc = new TextEncoder();
+    const pad = (s, w) => {
+      const len = enc.encode(s).length;
+      if (len > w) throw new Error(`SAP IDoc field '${s}' exceeds ${w}B`);
+      return s + " ".repeat(w - len);
+    };
+    const dc40 = pad(
+      pad("EDI_DC40", 10) +
+        "800000000000000199946C 3022  " +
+        pad("ZMYST_ORDERS05", 30) +
+        pad("ZMYST_EXT99", 30) +
+        pad("ORDERS", 30) +
+        pad("LS", 10) +
+        pad("MYSTIFIER", 10) +
+        pad("LS", 10) +
+        pad("SAPIDES800", 10),
+      524
+    );
+    const pairs =
+      val !== null && typeof val === "object" && !Array.isArray(val)
+        ? Object.entries(val).map(([k, v]) => [k, JSON.stringify(v)])
+        : [["__root__", JSON.stringify(val)]];
+    const rows = pairs.map(([k, raw], idx) => {
+      const vLen = enc.encode(raw).length;
+      const hdr =
+        pad("Z1MYST_FIELD", 30) +
+        "8000000000000001999" +
+        String(idx + 1).padStart(6, "0") +
+        "00000001";
+      const sdata = pad(k, 32) + String(vLen).padStart(4, "0") + raw + " ".repeat(Math.max(0, 1000 - 36 - vLen));
+      return hdr + sdata;
+    });
+    const totalBytes = dc40.length + rows.reduce((a, r) => a + r.length, 0) + rows.length;
+    return [
+      `SAP R/3 4.6C FLAT IDOC (EDI_DC40: ${dc40.length}B · ${rows.length}× EDI_DD40: 1,063B each · Total: ${totalBytes}B)`,
+      "Transaction: WE02 / WE60 · RFC: INBOUND_IDOC_PROCESS · Client: MANDT 800",
+      "------------------------------------------------------------------------",
+      `[DC40 · 524B] ${dc40.slice(0, 169)}<...355 trailing ASCII spaces>`,
+      ...rows.map((r, i) => `[DD40 #${i + 1} · ${r.length}B] ${r.slice(0, 145).trimEnd()}  <...padded to 1,063B>`),
+    ].join("\n");
+  }
 
   function toEdifact(val) {
     const esc = (s) => String(s).replace(/([?'+:])/g, "?$1");
@@ -302,6 +395,8 @@
         edifact: toEdifact(parsed),
         hl7: toHl7MllpDisplay(parsed),
         iso8583: toIso8583Display(parsed),
+        owl: toOwl2RdfXml(parsed),
+        sapidoc: toSapIdocDisplay(parsed),
         meta: `Clean JSON: ${raw.length}B  →  Cursed Wire Payload: ${wireBytes.length}B (${ratio}× enterprise bloat!)`,
       };
       renderTab();
@@ -313,6 +408,8 @@
         edifact: `Fix input JSON first: ${e.message}`,
         hl7: `Fix input JSON first: ${e.message}`,
         iso8583: `Fix input JSON first: ${e.message}`,
+        owl: `Fix input JSON first: ${e.message}`,
+        sapidoc: `Fix input JSON first: ${e.message}`,
         meta: "Input parse error",
       };
       renderTab();
@@ -453,6 +550,8 @@
     ["E-4501", "ERROR", "UN-EDIFACT-D96A", "UN/EDIFACT D.96A Interchange Or UNT Segment Count Fracture", "Start with UNA:+.?'UNB+UNOA:1+..., escape + : ' ? with '?', match exact UNT count (UNH..UNT inclusive), and close with UNZ."],
     ["E-4502", "ERROR", "HL7-V23-MLLP", "HL7 v2.3 MLLP Delimiter Or Control-Byte Framing Collapse", "Wrap MSH|^~\\&|...|2.3\\r and ZMY|^ segments strictly between 0x0B (<VT>) and 0x1C 0x0D (<FS><CR>)."],
     ["E-4503", "ERROR", "ISO-8583-BITMAP", "ISO 8583 Financial MTI Or 64-Bit Primary Bitmap Desynchronization", "Transmit 4-digit MTI (0100) + Primary Bitmap 7020000000810000 (bits 2,3,4,11,41,48) + exact LLVAR/LLLVAR prefixes."],
+    ["E-4504", "ERROR", "W3C-OWL2-WEB3", "Semantic Web 3.0 OWL 2 DL Ontology Or Restriction Violation", "Bind xmlns:owl=\"http://www.w3.org/2002/07/owl#\", declare <owl:Ontology> and <owl:Restriction>, and keep blockchain out of Web 3.0."],
+    ["E-4505", "ERROR", "SAP-R3-IDOC", "SAP R/3 EDI_DC40 (524B) Or EDI_DD40 (1,063B) Fixed-Width SDATA Fracture", "Right-pad EDI_DC40 to exact 524 bytes and every EDI_DD40 Z1MYST_FIELD segment to exact 1,063 bytes (63B header + 1,000B SDATA)."],
     ["E-5002", "ERROR", "SOAP-XML", "Alphabetical Or Non-Reverse Envelope Attribute Ordering", "All 12 xmlns:* attributes on <soapenv:Envelope> must be sorted strictly Z-to-A."],
     ["E-5004", "ERROR", "XML-DSIG", "XML-DSig Canonicalization, Algorithm, Or Signature Failure", "Use Exc-C14N + SHA-1/MD4/MD2 (SHA-256 rejected!) and wrap Base64 SignatureValue every 16 chars with CRLF."],
     ["E-6001", "ERROR", "STATEFUL-SESSION", "Absent Or Unrecognized Mainframe Session Token", "Complete 4-phase handshake: HELLO_INIT -> CHALLENGE_SOLVE -> BIND_CONTEXT -> ACTIVATE_LEASE."],
@@ -469,7 +568,7 @@
     ["W-207", "WARNING", "POLITENESS-TAX", "Politeness Tax Levied On Rate-Limit Quota", "Malformed request incurred an extra penalty token deduction."],
     ["W-250", "WARNING", "PQ-TLS-LATTICE", "Post-Quantum Lattice Shield Confirmed", "Protected from 2040 quantum computers via ML-KEM/Ring-LWE while still tunneling 1989 MD2 inside!"],
     ["W-409", "WARNING", "STATEFUL-SESSION", "Approaching Unspecified Random Session Expiration", "Session is alive at this nanosecond but may evaporate before your next call."],
-    ["W-450", "WARNING", "ESOTERIC-BRIDGE", "Esoteric Mainframe Wire Format Certified", "Transcoded cleanly across UN/EDIFACT D.96A, HL7 v2.3 MLLP, or ISO 8583 64-bit Primary Bitmap."],
+    ["W-450", "WARNING", "ESOTERIC-BRIDGE", "Esoteric Mainframe Wire Format Certified", "Transcoded cleanly across UN/EDIFACT D.96A, HL7 v2.3 MLLP, ISO 8583, W3C OWL 2 Web 3.0, or SAP R/3 1,063B IDoc."],
     ["W-512", "WARNING", "CRYPTO-LEGACY", "Acceptable Cryptographic Obsolescence Confirmed", "Verified with suitably deprecated 1989/1990 MD2/MD4/MD5/SHA-1 primitives."],
     ["W-650", "WARNING", "SUDOKU-GATE", "Sudoku Aptitude Provisionally Acknowledged", "9x9 Sudoku verified for this single call; keep a pencil nearby."],
     ["W-904", "WARNING", "DIAGNOSTIC-SLA", "Failure Completed Within Acceptable SLA Margins", "Returned HTTP/1.0 200 OK on failure to protect legacy uptime dashboards."],
@@ -708,6 +807,20 @@ Deploy this repository on Netlify (or run 'netlify dev') to hit the live serverl
     callLiveEndpoint(
       "POST /cgi-bin/EsotericBridge.asmx?proto=iso8583&op=encode (ISO 8583 Bitmap)",
       "/cgi-bin/EsotericBridge.asmx?proto=iso8583&op=encode",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: currentWorkbenchJson() }
+    );
+  });
+  document.getElementById("liveBtnOwl").addEventListener("click", () => {
+    callLiveEndpoint(
+      "POST /cgi-bin/EsotericBridge.asmx?proto=owl&op=encode (W3C OWL 2 Web 3.0 RDF/XML)",
+      "/cgi-bin/EsotericBridge.asmx?proto=owl&op=encode",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: currentWorkbenchJson() }
+    );
+  });
+  document.getElementById("liveBtnSapIdoc").addEventListener("click", () => {
+    callLiveEndpoint(
+      "POST /cgi-bin/EsotericBridge.asmx?proto=sap-idoc&op=encode (SAP R/3 EDI_DC40 524B + EDI_DD40 1,063B)",
+      "/cgi-bin/EsotericBridge.asmx?proto=sap-idoc&op=encode",
       { method: "POST", headers: { "Content-Type": "application/json" }, body: currentWorkbenchJson() }
     );
   });

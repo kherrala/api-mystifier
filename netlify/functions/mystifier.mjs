@@ -577,6 +577,8 @@ const CATALOG = {
   "E-4501": ["UN-EDIFACT-D96A", "UN/EDIFACT D.96A Interchange Or UNT Segment Count Fracture", "Start with UNA:+.?'UNB+UNOA:1+..., escape + : ' ? with '?', match exact UNT segment count (UNH..UNT inclusive), and close with UNZ+1+1999'."],
   "E-4502": ["HL7-V23-MLLP", "HL7 v2.3 MLLP Delimiter Or Control-Byte Framing Collapse", "Wrap MSH|^~\\&|...|2.3\\r and ZMY|^ segments strictly between 0x0B (<VT>) and 0x1C 0x0D (<FS><CR>)."],
   "E-4503": ["ISO-8583-BITMAP", "ISO 8583 Financial MTI Or 64-Bit Primary Bitmap Desynchronization", "Send 4-digit MTI (0100) + 16-hex Primary Bitmap 7020000000810000 (bits 2,3,4,11,41,48) + exact LLVAR/LLLVAR prefixes."],
+  "E-4504": ["W3C-OWL2-WEB3", "Semantic Web 3.0 OWL 2 DL Ontology Or Restriction Violation", "Bind xmlns:owl=\"http://www.w3.org/2002/07/owl#\", declare <owl:Ontology> and <owl:Restriction>, and avoid blockchain impostors."],
+  "E-4505": ["SAP-R3-IDOC", "SAP R/3 EDI_DC40 (524B) Or EDI_DD40 (1,063B) Fixed-Width SDATA Fracture", "Right-pad EDI_DC40 to exact 524 bytes and every EDI_DD40 Z1MYST_FIELD record to exact 1,063 bytes (63B header + 1,000B SDATA)."],
   "E-5001": ["SOAP-XML", "XML Prolog, DTD Ritual, Or 12-Namespace Non-Conformity", "Include <?xml version=\"1.0\"?>, <!DOCTYPE ... &corp;>, all 12 custom namespaces, WS-Addressing, ebXML 2.0, ESB RoutingSlip, Governance, Legacy, Audit, and RedundantAck."],
   "E-5002": ["SOAP-XML", "Alphabetical Or Non-Reverse Envelope Attribute Ordering", "Sort all 12 xmlns:* attributes on <soapenv:Envelope> strictly Z-to-A."],
   "E-5003": ["WS-SECURITY", "WS-Security Timestamp, Nonce Replay, Or Principal Fault", "Provide fresh Base64 wsse:Nonce, strict .000Z timestamps, and soapenv:mustUnderstand=\"1\"."],
@@ -600,7 +602,7 @@ const WARNINGS = {
   "W-250": "Post-Quantum Lattice Shield Confirmed (Safe from 2040 quantum computers; still tunneling 1989 MD2 inside!).",
   "W-303": "Asymmetric Wire Endianness Flip: Request UTF-16LE -> Response UTF-16BE.",
   "W-409": "Approaching Unspecified Random Session Expiration.",
-  "W-450": "Esoteric Mainframe Wire Format Certified (UN/EDIFACT D.96A, HL7 v2.3 MLLP, or ISO 8583 Bitmap).",
+  "W-450": "Esoteric Mainframe Wire Format Certified (UN/EDIFACT D.96A, HL7 v2.3 MLLP, ISO 8583, W3C OWL 2 Web 3.0, or SAP R/3 1,063B IDoc).",
   "W-512": "Acceptable Cryptographic Obsolescence Confirmed (MD2/MD4/MD5/SHA-1).",
   "W-650": "Sudoku Aptitude Provisionally Acknowledged for this single call.",
   "W-901": "Post-1999 Epoch Drift Detected: Y2K contingency mode active.",
@@ -1114,6 +1116,209 @@ export function decodeIso8583(input) {
   }
 }
 
+function xmlUnescBasic(s) {
+  return String(s)
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&gt;/g, ">")
+    .replace(/&lt;/g, "<")
+    .replace(/&amp;/g, "&");
+}
+
+function xsdTypeFor(v) {
+  if (v === null) return "xsd:nil";
+  if (typeof v === "boolean") return "xsd:boolean";
+  if (typeof v === "number") return Number.isInteger(v) ? "xsd:integer" : "xsd:decimal";
+  if (typeof v === "string") return "xsd:string";
+  return "rdf:JSON";
+}
+
+export function encodeOwl2RdfXml(val) {
+  const pairs =
+    val !== null && typeof val === "object" && !Array.isArray(val)
+      ? Object.entries(val)
+      : [["__root__", val]];
+  const fieldsXml = pairs
+    .map(
+      ([k, v], idx) => `    <myst:hasBureaucraticField>
+      <owl:NamedIndividual rdf:about="#Field_${idx + 1}">
+        <rdf:type rdf:resource="#TypedAssertion"/>
+        <myst:predicateName>${xmlEsc(k)}</myst:predicateName>
+        <myst:xsdDatatype>${xsdTypeFor(v)}</myst:xsdDatatype>
+        <myst:lexicalValue rdf:datatype="http://www.w3.org/2001/XMLSchema#string">${xmlEsc(JSON.stringify(v))}</myst:lexicalValue>
+      </owl:NamedIndividual>
+    </myst:hasBureaucraticField>`
+    )
+    .join("\n");
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<rdf:RDF
+    xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+    xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#"
+    xmlns:owl="http://www.w3.org/2002/07/owl#"
+    xmlns:xsd="http://www.w3.org/2001/XMLSchema#"
+    xmlns:myst="http://api-mystifier.corp/ontology/1999#"
+    xml:base="http://api-mystifier.corp/ontology/1999#">
+  <owl:Ontology rdf:about="http://api-mystifier.corp/ontology/1999">
+    <owl:versionInfo>OWL2-DL-1999.4</owl:versionInfo>
+    <rdfs:comment>True W3C Web 3.0 Semantic Enterprise Payload (OWL 2 DL, Not Blockchain)</rdfs:comment>
+  </owl:Ontology>
+  <owl:Class rdf:about="#TypedAssertion"/>
+  <owl:Class rdf:about="#EnterprisePayload">
+    <rdfs:subClassOf>
+      <owl:Restriction>
+        <owl:onProperty rdf:resource="#hasBureaucraticField"/>
+        <owl:minQualifiedCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:minQualifiedCardinality>
+        <owl:onClass rdf:resource="#TypedAssertion"/>
+      </owl:Restriction>
+    </rdfs:subClassOf>
+  </owl:Class>
+  <owl:NamedIndividual rdf:about="#PayloadInstance">
+    <rdf:type rdf:resource="#EnterprisePayload"/>
+${fieldsXml}
+  </owl:NamedIndividual>
+</rdf:RDF>
+`;
+}
+
+export function decodeOwl2RdfXml(input) {
+  const s = String(input || "").trim();
+  if (!s.includes("http://www.w3.org/2002/07/owl#")) {
+    const low = s.toLowerCase();
+    if (low.includes("ethereum") || low.includes("solidity") || low.includes("wallet")) {
+      return {
+        err: [
+          "E-4504",
+          'Cryptocurrency/blockchain payload rejected! API Mystifier enforces Tim Berners-Lee\'s W3C Web 3.0 Semantic Web (xmlns:owl="http://www.w3.org/2002/07/owl#").',
+        ],
+      };
+    }
+    return { err: ["E-4504", "Missing mandatory W3C OWL 2 namespace URI 'http://www.w3.org/2002/07/owl#'."] };
+  }
+  if (!s.includes("http://www.w3.org/1999/02/22-rdf-syntax-ns#") || !s.includes("<rdf:RDF")) {
+    return { err: ["E-4504", "Missing mandatory RDF/XML root <rdf:RDF> and rdf namespace."] };
+  }
+  if (!s.includes("<owl:Ontology") || !s.includes("<owl:Restriction>")) {
+    return { err: ["E-4504", "OWL 2 DL document must declare both <owl:Ontology> and <owl:Restriction>."] };
+  }
+  if (!s.includes('<owl:NamedIndividual rdf:about="#PayloadInstance">')) {
+    return { err: ["E-4504", 'Missing <owl:NamedIndividual rdf:about="#PayloadInstance">.'] };
+  }
+  const entries = [];
+  const re = /<myst:predicateName>([\s\S]*?)<\/myst:predicateName>[\s\S]*?<myst:lexicalValue[^>]*>([\s\S]*?)<\/myst:lexicalValue>/g;
+  let m;
+  while ((m = re.exec(s)) !== null) {
+    const key = xmlUnescBasic(m[1]);
+    const rawVal = xmlUnescBasic(m[2]);
+    let parsed = rawVal;
+    try { parsed = JSON.parse(rawVal); } catch {}
+    entries.push([key, parsed]);
+  }
+  if (entries.length === 0) {
+    return { err: ["E-4504", "OWL 2 PayloadInstance violated minQualifiedCardinality=1: zero <myst:predicateName> assertions."] };
+  }
+  if (entries.length === 1 && entries[0][0] === "__root__") {
+    return { value: entries[0][1] };
+  }
+  return { value: Object.fromEntries(entries) };
+}
+
+export function encodeSapIdoc(val) {
+  const padRightBytes = (str, width) => {
+    const bLen = Buffer.byteLength(str, "utf8");
+    if (bLen > width) throw ["E-4505", `SAP IDoc fixed-width field overflow: '${str}' is ${bLen}B (max ${width}B).`];
+    return str + " ".repeat(width - bLen);
+  };
+  try {
+    const dc40Prefix =
+      padRightBytes("EDI_DC40", 10) +
+      "800" +
+      "0000000000001999" +
+      "46C " +
+      "30" +
+      "2" +
+      "2" +
+      "  " +
+      padRightBytes("ZMYST_ORDERS05", 30) +
+      padRightBytes("ZMYST_EXT99", 30) +
+      padRightBytes("ORDERS", 30) +
+      padRightBytes("LS", 10) +
+      padRightBytes("MYSTIFIER", 10) +
+      padRightBytes("LS", 10) +
+      padRightBytes("SAPIDES800", 10);
+    const dc40 = padRightBytes(dc40Prefix, 524);
+
+    const pairs =
+      val !== null && typeof val === "object" && !Array.isArray(val)
+        ? Object.entries(val).map(([k, v]) => [k, JSON.stringify(v)])
+        : [["__root__", JSON.stringify(val)]];
+
+    const lines = [dc40];
+    pairs.forEach(([k, raw], idx) => {
+      const valBytes = Buffer.byteLength(raw, "utf8");
+      if (valBytes > 964) {
+        throw ["E-4505", `SAP EDI_DD40 SDATA overflow for '${k}': ${valBytes}B exceeds 964B payload area.`];
+      }
+      const hdr =
+        padRightBytes("Z1MYST_FIELD", 30) +
+        "800" +
+        "0000000000001999" +
+        String(idx + 1).padStart(6, "0") +
+        "000000" +
+        "01";
+      const sdata = padRightBytes(k, 32) + String(valBytes).padStart(4, "0") + raw + " ".repeat(1000 - 36 - valBytes);
+      lines.push(hdr + sdata);
+    });
+    return { frame: lines.join("\n") };
+  } catch (e) {
+    return { err: Array.isArray(e) ? e : ["E-4505", String(e)] };
+  }
+}
+
+export function decodeSapIdoc(input) {
+  const lines = String(input || "").split("\n").map((l) => (l.endsWith("\r") ? l.slice(0, -1) : l));
+  while (lines.length > 0 && lines[lines.length - 1] === "") lines.pop();
+  if (lines.length < 2) {
+    return { err: ["E-4505", "SAP IDoc flat file requires EDI_DC40 (524B) + at least one EDI_DD40 (1,063B)."] };
+  }
+  const dc40Buf = Buffer.from(lines[0], "utf8");
+  if (!lines[0].startsWith("EDI_DC40  ")) {
+    return { err: ["E-4505", "SAP IDoc line 1 must start with 10-byte TABNAM 'EDI_DC40  '."] };
+  }
+  if (dc40Buf.length !== 524) {
+    return { err: ["E-4505", `SAP EDI_DC40 control record byte-width violation: expected exact 524B, got ${dc40Buf.length}B.`] };
+  }
+  const entries = [];
+  for (let i = 1; i < lines.length; i++) {
+    const rowBuf = Buffer.from(lines[i], "utf8");
+    if (rowBuf.length !== 1063) {
+      return { err: ["E-4505", `SAP EDI_DD40 record #${i} byte-width violation: expected exact 1,063B (63B header + 1,000B SDATA), got ${rowBuf.length}B.`] };
+    }
+    const segnam = rowBuf.subarray(0, 30).toString("utf8").trimEnd();
+    if (segnam !== "Z1MYST_FIELD") {
+      return { err: ["E-4505", `Unsupported SAP IDoc segment '${segnam}' on record #${i}: expected 'Z1MYST_FIELD'.`] };
+    }
+    const sdata = rowBuf.subarray(63);
+    const key = sdata.subarray(0, 32).toString("utf8").trimEnd();
+    const lenStr = sdata.subarray(32, 36).toString("utf8");
+    if (!/^\d{4}$/.test(lenStr)) {
+      return { err: ["E-4505", `Invalid 4-digit SDATA value length '${lenStr}' on record #${i}.`] };
+    }
+    const valLen = Number.parseInt(lenStr, 10);
+    if (36 + valLen > sdata.length) {
+      return { err: ["E-4505", `SAP SDATA length ${valLen} exceeds 964B payload area on record #${i}.`] };
+    }
+    const rawVal = sdata.subarray(36, 36 + valLen).toString("utf8");
+    let parsed = rawVal;
+    try { parsed = JSON.parse(rawVal); } catch {}
+    entries.push([key, parsed]);
+  }
+  if (entries.length === 1 && entries[0][0] === "__root__") {
+    return { value: entries[0][1] };
+  }
+  return { value: Object.fromEntries(entries) };
+}
+
 async function handleEsotericBridge(req, url) {
   if (req.method !== "POST") {
     return opaqueFault("E-1002", "EsotericBridge transcoding requires HTTP POST.");
@@ -1129,10 +1334,17 @@ async function handleEsotericBridge(req, url) {
     mllp: ["HL7-v2.3-MLLP", 'application/x-hl7-mllp; version="2.3"'],
     iso8583: ["ISO-8583-1987-BITMAP", 'application/x-iso8583-bitmap; mti="0100"'],
     "iso-8583": ["ISO-8583-1987-BITMAP", 'application/x-iso8583-bitmap; mti="0100"'],
+    owl: ["W3C-OWL2-RDF-XML", 'application/rdf+xml; charset="utf-8"'],
+    owl2: ["W3C-OWL2-RDF-XML", 'application/rdf+xml; charset="utf-8"'],
+    rdf: ["W3C-OWL2-RDF-XML", 'application/rdf+xml; charset="utf-8"'],
+    web3: ["W3C-OWL2-RDF-XML", 'application/rdf+xml; charset="utf-8"'],
+    "sap-idoc": ["SAP-R3-IDOC-46C", 'application/x-sap-idoc-flat; rel="46C"'],
+    idoc: ["SAP-R3-IDOC-46C", 'application/x-sap-idoc-flat; rel="46C"'],
+    sap: ["SAP-R3-IDOC-46C", 'application/x-sap-idoc-flat; rel="46C"'],
   };
   const spec = protoMap[protoRaw];
   if (!spec) {
-    return opaqueFault("E-4501", `Unsupported esoteric protocol '${protoRaw}'. Use proto=edifact, hl7, or iso8583.`);
+    return opaqueFault("E-4501", `Unsupported esoteric protocol '${protoRaw}'. Use proto=edifact, hl7, iso8583, owl, or sap-idoc.`);
   }
   const [canonicalName, wireCt] = spec;
   const rawBuf = Buffer.from(await req.arrayBuffer());
@@ -1150,8 +1362,14 @@ async function handleEsotericBridge(req, url) {
       outBuf = Buffer.from(encodeEdifact(parsed), "utf8");
     } else if (canonicalName === "HL7-v2.3-MLLP") {
       outBuf = encodeHl7Mllp(parsed);
-    } else {
+    } else if (canonicalName === "ISO-8583-1987-BITMAP") {
       const res = encodeIso8583(parsed);
+      if (res.err) return opaqueFault(res.err[0], res.err[1], [], { "X-Esoteric-Protocol": canonicalName });
+      outBuf = Buffer.from(res.frame, "utf8");
+    } else if (canonicalName === "W3C-OWL2-RDF-XML") {
+      outBuf = Buffer.from(encodeOwl2RdfXml(parsed), "utf8");
+    } else {
+      const res = encodeSapIdoc(parsed);
       if (res.err) return opaqueFault(res.err[0], res.err[1], [], { "X-Esoteric-Protocol": canonicalName });
       outBuf = Buffer.from(res.frame, "utf8");
     }
@@ -1174,8 +1392,12 @@ async function handleEsotericBridge(req, url) {
       dec = decodeEdifact(rawBuf.toString("utf8"));
     } else if (canonicalName === "HL7-v2.3-MLLP") {
       dec = decodeHl7Mllp(rawBuf);
-    } else {
+    } else if (canonicalName === "ISO-8583-1987-BITMAP") {
       dec = decodeIso8583(rawBuf.toString("utf8"));
+    } else if (canonicalName === "W3C-OWL2-RDF-XML") {
+      dec = decodeOwl2RdfXml(rawBuf.toString("utf8"));
+    } else {
+      dec = decodeSapIdoc(rawBuf.toString("utf8"));
     }
     if (dec.err) {
       return opaqueFault(dec.err[0], dec.err[1], [], { "X-Esoteric-Protocol": canonicalName });

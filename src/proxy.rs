@@ -28,8 +28,9 @@ use crate::config::{EncodingMode, PqTlsMode, ProxyConfig};
 use crate::crypto::{base64_encode, hex_encode_upper, md2, md4, md5};
 use crate::encoding::{decode_cursed_request, encode_cursed_response, resolve_active_mode};
 use crate::esoteric_wire::{
-    decode_edifact, decode_hl7_mllp, decode_iso8583, encode_edifact, encode_hl7_mllp,
-    encode_iso8583, EsotericProtocol,
+    decode_edifact, decode_hl7_mllp, decode_iso8583, decode_owl2_rdf_xml, decode_sap_idoc,
+    encode_edifact, encode_hl7_mllp, encode_iso8583, encode_owl2_rdf_xml, encode_sap_idoc,
+    EsotericProtocol,
 };
 use crate::pqtls::{validate_edge_pqc_policy, PqTlsStream};
 use crate::protocol::{
@@ -1408,6 +1409,24 @@ fn handle_esoteric_bridge<S: Write>(
                     return;
                 }
             },
+            EsotericProtocol::Owl2RdfXml => encode_owl2_rdf_xml(&val).into_bytes(),
+            EsotericProtocol::SapIdoc => match encode_sap_idoc(&val) {
+                Ok(idoc) => idoc.into_bytes(),
+                Err((code, msg)) => {
+                    emit_failure(
+                        stream,
+                        state,
+                        client_key,
+                        code,
+                        Vec::new(),
+                        &msg,
+                        "Keep SAP EDI_DD40 field names <= 32B and values <= 964B.",
+                        None,
+                        &[],
+                    );
+                    return;
+                }
+            },
         };
 
         let md4_hex = hex_encode_upper(&md4(&wire_bytes));
@@ -1439,6 +1458,20 @@ fn handle_esoteric_bridge<S: Write>(
                 Err(_) => Err((
                     "E-4503",
                     "ISO 8583 payload is not valid ASCII/UTF-8.".to_string(),
+                )),
+            },
+            EsotericProtocol::Owl2RdfXml => match std::str::from_utf8(&req.body) {
+                Ok(s) => decode_owl2_rdf_xml(s),
+                Err(_) => Err((
+                    "E-4504",
+                    "W3C OWL 2 RDF/XML payload is not valid UTF-8.".to_string(),
+                )),
+            },
+            EsotericProtocol::SapIdoc => match std::str::from_utf8(&req.body) {
+                Ok(s) => decode_sap_idoc(s),
+                Err(_) => Err((
+                    "E-4505",
+                    "SAP IDoc flat-file payload is not valid UTF-8/ASCII.".to_string(),
                 )),
             },
         };

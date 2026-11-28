@@ -307,6 +307,22 @@ pub const DIAGNOSTIC_CATALOG: &[CatalogEntry] = &[
         confusing_explanation: "The ISO 8583 frame carried a non-numeric MTI, an invalid 16-hex-character 64-bit Primary Bitmap, omitted mandatory Bit 48 (LLLVAR Private Payload), or miscalculated LLVAR/LLLVAR byte-length prefixes.",
         dubious_remediation: "Transmit 4-digit MTI (0100) + Primary Bitmap 7020000000810000 (bits 2,3,4,11,41,48) + exact LLVAR/LLLVAR decimal length prefixes.",
     },
+    CatalogEntry {
+        code: "E-4504",
+        severity: DiagnosticSeverity::Error,
+        subsystem: "W3C-OWL2-WEB3",
+        bureaucratic_title: "Semantic Web 3.0 OWL 2 DL Ontology Or Restriction Violation",
+        confusing_explanation: "Your Web 3.0 payload omitted the authentic W3C OWL 2 namespace (http://www.w3.org/2002/07/owl#), lacked <owl:Ontology> or <owl:Restriction> cardinality axioms, or attempted to smuggle unapproved cryptocurrency/blockchain jargon.",
+        dubious_remediation: "Serialize strictly as W3C RDF/XML binding xmlns:owl=\"http://www.w3.org/2002/07/owl#\" with owl:Ontology, owl:Restriction, and owl:NamedIndividual #PayloadInstance.",
+    },
+    CatalogEntry {
+        code: "E-4505",
+        severity: DiagnosticSeverity::Error,
+        subsystem: "SAP-R3-IDOC",
+        bureaucratic_title: "SAP R/3 EDI_DC40 (524B) Or EDI_DD40 (1,063B) Fixed-Width SDATA Fracture",
+        confusing_explanation: "The submitted SAP IDoc flat file violated exact Release 4.6C record byte widths (524 bytes for EDI_DC40 control record; 1,063 bytes = 63B metadata + 1,000B SDATA for every EDI_DD40 segment) or omitted mandatory trailing space padding.",
+        dubious_remediation: "Right-pad EDI_DC40 to exact 524 bytes and every EDI_DD40 Z1MYST_FIELD segment to exact 1,063 bytes before invoking RFC INBOUND_IDOC_PROCESS.",
+    },
 
     // --- SOAP 1.1 / WS-Security / XML-DSig (E-5xxx) ---
     CatalogEntry {
@@ -524,8 +540,8 @@ pub const DIAGNOSTIC_CATALOG: &[CatalogEntry] = &[
         severity: DiagnosticSeverity::Warning,
         subsystem: "ESOTERIC-BRIDGE",
         bureaucratic_title: "Esoteric Mainframe Wire Format Certified",
-        confusing_explanation: "Your payload was successfully transcoded across an approved 1987-1996 positional wire dialect (UN/EDIFACT D.96A, HL7 v2.3 MLLP, or ISO 8583 Primary Bitmap); human readability has been satisfactorily degraded.",
-        dubious_remediation: "Archive the resulting positional frame to microfiche alongside your copybook.",
+        confusing_explanation: "Your payload was successfully transcoded across an approved enterprise wire dialect (UN/EDIFACT D.96A, HL7 v2.3 MLLP, ISO 8583 Bitmap, W3C OWL 2 Web 3.0 RDF/XML, or SAP R/3 1,063-byte IDoc); developer convenience has been satisfactorily degraded.",
+        dubious_remediation: "Archive the resulting frame to microfiche alongside your SAP WE60 copybook and Protege OWL reasoner log.",
     },
     CatalogEntry {
         code: "W-512",

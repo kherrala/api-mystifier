@@ -13,6 +13,10 @@ import handler, {
   decodeHl7Mllp,
   encodeIso8583,
   decodeIso8583,
+  encodeOwl2RdfXml,
+  decodeOwl2RdfXml,
+  encodeSapIdoc,
+  decodeSapIdoc,
 } from "../netlify/functions/mystifier.mjs";
 import orderHandler, {
   config as orderConfig,
@@ -535,11 +539,24 @@ test("EsotericBridge (/cgi-bin/EsotericBridge.asmx) round-trips UN/EDIFACT D.96A
   assert.ok(isoRes.frame.includes("000000004295"));
   assert.deepEqual(decodeIso8583(isoRes.frame).value, sample);
 
-  // HTTP endpoint round-trips + W-450 warning for all 3 protocols
+  const owlWire = encodeOwl2RdfXml(sample);
+  assert.ok(owlWire.includes("http://www.w3.org/2002/07/owl#"));
+  assert.ok(owlWire.includes("<owl:Restriction>"));
+  assert.deepEqual(decodeOwl2RdfXml(owlWire).value, sample);
+
+  const sapRes = encodeSapIdoc(sample);
+  const sapLines = sapRes.frame.split("\n");
+  assert.equal(Buffer.byteLength(sapLines[0], "utf8"), 524);
+  assert.equal(Buffer.byteLength(sapLines[1], "utf8"), 1063);
+  assert.deepEqual(decodeSapIdoc(sapRes.frame).value, sample);
+
+  // HTTP endpoint round-trips + W-450 warning for all 5 protocols
   for (const [proto, expectedHeader] of [
     ["edifact", "UN/EDIFACT-D.96A"],
     ["hl7", "HL7-v2.3-MLLP"],
     ["iso8583", "ISO-8583-1987-BITMAP"],
+    ["owl", "W3C-OWL2-RDF-XML"],
+    ["sap-idoc", "SAP-R3-IDOC-46C"],
   ]) {
     const encRes = await handler(
       new Request(`${ORIGIN}/cgi-bin/EsotericBridge.asmx?proto=${proto}&op=encode`, {
@@ -565,11 +582,13 @@ test("EsotericBridge (/cgi-bin/EsotericBridge.asmx) round-trips UN/EDIFACT D.96A
     assert.deepEqual(await decRes.json(), sample);
   }
 
-  // Malformed frames must produce opaque faults that resolve via TraceOracle to E-4501, E-4502, E-4503
+  // Malformed frames must produce opaque faults that resolve via TraceOracle to E-4501..E-4505
   for (const [proto, badBody, expectedCode] of [
     ["edifact", ediWire.replace("UNT+7+1'", "UNT+99+1'"), "E-4501"],
     ["hl7", "MSH|^~\\&|NO-MLLP-START-BYTE|2.3\r", "E-4502"],
     ["iso8583", isoRes.frame.replace("7020000000810000", "7020000000800000"), "E-4503"],
+    ["owl", '{"wallet":"0x1999","ethereum":"fake-web3"}', "E-4504"],
+    ["sap-idoc", `${sapLines[0]}\n${sapLines[1].slice(0, 1062)}`, "E-4505"],
   ]) {
     const badRes = await handler(
       new Request(`${ORIGIN}/cgi-bin/EsotericBridge.asmx?proto=${proto}&op=decode`, {
