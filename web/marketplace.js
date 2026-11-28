@@ -222,6 +222,8 @@
       name: document.getElementById("orderName").value.trim(),
       email: document.getElementById("orderEmail").value.trim(),
       company: document.getElementById("orderCompany").value.trim(),
+      poNumber: (document.getElementById("orderPoNumber")?.value || "").trim(),
+      costCenter: (document.getElementById("orderCostCenter")?.value || "").trim(),
       fax: document.getElementById("orderFax").value.trim(),
       crueltyLevel: Number(document.getElementById("orderCruelty").value || 5),
       shippingAddress: document.getElementById("orderAddress").value.trim(),
@@ -245,6 +247,8 @@
       formData.set("name", payload.name);
       formData.set("email", payload.email);
       formData.set("company", payload.company);
+      formData.set("poNumber", payload.poNumber);
+      formData.set("costCenter", payload.costCenter);
       formData.set("fax", payload.fax);
       formData.set("crueltyLevel", String(payload.crueltyLevel));
       formData.set("shippingAddress", payload.shippingAddress);

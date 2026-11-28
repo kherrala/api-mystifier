@@ -117,6 +117,7 @@ export function buildOrderEmailContent(order) {
     `  Name          : ${order.name}`,
     `  Email         : ${order.email}`,
     `  Company       : ${order.company || "(Not provided)"}`,
+    `  PO / Cost Ctr : ${order.poNumber || "(None)"} / ${order.costCenter || "(None)"}`,
     `  Fax Number    : ${order.fax || "(Not provided)"}`,
     `  Cruelty Level : Level ${order.crueltyLevel}`,
     `  Ship-To Rack  : ${order.shippingAddress}`,
@@ -153,6 +154,7 @@ export function buildOrderEmailContent(order) {
         <tr><td style="padding:4px 8px"><strong>Name:</strong></td><td style="padding:4px 8px">${escapeHtml(order.name)}</td></tr>
         <tr><td style="padding:4px 8px"><strong>Email:</strong></td><td style="padding:4px 8px">${escapeHtml(order.email)}</td></tr>
         <tr><td style="padding:4px 8px"><strong>Company:</strong></td><td style="padding:4px 8px">${escapeHtml(order.company || "—")}</td></tr>
+        <tr><td style="padding:4px 8px"><strong>PO / Cost Center:</strong></td><td style="padding:4px 8px">${escapeHtml(order.poNumber || "—")} / ${escapeHtml(order.costCenter || "—")}</td></tr>
         <tr><td style="padding:4px 8px"><strong>Fax:</strong></td><td style="padding:4px 8px">${escapeHtml(order.fax || "—")}</td></tr>
         <tr><td style="padding:4px 8px"><strong>Cruelty Preset:</strong></td><td style="padding:4px 8px">Level ${escapeHtml(order.crueltyLevel)}</td></tr>
         <tr><td style="padding:4px 8px"><strong>Shipping Address:</strong></td><td style="padding:4px 8px">${escapeHtml(order.shippingAddress)}</td></tr>
@@ -304,6 +306,8 @@ export default async function handler(req) {
   const name = sanitizeText(body.name, 140);
   const email = sanitizeText(body.email, 160);
   const company = sanitizeText(body.company, 160);
+  const poNumber = sanitizeText(body.poNumber, 80);
+  const costCenter = sanitizeText(body.costCenter, 80);
   const fax = sanitizeText(body.fax, 60);
   const shippingAddress = sanitizeText(body.shippingAddress, 300);
   const crueltyLevel = Math.min(5, Math.max(1, Math.floor(Number(body.crueltyLevel ?? 5) || 5)));
@@ -343,6 +347,8 @@ export default async function handler(req) {
     name,
     email,
     company,
+    poNumber,
+    costCenter,
     fax,
     shippingAddress,
     crueltyLevel,

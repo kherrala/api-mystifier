@@ -4,43 +4,32 @@
 
 ## Visual World
 
-**Swiss Industrial Specification & Equipment Catalog** — deadpan 1999 enterprise mainframe specification authority expressed through cool architectural steel-enamel grounds, crisp hairline ink rules, matte anthracite steel instrument bays for live wire captures and studio hardware plates, Signal Vermilion primary actions, and Prussian Cobalt post-quantum bands.
+**Fortune-500 Global Enterprise Architecture & Procurement Portal** — authoritative 1999–2008 corporate mainframe governance aesthetic combining Deep Executive Navy (`#0A1F44`), Crisp Corporate White (`#FFFFFF`), Cool Enterprise Steel (`#F1F4F9`), Corporate Royal Blue (`#0F4C81`), Executive Gold (`#F5C542` / `#855200`), and Alert Crimson (`#B91C1C`).
 
 ## Color System
 
-| Role | Token | Value | Contrast / Notes |
+| Role | Token | Value | Notes |
 | --- | --- | --- | --- |
-| Page Ground | `--bg` | `#EEF0F4` | Cool Swiss architectural enamel |
-| Alternate Band | `--bg-alt` | `#E3E7EF` | Recessed technical ledger band |
-| Elevated Paper | `--surface` | `#F9FAFC` | Cards, forms, navigation |
-| Instrument Bay | `--bay` | `#11141B` | Live terminals, wire dumps, studio hardware frames |
-| Bay Header | `--bay-header` | `#181C26` | Console toolbars and tabs |
-| Primary Ink | `--ink` | `#111318` | 16.5:1 on `--bg` |
-| Body Ink | `--ink-body` | `#2D323E` | 10.6:1 on `--bg` |
-| Muted Ink | `--ink-muted` | `#4B5262` | 6.8:1 on `--bg` |
-| Hairline Border | `--border` | `#C5CCD8` | Subtle internal rules |
-| Structural Border | `--border-strong` | `#1A1D24` | Primary architectural framing |
-| Primary Action / Fault | `--vermilion` | `#C81E1E` | `#FFFFFF` text (5.85:1); hover `#A41616` |
-| Quantum / Verified Band | `--cobalt` | `#123B7A` | `#FFFFFF` text (10.4:1); soft tint `#E6EEF9` |
-| Status OK (Light / Bay) | `--emerald` / `--emerald-bay` | `#0D6B4F` / `#34D399` | Live gateway & confirmation states |
-| Calibration Brass | `--brass` / `--brass-bay` | `#8A5200` / `#FBBF24` | Warnings, APL script input, spec codes |
+| Executive Navy | `--navy` / `--navy-deep` | `#0A1F44` / `#061530` | Utility bar, hero banners, table headers, 4-col corporate footer |
+| Page Ground | `--bg` / `--bg-alt` | `#F1F4F9` / `#E6ECF5` | Cool corporate steel alternating bands |
+| Elevated Surface | `--surface` | `#FFFFFF` | Specification cards, matrices, requisition forms |
+| Instrument Bay | `--bay` / `--bay-header` | `#0D1424` / `#141F35` | Live wire captures, interactive terminals, studio hardware frames |
+| Corporate Primary | `--corp-blue` | `#0F4C81` | Primary CTAs, highlighted matrix column, active tabs |
+| Executive Gold | `--gold-bay` / `--gold` | `#F5C542` / `#855200` | Analyst leader highlights, hero CTA on navy, compliance seals |
+| Alert Crimson | `--vermilion` | `#B91C1C` | Cruelty Level 5 fault tags, sabotage buttons, rejection states |
+| Status Emerald | `--emerald` / `--emerald-bay` | `#0B6647` / `#34D399` | Live gateway status, verified compliance cells |
 
 ## Typography
 
-- **Display & Headings:** `Archivo` (700, 800, 900) — tight display tracking (`-0.025em` to `-0.03em`), `text-wrap: balance`, zero gradient text, zero kickers/eyebrows above headings.
-- **Body & UI:** `Source Sans 3` (400, 600, 700) — `16px` base, `1.6` line height, `58–68ch` reading measure.
-- **Code, Telemetry, SKUs & Prices:** `JetBrains Mono` (400, 600, 700) — `font-variant-numeric: tabular-nums`, minimum `12px–13.5px`.
+- **Corporate Display:** `Archivo` (700, 800, 900) — `h3 >= 20px` for crisp hierarchy over `16px` body.
+- **Body & UI:** `Source Sans 3` (400, 600, 700).
+- **Specs, SKUs, Wire Data & Tabular Prices:** `JetBrains Mono` (400, 600, 700, `tabular-nums`).
 
-## Layout, Elevation & Components
+## Enterprise Components
 
-- **Single elevation declaration:** Crisp `1.5px solid var(--border-strong)` architectural framing with sharp `2px–6px` radii; zero blurred ghost shadows and zero colored glow halos.
-- **Zero AI-slop devices:** No auto-scrolling marquees, no pulsing status dots, no decorative CSS grid/stripe backgrounds, no gradient text, no emoji icons (consistent `2px`-stroke inline SVGs with `aria-hidden="true"`).
-- **Marketplace Composition (`/marketplace.html`):** Full-width 2-column flagship showcase plate (`Q-TAPE-3329™`) over a symmetrical 2×2 grid for the remaining 4 appliances, followed by a sticky Requisition Manifest paired with Form 88-B (`kyosti.herrala@gmail.com`).
-- **Blog Composition (`/blog.html`):** `1360px` container, category tabs + live search with recovery chips, full-width Featured Lead Dispatch with code bay, 3-column article grid, and keyboard-accessible reader modal.
-- **Browser Surfaces:** Custom `::selection` (Cobalt), `caret-color` (Vermilion), themed scrollbar, `2px` Cobalt `:focus-visible` outline, and `prefers-reduced-motion` support.
-
-## Responsive Breakpoints
-
-- `<= 1120px`: Desktop nav switches to horizontal pill `.mobile-subnav`; 3-col grids step to 2-col; flagship & lead banners stack cleanly.
-- `<= 920px`: Split heroes, playgrounds, 2-col specification ledger, and order checkout stack to single column; sticky cart releases to static flow.
-- `<= 680px`: Single-column cards/forms, compact top specification bar (`SPEC` code + live status), full-width search inputs, fluid buttons.
+- **Global Utility Bar:** CAB ticket, region/EBCDIC-037 indicator, ISO-9001:1999 / Y2K seals, 99.99% HTTP 200 OK SLA.
+- **Executive Navy Hero:** Compliance seal strip (`ISO-9001:1999`, `Y2K`, `FIPS-203 q=3329`, `SOC-2 BY FAX`, `9-TRACK`), 4-col metrics ledger, live wire capture bay.
+- **Fortune-500 Conglomerate Logo Strip** + **SVG 1999 SOA Synergy Quadrant™** + **SVG ESB/99 Architecture Blueprint** + **Enterprise Governance Comparison Matrix**.
+- **Global Hardware Procurement Portal (`/marketplace.html`):** Net-180 PO / SLA strip, flagship `Q-TAPE-3329™` + symmetrical 2×2 grid with Navy SKU/stock meta bars, Hardware Technical Specification Matrix, and Corporate Purchase Requisition Form 88-B (with PO Number & Cost Center) emailing `kyosti.herrala@gmail.com`.
+- **Analyst Research Center (`/blog.html`):** `WP-1999-01..22` publication codes, featured lead whitepaper, category filters, live search with recovery chips, and reader modal.
+- **4-Column Corporate Footer:** DUNS/CAGE/GSA metadata, platform/procurement/governance links, and high-contrast print toggle.

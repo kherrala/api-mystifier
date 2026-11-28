@@ -11,9 +11,14 @@
   const copyLinkBtn = document.getElementById("btnCopyPostLink");
   const closeModalBtn = document.getElementById("btnCloseBlogModal");
 
+  function getDocCode(post) {
+    const idx = posts.indexOf(post);
+    return `WP-1999-${String(idx + 1).padStart(2, "0")}`;
+  }
+
   function openBlogModal(post, updateHash = true) {
     activePostId = post.id;
-    document.getElementById("blogModalTag").textContent = post.tag;
+    document.getElementById("blogModalTag").textContent = `${getDocCode(post)} · ${post.tag}`;
     document.getElementById("blogModalTitle").textContent = post.title;
     document.getElementById("blogModalMeta").textContent = `${post.author}  ·  ${post.date}  ·  ${post.readTime}`;
     document.getElementById("blogModalBody").innerHTML = post.body.map((p) => `<p>${p}</p>`).join("");
@@ -43,7 +48,7 @@
     });
 
     if (blogCountBar) {
-      blogCountBar.textContent = `Showing ${filtered.length} of ${posts.length} articles`;
+      blogCountBar.textContent = `Showing ${filtered.length} of ${posts.length} publications`;
     }
 
     if (blogLeadSlot) blogLeadSlot.innerHTML = "";
@@ -84,7 +89,7 @@
       leadEl.innerHTML = `
         <div>
           <div class="blog-meta" style="justify-content:flex-start;gap:12px">
-            <span class="blog-tag">FEATURED · ${lead.tag}</span>
+            <span class="blog-tag">${getDocCode(lead)} · ${lead.tag}</span>
             <span>${lead.date} · ${lead.readTime}</span>
           </div>
           <h2>${lead.title}</h2>
@@ -110,7 +115,7 @@
       card.tabIndex = 0;
       card.setAttribute("role", "button");
       card.innerHTML = `
-        <div class="blog-meta"><span class="blog-tag">${p.tag}</span><span>${p.date} · ${p.readTime}</span></div>
+        <div class="blog-meta"><span class="blog-tag">${getDocCode(p)} · ${p.tag}</span><span>${p.readTime}</span></div>
         <h3>${p.title}</h3>
         <p>${p.excerpt}</p>
         <div class="blog-author">${p.author} →</div>

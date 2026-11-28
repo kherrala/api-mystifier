@@ -1,50 +1,61 @@
 /* ============================================================================
-   API MYSTIFIER™ — Swiss Industrial Specification & Equipment Catalog
-   Ground: Warm Architectural Enamel (#F4F2EC) + Drafting Paper (#FAF9F5)
-   Instrument Bays: Matte Anthracite Steel (#11141B) for wire & studio plates
-   Accents: Signal Vermilion (#C81E1E), Prussian Cobalt (#123B7A), Brass (#8A5200)
-   Typography: Archivo (Display) + Source Sans 3 (UI/Body) + JetBrains Mono (Data)
+   API MYSTIFIER™ — Global Enterprise Architecture & Procurement Portal
+   Palette: Fortune-500 Corporate Navy (#0A1F44), Crisp Corporate White (#FFFFFF),
+            Cool Enterprise Steel (#F1F4F9), Corporate Blue (#0F4C81),
+            Executive Gold (#8A5A00 / #F5C542), Alert Crimson (#B91C1C)
+   Typography: Archivo (Corporate Display) + Source Sans 3 (Body) + JetBrains Mono (Specs)
    ============================================================================ */
 
 :root {
-  /* Cool Swiss Architectural Steel-Enamel & Paper Surfaces */
-  --bg: #eef0f4;
-  --bg-alt: #e3e7ef;
-  --surface: #f9fafc;
-  --surface-hover: #ffffff;
-  --surface-tint: #e7ebf2;
+  /* Corporate Surfaces */
+  --bg: #f1f4f9;
+  --bg-alt: #e6ecf5;
+  --surface: #ffffff;
+  --surface-hover: #f8fafd;
+  --surface-tint: #eef3fa;
 
-  /* Matte Anthracite Instrument Bay (Terminals, Studio Photo Frames, Quantum Bay) */
-  --bay: #11141b;
-  --bay-header: #181c26;
-  --bay-border: #2c3344;
+  /* Executive Navy & Anthracite Instrument Bays */
+  --navy: #0a1f44;
+  --navy-deep: #061530;
+  --navy-mid: #122d5c;
+  --navy-border: #254378;
+  --bay: #0d1424;
+  --bay-header: #141f35;
+  --bay-border: #273754;
   --bay-text: #f1f5f9;
-  --bay-muted: #b5c0d4;
+  --bay-muted: #b8c5db;
 
-  /* Hairline Architectural Ink Borders */
-  --ink: #111318;
-  --ink-body: #2d323e;
-  --ink-muted: #4b5262;
-  --border: #c5ccd8;
-  --border-strong: #1a1d24;
+  /* Corporate Ink & Borders */
+  --ink: #0f172a;
+  --ink-body: #273449;
+  --ink-muted: #4b5870;
+  --border: #c8d2e2;
+  --border-strong: #1e3357;
 
-  /* Committed Industrial Signal Roles (all WCAG AA/AAA >= 5.2:1 verified) */
-  --vermilion: #c81e1e;
-  --vermilion-hover: #a41616;
-  --vermilion-soft: #fde8e8;
+  /* Committed Enterprise Signal Roles (WCAG AA/AAA verified >= 5.2:1) */
+  --corp-blue: #0f4c81;
+  --corp-blue-hover: #0a365d;
+  --corp-blue-soft: #e6f0fa;
+
+  --vermilion: #b91c1c;
+  --vermilion-hover: #991b1b;
+  --vermilion-soft: #fee2e2;
   --vermilion-ink: #991b1b;
 
-  --cobalt: #123b7a;
-  --cobalt-hover: #0d2c5c;
-  --cobalt-soft: #e6eef9;
+  --cobalt: #0f4c81;
+  --cobalt-soft: #e6f0fa;
 
-  --emerald: #0d6b4f;
-  --emerald-soft: #e3f5ee;
+  --emerald: #0b6647;
+  --emerald-soft: #e2f5ed;
   --emerald-bay: #34d399;
 
-  --brass: #8a5200;
+  --gold: #855200;
+  --gold-soft: #fef3c7;
+  --gold-bay: #f5c542;
+
+  --brass: #855200;
   --brass-soft: #fef3c7;
-  --brass-bay: #fbbf24;
+  --brass-bay: #f5c542;
 
   --cyan-bay: #7dd3fc;
   --rose-bay: #fda4af;
@@ -54,11 +65,10 @@
   --sans: "Source Sans 3", system-ui, -apple-system, sans-serif;
   --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  /* Radii — Sharp Swiss industrial precision */
+  /* Corporate Radii */
   --r-xs: 2px;
   --r-sm: 4px;
   --r-md: 6px;
-  --r-lg: 10px;
 
   /* Transitions */
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
@@ -87,12 +97,11 @@ body {
   font-size: 16px;
   line-height: 1.6;
   overflow-x: hidden;
-  caret-color: var(--vermilion);
+  caret-color: var(--corp-blue);
 }
 
-/* Browser Surface Theming */
 ::selection {
-  background: var(--cobalt);
+  background: var(--navy);
   color: #ffffff;
 }
 
@@ -106,12 +115,12 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #a9a295;
+  background: #8a9bb8;
   border: 2px solid var(--bg-alt);
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--ink);
+  background: var(--navy);
 }
 
 img {
@@ -137,7 +146,7 @@ button,
 }
 
 :focus-visible {
-  outline: 2px solid var(--cobalt);
+  outline: 2px solid var(--corp-blue);
   outline-offset: 2px;
 }
 
@@ -146,7 +155,7 @@ div[id] {
   scroll-margin-top: 96px;
 }
 
-/* Prevent wide <pre>/code blocks from breaking CSS grid tracks */
+/* Grid Track Overflow Protection */
 .hero-grid > *,
 .quantum-grid > *,
 .roi-card > *,
@@ -162,13 +171,15 @@ div[id] {
 .blog-lead > *,
 .spec-ledger > *,
 .pricing-grid > *,
-.services-grid > * {
+.services-grid > *,
+.quadrant-layout > *,
+.sla-strip > *,
+.footer-grid > * {
   min-width: 0;
 }
 
-/* High-contrast monochrome inspection mode toggle (replaces decorative CRT stripes) */
 body.high-contrast-print {
-  filter: contrast(1.08) saturate(0.85);
+  filter: contrast(1.08) saturate(0.82);
 }
 
 .icon {
@@ -195,16 +206,16 @@ body.high-contrast-print {
 }
 
 /* ============================================================================
-   Static Swiss Specification Ledger Top Bar (Replaces Marquee)
+   Fortune-500 Global Corporate Utility Bar
    ============================================================================ */
 .spec-topbar {
-  background: var(--ink);
-  color: var(--bay-text);
-  border-bottom: 2px solid var(--vermilion);
+  background: var(--navy-deep);
+  color: #d8e3f5;
+  border-bottom: 2px solid var(--gold-bay);
   font-family: var(--mono);
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 1.4;
-  padding: 10px 0;
+  padding: 9px 0;
 }
 
 .spec-topbar-inner {
@@ -212,24 +223,24 @@ body.high-contrast-print {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px 24px;
+  gap: 10px 20px;
 }
 
 .spec-topbar-meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px 20px;
+  gap: 8px 16px;
 }
 
 .spec-code {
-  color: var(--brass-bay);
+  color: var(--gold-bay);
   font-weight: 700;
   letter-spacing: 0.04em;
 }
 
 .spec-sep {
-  color: #6b768c;
+  color: #4f6791;
 }
 
 .spec-topbar-status {
@@ -248,14 +259,14 @@ body.high-contrast-print {
 }
 
 /* ============================================================================
-   Sticky Architectural Navigation
+   Corporate Header & Navigation
    ============================================================================ */
 .site-nav {
   position: sticky;
   top: 0;
   z-index: 60;
   background: var(--surface);
-  border-bottom: 1px solid var(--border-strong);
+  border-bottom: 1.5px solid var(--border);
 }
 
 .nav-inner {
@@ -263,7 +274,7 @@ body.high-contrast-print {
   align-items: center;
   justify-content: space-between;
   gap: 20px;
-  height: 70px;
+  height: 72px;
 }
 
 .brand {
@@ -271,11 +282,11 @@ body.high-contrast-print {
   align-items: center;
   gap: 12px;
   text-decoration: none;
-  color: var(--ink);
+  color: var(--navy);
   font-family: var(--display);
   font-weight: 900;
   font-size: 18px;
-  letter-spacing: -0.025em;
+  letter-spacing: -0.02em;
   white-space: nowrap;
 }
 
@@ -283,18 +294,28 @@ body.high-contrast-print {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: var(--vermilion);
-  color: #ffffff;
+  background: var(--navy);
+  color: var(--gold-bay);
+  border: 1px solid var(--navy);
   font-family: var(--mono);
   font-size: 12px;
   font-weight: 700;
-  padding: 4px 8px;
+  padding: 5px 9px;
   border-radius: var(--r-xs);
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
+}
+
+.brand-sub {
+  display: block;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-muted);
+  letter-spacing: 0.04em;
 }
 
 .tm {
-  color: var(--vermilion);
+  color: var(--corp-blue);
   font-size: 12px;
   font-weight: 800;
 }
@@ -313,25 +334,25 @@ body.high-contrast-print {
   text-decoration: none;
   font-size: 14.5px;
   font-weight: 600;
-  padding: 8px 13px;
+  padding: 8px 12px;
   border-radius: var(--r-sm);
   white-space: nowrap;
   transition: background var(--t-fast), color var(--t-fast);
 }
 
 .nav-links a:hover {
-  background: var(--bg-alt);
-  color: var(--ink);
+  background: var(--corp-blue-soft);
+  color: var(--navy);
 }
 
 .nav-links a.active {
-  background: var(--ink);
+  background: var(--navy);
   color: #ffffff;
 }
 
 .nav-links a.nav-cta {
   margin-left: 10px;
-  background: var(--vermilion);
+  background: var(--corp-blue);
   color: #ffffff;
   padding: 9px 15px;
   font-family: var(--mono);
@@ -340,7 +361,7 @@ body.high-contrast-print {
 }
 
 .nav-links a.nav-cta:hover {
-  background: var(--vermilion-hover);
+  background: var(--corp-blue-hover);
   color: #ffffff;
 }
 
@@ -348,7 +369,7 @@ body.high-contrast-print {
   display: none;
   gap: 8px;
   padding: 10px 20px;
-  background: var(--bg-alt);
+  background: var(--bg);
   border-top: 1px solid var(--border);
   overflow-x: auto;
   scrollbar-width: none;
@@ -374,9 +395,9 @@ body.high-contrast-print {
 }
 
 .mobile-subnav a.active {
-  background: var(--ink);
+  background: var(--navy);
   color: #ffffff;
-  border-color: var(--ink);
+  border-color: var(--navy);
 }
 
 /* ============================================================================
@@ -405,36 +426,47 @@ body.high-contrast-print {
 }
 
 .btn-primary {
+  background: var(--corp-blue);
+  color: #ffffff;
+  border-color: var(--corp-blue);
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--corp-blue-hover);
+  border-color: var(--corp-blue-hover);
+}
+
+.btn-danger {
   background: var(--vermilion);
   color: #ffffff;
   border-color: var(--vermilion);
 }
 
-.btn-primary:hover:not(:disabled) {
+.btn-danger:hover:not(:disabled) {
   background: var(--vermilion-hover);
   border-color: var(--vermilion-hover);
 }
 
 .btn-secondary {
   background: var(--surface);
-  color: var(--ink);
-  border-color: var(--border-strong);
+  color: var(--navy);
+  border-color: var(--navy);
 }
 
 .btn-secondary:hover:not(:disabled) {
-  background: var(--ink);
+  background: var(--navy);
   color: #ffffff;
 }
 
-.btn-cobalt {
-  background: var(--cobalt);
-  color: #ffffff;
-  border-color: var(--cobalt);
+.btn-gold {
+  background: var(--gold-bay);
+  color: var(--navy-deep);
+  border-color: var(--gold-bay);
 }
 
-.btn-cobalt:hover:not(:disabled) {
-  background: var(--cobalt-hover);
-  border-color: var(--cobalt-hover);
+.btn-gold:hover:not(:disabled) {
+  background: #ffd35c;
+  border-color: #ffd35c;
 }
 
 .btn-emerald {
@@ -453,7 +485,7 @@ body.high-contrast-print {
   align-items: center;
   gap: 6px;
   background: var(--surface);
-  color: var(--ink);
+  color: var(--navy);
   border: 1px solid var(--border);
   border-radius: var(--r-sm);
   padding: 7px 12px;
@@ -465,33 +497,35 @@ body.high-contrast-print {
 }
 
 .mini-btn:hover {
-  background: var(--ink);
+  background: var(--navy);
   color: #ffffff;
-  border-color: var(--ink);
+  border-color: var(--navy);
 }
 
-/* On dark instrument bays, invert mini-btn cleanly */
 .pane .mini-btn,
-.quantum-showcase .mini-btn {
-  background: #1f2533;
+.quantum-showcase .mini-btn,
+.hero .mini-btn {
+  background: #1b2a46;
   color: var(--bay-text);
-  border-color: #394257;
+  border-color: #364d75;
 }
 
 .pane .mini-btn:hover,
-.quantum-showcase .mini-btn:hover {
-  background: var(--bay-text);
-  color: var(--bay);
-  border-color: var(--bay-text);
+.quantum-showcase .mini-btn:hover,
+.hero .mini-btn:hover {
+  background: #ffffff;
+  color: var(--navy-deep);
+  border-color: #ffffff;
 }
 
 /* ============================================================================
-   Hero Sections (Solid Display Ink, Asymmetric 12-Col Specification Plate)
+   Executive Navy Hero Banner (Full-Bleed Fortune-500 Authority)
    ============================================================================ */
 .hero {
-  padding: 64px 0 72px;
-  border-bottom: 1px solid var(--border-strong);
-  background: var(--bg);
+  padding: 68px 0 72px;
+  background: var(--navy);
+  color: #ffffff;
+  border-bottom: 4px solid var(--gold-bay);
 }
 
 .hero-grid {
@@ -503,28 +537,55 @@ body.high-contrast-print {
 
 .hero h1 {
   font-family: var(--display);
-  font-size: clamp(38px, 4.6vw, 60px);
+  font-size: clamp(36px, 4.4vw, 56px);
   font-weight: 900;
-  line-height: 1.02;
-  letter-spacing: -0.03em;
-  margin: 0 0 22px;
-  color: var(--ink);
+  line-height: 1.04;
+  letter-spacing: -0.028em;
+  margin: 0 0 20px;
+  color: #ffffff;
   text-wrap: balance;
 }
 
 .hero-accent {
-  color: var(--vermilion);
+  color: var(--gold-bay);
 }
 
 .hero-lead {
-  font-size: 17.5px;
+  font-size: 17px;
   line-height: 1.62;
-  color: var(--ink-body);
-  margin: 0 0 28px;
+  color: #d6e2f5;
+  margin: 0 0 26px;
   max-width: 58ch;
 }
 
-.hero-lead code,
+.hero .hero-lead code,
+.quantum-showcase .hero-lead code,
+.subpage-hero-navy p code {
+  font-family: var(--mono);
+  color: var(--gold-bay);
+  background: rgba(255, 255, 255, 0.1);
+  padding: 2px 6px;
+  border-radius: var(--r-xs);
+  font-size: 0.88em;
+  font-weight: 600;
+}
+
+.hero .btn-secondary,
+.quantum-showcase .btn-secondary,
+.subpage-hero-navy .btn-secondary {
+  background: transparent;
+  color: #ffffff;
+  border-color: #8ba5cf;
+}
+
+.hero .btn-secondary:hover,
+.quantum-showcase .btn-secondary:hover,
+.subpage-hero-navy .btn-secondary:hover {
+  background: #ffffff;
+  color: var(--navy);
+  border-color: #ffffff;
+}
+
 .section-head code,
 .spec-item code,
 .hint-note code,
@@ -532,8 +593,8 @@ body.high-contrast-print {
 .teaser-cta-bar code,
 .subpage-hero code {
   font-family: var(--mono);
-  color: var(--cobalt);
-  background: var(--cobalt-soft);
+  color: var(--corp-blue);
+  background: var(--corp-blue-soft);
   padding: 2px 6px;
   border-radius: var(--r-xs);
   font-size: 0.88em;
@@ -544,19 +605,45 @@ body.high-contrast-print {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
-  margin-bottom: 36px;
+  margin-bottom: 32px;
+}
+
+/* Official Enterprise Compliance Seals */
+.compliance-seals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 28px;
+}
+
+.seal-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: var(--navy-mid);
+  border: 1px solid var(--navy-border);
+  color: #e2ecfc;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 11px;
+  border-radius: var(--r-xs);
+}
+
+.seal-badge strong {
+  color: var(--gold-bay);
 }
 
 .hero-ledger {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  border-top: 2px solid var(--border-strong);
-  border-bottom: 1px solid var(--border);
+  border-top: 2px solid var(--navy-border);
+  border-bottom: 1px solid var(--navy-border);
 }
 
 .ledger-cell {
   padding: 16px 14px 16px 0;
-  border-right: 1px solid var(--border);
+  border-right: 1px solid var(--navy-border);
 }
 
 .ledger-cell:last-child {
@@ -573,46 +660,230 @@ body.high-contrast-print {
   font-size: 22px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  color: var(--ink);
+  color: #ffffff;
   line-height: 1.2;
 }
 
 .stat-label {
   font-size: 13px;
-  color: var(--ink-muted);
+  color: #b8c9e6;
   margin-top: 4px;
   line-height: 1.35;
 }
 
-/* Subpage Hero (Marketplace & Blog) */
-.subpage-hero {
-  padding: 56px 0 52px;
-  border-bottom: 1px solid var(--border-strong);
+/* ============================================================================
+   Fortune-500 Enterprise Trust Logo Strip
+   ============================================================================ */
+.logo-strip {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 26px 0;
+}
+
+.logo-strip-head {
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  margin-bottom: 16px;
+}
+
+.logo-row {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 14px;
+}
+
+.corp-logo-tile {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 12px 14px;
   background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--r-xs);
+}
+
+.corp-logo-name {
+  font-family: var(--display);
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  color: var(--navy);
+}
+
+.corp-logo-sub {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink-muted);
+  margin-top: 2px;
+}
+
+/* ============================================================================
+   1999 SOA Synergy Quadrant™ & Enterprise Architecture Blueprint Band
+   ============================================================================ */
+.quadrant-layout {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 28px;
+  align-items: stretch;
+}
+
+.enterprise-panel {
+  background: var(--surface);
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--r-md);
+  padding: 28px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.enterprise-panel h3 {
+  font-family: var(--display);
+  font-size: 21px;
+  font-weight: 800;
+  color: var(--navy);
+  margin: 0 0 8px;
+}
+
+.enterprise-panel p {
+  margin: 0 0 18px;
+  color: var(--ink-body);
+  font-size: 15px;
+}
+
+.diagram-frame {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  padding: 14px;
+}
+
+.diagram-frame svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.panel-caption {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  color: var(--ink-muted);
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+/* ============================================================================
+   Enterprise Capability & Governance Comparison Matrix
+   ============================================================================ */
+.matrix-wrap {
+  overflow-x: auto;
+}
+
+.matrix-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 15px;
+  min-width: 680px;
+  background: var(--surface);
+  border: 1.5px solid var(--border-strong);
+}
+
+.matrix-table th {
+  background: var(--navy);
+  color: #ffffff;
+  text-align: left;
+  padding: 15px 18px;
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 700;
+  border-right: 1px solid var(--navy-border);
+}
+
+.matrix-table th.col-featured {
+  background: var(--corp-blue);
+  color: var(--gold-bay);
+}
+
+.matrix-table td {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  color: var(--ink-body);
+}
+
+.matrix-table td:last-child,
+.matrix-table th:last-child {
+  border-right: none;
+}
+
+.matrix-table tr:last-child td {
+  border-bottom: none;
+}
+
+.matrix-table td.col-featured {
+  background: var(--corp-blue-soft);
+  color: var(--navy);
+  font-weight: 700;
+}
+
+.badge-pass {
+  display: inline-block;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: var(--r-xs);
+  background: var(--emerald-soft);
+  color: var(--emerald);
+}
+
+.badge-fail {
+  display: inline-block;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: var(--r-xs);
+  background: var(--vermilion-soft);
+  color: var(--vermilion-ink);
+}
+
+/* ============================================================================
+   Subpage Hero (Executive Navy Banner for Marketplace & Blog)
+   ============================================================================ */
+.subpage-hero-navy {
+  padding: 56px 0 54px;
+  background: var(--navy);
+  color: #ffffff;
+  border-bottom: 4px solid var(--gold-bay);
 }
 
 .subpage-hero-grid {
   display: grid;
-  grid-template-columns: 1.35fr 0.65fr;
+  grid-template-columns: 1.3fr 0.7fr;
   gap: 36px;
   align-items: end;
 }
 
-.subpage-hero h1 {
+.subpage-hero-navy h1 {
   font-family: var(--display);
-  font-size: clamp(34px, 4.2vw, 54px);
+  font-size: clamp(32px, 4vw, 50px);
   font-weight: 900;
-  letter-spacing: -0.03em;
-  line-height: 1.04;
+  letter-spacing: -0.028em;
+  line-height: 1.06;
   margin: 0 0 16px;
+  color: #ffffff;
   text-wrap: balance;
 }
 
-.subpage-hero p {
-  color: var(--ink-body);
+.subpage-hero-navy p {
+  color: #d6e2f5;
   max-width: 62ch;
   margin: 0 0 24px;
-  font-size: 17px;
+  font-size: 16.5px;
   line-height: 1.62;
 }
 
@@ -624,8 +895,8 @@ body.high-contrast-print {
 }
 
 .spec-stamp-box {
-  background: var(--surface);
-  border: 1.5px solid var(--border-strong);
+  background: var(--navy-deep);
+  border: 1.5px solid var(--navy-border);
   border-radius: var(--r-sm);
   padding: 18px 20px;
   font-family: var(--mono);
@@ -640,7 +911,7 @@ body.high-contrast-print {
   justify-content: space-between;
   gap: 12px;
   padding-bottom: 8px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--navy-border);
 }
 
 .spec-stamp-row:last-child {
@@ -649,23 +920,53 @@ body.high-contrast-print {
 }
 
 .spec-stamp-row span {
-  color: var(--ink-muted);
+  color: #a9bde0;
 }
 
 .spec-stamp-row strong {
-  color: var(--ink);
+  color: var(--gold-bay);
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
 
+/* Enterprise Procurement SLA Strip on Marketplace */
+.sla-strip {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 20px 0;
+}
+
+.sla-cell {
+  padding: 12px 16px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--r-xs);
+}
+
+.sla-cell strong {
+  display: block;
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--navy);
+  margin-bottom: 3px;
+}
+
+.sla-cell span {
+  font-size: 13.5px;
+  color: var(--ink-muted);
+}
+
 /* ============================================================================
-   Matte Anthracite Instrument Bays (Wire Captures, Live Consoles, Playgrounds)
+   Instrument Bays (Wire Captures, Live Consoles, Playgrounds)
    ============================================================================ */
 .hero-terminal,
 .pane {
   background: var(--bay);
   color: var(--bay-text);
-  border: 1.5px solid var(--border-strong);
+  border: 1.5px solid var(--bay-border);
   border-radius: var(--r-md);
   overflow: hidden;
   display: flex;
@@ -686,10 +987,6 @@ body.high-contrast-print {
   font-size: 12.5px;
   font-weight: 600;
   color: var(--bay-muted);
-}
-
-.term-header {
-  justify-content: space-between;
 }
 
 .pane-tabs {
@@ -732,10 +1029,10 @@ body.high-contrast-print {
 .t-muted { color: var(--bay-muted); }
 
 /* ============================================================================
-   Sections & Headings (Zero Kickers Above Headings!)
+   Sections & Headings
    ============================================================================ */
 .section {
-  padding: 76px 0;
+  padding: 72px 0;
 }
 
 .alt-bg {
@@ -745,19 +1042,20 @@ body.high-contrast-print {
 }
 
 .section-head {
-  max-width: 780px;
-  margin: 0 0 40px;
+  max-width: 800px;
+  margin: 0 0 38px;
 }
 
 .section-head h2,
 .roi-left h2,
 .quantum-showcase h2 {
   font-family: var(--display);
-  font-size: clamp(28px, 3.2vw, 40px);
+  font-size: clamp(28px, 3.1vw, 38px);
   font-weight: 900;
-  letter-spacing: -0.028em;
+  letter-spacing: -0.025em;
   margin: 0 0 12px;
-  line-height: 1.1;
+  line-height: 1.12;
+  color: var(--navy);
   text-wrap: balance;
 }
 
@@ -765,28 +1063,20 @@ body.high-contrast-print {
   color: var(--ink-body);
   margin: 0;
   font-size: 16.5px;
-  max-width: 66ch;
+  max-width: 68ch;
 }
 
 /* ============================================================================
-   Committed Prussian Cobalt Band — Quantum-Resistant Ring-LWE PQ-TLS
+   Quantum-Resistant Ring-LWE PQ-TLS Executive Band
    ============================================================================ */
 .quantum-showcase {
-  background: var(--cobalt);
+  background: var(--navy-mid);
   color: #ffffff;
-  border-bottom: 1px solid var(--border-strong);
+  border-top: 1px solid var(--navy-border);
+  border-bottom: 1px solid var(--navy-border);
 }
 
 .quantum-showcase h2 {
-  color: #ffffff;
-}
-
-.quantum-showcase .hero-lead {
-  color: #dce8fa;
-}
-
-.quantum-showcase .hero-lead code {
-  background: rgba(255, 255, 255, 0.14);
   color: #ffffff;
 }
 
@@ -805,8 +1095,8 @@ body.high-contrast-print {
 }
 
 .q-spec {
-  background: rgba(11, 22, 46, 0.55);
-  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: var(--navy-deep);
+  border: 1px solid var(--navy-border);
   border-radius: var(--r-sm);
   padding: 16px;
 }
@@ -815,25 +1105,14 @@ body.high-contrast-print {
   display: block;
   font-family: var(--mono);
   font-size: 13.5px;
-  color: #ffffff;
+  color: var(--gold-bay);
   margin-bottom: 6px;
 }
 
 .q-spec span {
   font-size: 14px;
-  color: #dce8fa;
+  color: #d6e2f5;
   line-height: 1.5;
-}
-
-.quantum-showcase .btn-secondary {
-  background: transparent;
-  color: #ffffff;
-  border-color: #ffffff;
-}
-
-.quantum-showcase .btn-secondary:hover {
-  background: #ffffff;
-  color: var(--cobalt);
 }
 
 /* ============================================================================
@@ -875,7 +1154,7 @@ body.high-contrast-print {
 
 .slider-wrap input[type="range"] {
   width: 100%;
-  accent-color: var(--vermilion);
+  accent-color: var(--corp-blue);
   cursor: pointer;
 }
 
@@ -901,9 +1180,9 @@ body.high-contrast-print {
   font-weight: 600;
   padding: 5px 10px;
   border-radius: var(--r-xs);
-  background: var(--bg-alt);
-  border: 1px solid var(--border);
-  color: var(--ink);
+  background: var(--corp-blue-soft);
+  border: 1px solid #b8d0eb;
+  color: var(--navy);
 }
 
 .roi-metrics {
@@ -936,7 +1215,7 @@ body.high-contrast-print {
   font-size: 24px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  color: var(--ink);
+  color: var(--navy);
 }
 
 .metric-v.crimson {
@@ -944,44 +1223,47 @@ body.high-contrast-print {
 }
 
 /* ============================================================================
-   Swiss Architectural Specification Ledger (Replaces 10 Identical Icon Cards!)
+   Architecture Specification Ledger (10 Subsystems)
    ============================================================================ */
 .spec-ledger {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  border-top: 2px solid var(--border-strong);
+  background: var(--surface);
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--r-md);
 }
 
 .spec-item {
   display: grid;
-  grid-template-columns: 56px 1fr;
-  gap: 16px;
-  padding: 24px 24px 24px 0;
+  grid-template-columns: 54px 1fr;
+  gap: 14px;
+  padding: 24px;
   border-bottom: 1px solid var(--border);
 }
 
 .spec-item:nth-child(even) {
-  padding-left: 28px;
-  padding-right: 0;
   border-left: 1px solid var(--border);
+}
+
+.spec-item:nth-last-child(-n+2) {
+  border-bottom: none;
 }
 
 .spec-num {
   font-family: var(--mono);
-  font-size: 20px;
+  font-size: 18px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  color: var(--vermilion);
-  line-height: 1.25;
+  color: var(--corp-blue);
+  line-height: 1.3;
 }
 
 .spec-item h3 {
   font-family: var(--display);
   margin: 0 0 8px;
-  font-size: 19px;
+  font-size: 20px;
   font-weight: 800;
-  letter-spacing: -0.015em;
-  color: var(--ink);
+  color: var(--navy);
 }
 
 .spec-item p {
@@ -992,7 +1274,7 @@ body.high-contrast-print {
 }
 
 /* ============================================================================
-   Interactive Playgrounds, Sudoku, Trace Oracle & APL Keyboard
+   Playgrounds, Sudoku, Trace Oracle & APL Keyboard
    ============================================================================ */
 .playground-grid,
 .oracle-grid,
@@ -1012,7 +1294,6 @@ body.high-contrast-print {
   padding: 7px 12px;
   border-radius: var(--r-xs);
   cursor: pointer;
-  transition: background var(--t-fast), color var(--t-fast), border-color var(--t-fast);
 }
 
 .tab:hover {
@@ -1020,8 +1301,8 @@ body.high-contrast-print {
 }
 
 .tab.active {
-  background: var(--vermilion);
-  border-color: var(--vermilion);
+  background: var(--corp-blue);
+  border-color: var(--corp-blue);
   color: #ffffff;
 }
 
@@ -1046,7 +1327,7 @@ body.high-contrast-print {
 
 #aplInput {
   min-height: 176px;
-  color: var(--brass-bay);
+  color: var(--gold-bay);
   font-size: 14px;
 }
 
@@ -1066,7 +1347,7 @@ body.high-contrast-print {
 .pane-controls select {
   background: var(--bay);
   color: var(--bay-text);
-  border: 1px solid #3f485e;
+  border: 1px solid #3f557d;
   border-radius: var(--r-xs);
   padding: 9px 12px;
   font-family: var(--mono);
@@ -1133,7 +1414,7 @@ body.high-contrast-print {
   grid-template-rows: repeat(9, 40px);
   gap: 1px;
   padding: 2px;
-  background: var(--ink);
+  background: var(--navy);
 }
 
 .sdk-cell {
@@ -1144,17 +1425,17 @@ body.high-contrast-print {
   font-size: 16px;
   font-weight: 700;
   background: var(--surface);
-  color: var(--ink);
+  color: var(--navy);
 }
 
 .sdk-cell.clue {
   background: var(--bg-alt);
-  color: var(--ink);
+  color: var(--navy);
 }
 
 .sdk-cell.solved {
-  color: var(--cobalt);
-  background: var(--cobalt-soft);
+  color: var(--corp-blue);
+  background: var(--corp-blue-soft);
 }
 
 .sdk-cell.empty {
@@ -1195,13 +1476,13 @@ body.high-contrast-print {
 }
 
 .mini-pre {
-  background: #0a0d13;
+  background: #080d18;
   border: 1px solid var(--bay-border);
   border-radius: var(--r-sm);
   padding: 13px 14px;
   font-family: var(--mono);
   font-size: 12.5px;
-  color: var(--brass-bay);
+  color: var(--gold-bay);
   overflow-x: auto;
   margin: 8px 0 18px;
 }
@@ -1216,12 +1497,12 @@ body.high-contrast-print {
 .sudoku-side .btn-secondary {
   background: transparent;
   color: #ffffff;
-  border-color: #6b768c;
+  border-color: #6b81a8;
 }
 
 .sudoku-side .btn-secondary:hover {
   background: #ffffff;
-  color: var(--bay);
+  color: var(--navy-deep);
   border-color: #ffffff;
 }
 
@@ -1233,7 +1514,7 @@ body.high-contrast-print {
 
 .sudoku-side .hint-note code {
   background: rgba(255, 255, 255, 0.1);
-  color: var(--brass-bay);
+  color: var(--gold-bay);
 }
 
 /* Oracle & Catalog */
@@ -1247,8 +1528,8 @@ body.high-contrast-print {
 }
 
 .sab-btn {
-  background: #3a1219;
-  border: 1px solid #8c2635;
+  background: #3d141c;
+  border: 1px solid #962839;
   color: #ffe4e6;
   font-family: var(--mono);
   font-size: 12.5px;
@@ -1256,7 +1537,6 @@ body.high-contrast-print {
   padding: 8px 12px;
   border-radius: var(--r-xs);
   cursor: pointer;
-  transition: background var(--t-fast), border-color var(--t-fast);
 }
 
 .sab-btn:hover {
@@ -1281,7 +1561,7 @@ body.high-contrast-print {
   flex: 1;
   background: var(--bay);
   color: var(--emerald-bay);
-  border: 1px solid #3f485e;
+  border: 1px solid #3f557d;
   border-radius: var(--r-xs);
   padding: 9px 12px;
   font-family: var(--mono);
@@ -1312,6 +1592,7 @@ body.high-contrast-print {
   margin: 0;
   font-size: 19px;
   font-weight: 800;
+  color: var(--navy);
 }
 
 #catalogFilter,
@@ -1345,13 +1626,12 @@ body.high-contrast-print {
 .catalog-table th {
   position: sticky;
   top: 0;
-  background: var(--bg-alt);
+  background: var(--navy);
+  color: #ffffff;
   text-align: left;
   padding: 12px 16px;
   font-family: var(--mono);
   font-size: 12.5px;
-  color: var(--ink);
-  border-bottom: 1.5px solid var(--border-strong);
 }
 
 .catalog-table td {
@@ -1381,27 +1661,27 @@ body.high-contrast-print {
 }
 
 .pill-warn {
-  background: var(--brass-soft);
-  color: var(--brass);
-  border: 1px solid #f0d08a;
+  background: var(--gold-soft);
+  color: var(--gold);
+  border: 1px solid #ebd089;
 }
 
-/* APL Keyboard (Flat Swiss Mechanical Keycaps — zero rounded bottom-accent clash) */
+/* APL Keyboard */
 .apl-keyboard {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(60px, 1fr));
   gap: 7px;
   padding: 14px;
-  background: #0c0f15;
+  background: #0a101d;
   border-top: 1px solid var(--bay-border);
   border-bottom: 1px solid var(--bay-border);
 }
 
 .apl-key {
-  background: #1b202c;
-  border: 1px solid #3c4559;
+  background: #17233b;
+  border: 1px solid #354b73;
   border-radius: var(--r-xs);
-  color: var(--brass-bay);
+  color: var(--gold-bay);
   font-family: var(--mono);
   font-size: 16px;
   font-weight: 700;
@@ -1411,7 +1691,6 @@ body.high-contrast-print {
   flex-direction: column;
   align-items: center;
   gap: 3px;
-  transition: background var(--t-fast), border-color var(--t-fast), color var(--t-fast);
 }
 
 .apl-key span.k-sub {
@@ -1422,8 +1701,8 @@ body.high-contrast-print {
 }
 
 .apl-key:hover {
-  background: var(--vermilion);
-  border-color: var(--vermilion);
+  background: var(--corp-blue);
+  border-color: var(--gold-bay);
   color: #ffffff;
 }
 
@@ -1432,11 +1711,11 @@ body.high-contrast-print {
 }
 
 /* ============================================================================
-   Hardware Appliance Marketplace — Museum-Grade Equipment Specification Plates
+   Hardware Appliance Marketplace — Enterprise Equipment Procurement Plates
    ============================================================================ */
 .hw-featured {
   display: grid;
-  grid-template-columns: 1.18fr 0.82fr;
+  grid-template-columns: 1.16fr 0.84fr;
   background: var(--surface);
   border: 1.5px solid var(--border-strong);
   border-radius: var(--r-md);
@@ -1473,11 +1752,12 @@ body.high-contrast-print {
 
 .hw-featured-body h2 {
   font-family: var(--display);
-  font-size: clamp(24px, 2.6vw, 32px);
+  font-size: clamp(24px, 2.5vw, 31px);
   font-weight: 900;
   letter-spacing: -0.025em;
-  line-height: 1.12;
+  line-height: 1.14;
   margin: 0 0 12px;
+  color: var(--navy);
 }
 
 .hw-featured-body p {
@@ -1497,8 +1777,8 @@ body.high-contrast-print {
   font-family: var(--mono);
   font-size: 12.5px;
   font-weight: 600;
-  color: var(--cobalt);
-  background: var(--cobalt-soft);
+  color: var(--navy);
+  background: var(--corp-blue-soft);
   padding: 5px 10px;
   border-radius: var(--r-xs);
 }
@@ -1520,12 +1800,11 @@ body.high-contrast-print {
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  transition: background var(--t-fast), border-color var(--t-fast);
+  transition: border-color var(--t-fast);
 }
 
 .hw-card:hover {
-  background: var(--surface-hover);
-  border-color: var(--vermilion);
+  border-color: var(--corp-blue);
 }
 
 .hw-img-wrap {
@@ -1548,38 +1827,29 @@ body.high-contrast-print {
   transform: scale(1.03);
 }
 
-.hw-sku {
-  position: absolute;
-  top: 12px;
-  left: 12px;
-  z-index: 2;
-  background: var(--bay);
+.hw-card-meta-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 18px;
+  background: var(--navy);
   color: #ffffff;
   font-family: var(--mono);
   font-size: 12px;
   font-weight: 700;
-  padding: 4px 10px;
-  border-radius: var(--r-xs);
-  letter-spacing: 0.04em;
 }
 
-.hw-stock-badge {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  z-index: 2;
-  background: var(--surface);
-  color: var(--emerald);
-  border: 1px solid var(--border-strong);
-  font-family: var(--mono);
-  font-size: 12px;
-  font-weight: 700;
-  padding: 4px 10px;
-  border-radius: var(--r-xs);
+.hw-card-meta-bar .meta-sku {
+  color: var(--gold-bay);
+}
+
+.hw-card-meta-bar .meta-stock {
+  color: var(--emerald-bay);
 }
 
 .hw-body {
-  padding: 24px;
+  padding: 22px 24px 24px;
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -1590,8 +1860,8 @@ body.high-contrast-print {
   margin: 0 0 10px;
   font-size: 20px;
   font-weight: 800;
-  letter-spacing: -0.02em;
-  line-height: 1.22;
+  color: var(--navy);
+  line-height: 1.24;
 }
 
 .hw-body p {
@@ -1605,7 +1875,7 @@ body.high-contrast-print {
 .hw-specs {
   font-family: var(--mono);
   font-size: 12.5px;
-  color: var(--ink);
+  color: var(--navy);
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: var(--r-xs);
@@ -1638,8 +1908,7 @@ body.high-contrast-print {
   font-size: 22px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  color: var(--ink);
-  letter-spacing: -0.02em;
+  color: var(--navy);
 }
 
 /* ============================================================================
@@ -1670,7 +1939,7 @@ body.high-contrast-print {
   font-family: var(--display);
   font-size: 22px;
   font-weight: 800;
-  letter-spacing: -0.02em;
+  color: var(--navy);
   margin: 0 0 8px;
 }
 
@@ -1689,6 +1958,12 @@ body.high-contrast-print {
   font-size: 14.5px;
   color: var(--ink-body);
   background: var(--bg);
+}
+
+.cart-empty .btn {
+  white-space: normal;
+  text-align: center;
+  max-width: 100%;
 }
 
 .cart-row {
@@ -1752,7 +2027,7 @@ body.high-contrast-print {
   border-radius: var(--r-xs);
   border: 1px solid var(--border-strong);
   background: var(--surface);
-  color: var(--ink);
+  color: var(--navy);
   font-family: var(--mono);
   font-weight: 700;
   font-size: 15px;
@@ -1763,7 +2038,7 @@ body.high-contrast-print {
 }
 
 .qty-btn:hover {
-  background: var(--ink);
+  background: var(--navy);
   color: #ffffff;
 }
 
@@ -1777,7 +2052,7 @@ body.high-contrast-print {
 }
 
 .totals-box {
-  border-top: 2px solid var(--border-strong);
+  border-top: 2px solid var(--navy);
   padding-top: 16px;
   display: flex;
   flex-direction: column;
@@ -1794,7 +2069,7 @@ body.high-contrast-print {
 }
 
 .totals-row.grand {
-  color: var(--ink);
+  color: var(--navy);
   font-size: 18px;
   font-weight: 700;
   padding-top: 10px;
@@ -1827,7 +2102,7 @@ body.high-contrast-print {
   font-family: var(--mono);
   font-size: 12.5px;
   font-weight: 700;
-  color: var(--ink);
+  color: var(--navy);
 }
 
 .order-form input,
@@ -1846,12 +2121,6 @@ body.high-contrast-print {
   font-size: 15px;
 }
 
-.cart-empty .btn {
-  white-space: normal;
-  text-align: center;
-  max-width: 100%;
-}
-
 .order-form input::placeholder,
 .order-form textarea::placeholder,
 .cfp-form input::placeholder,
@@ -1865,9 +2134,9 @@ body.high-contrast-print {
   gap: 10px;
   font-family: var(--mono);
   font-size: 13px;
-  color: var(--cobalt);
-  background: var(--cobalt-soft);
-  border: 1px solid #b8cceb;
+  color: var(--navy);
+  background: var(--corp-blue-soft);
+  border: 1px solid #b8d0eb;
   border-radius: var(--r-sm);
   padding: 11px 14px;
   margin-bottom: 18px;
@@ -1923,7 +2192,7 @@ body.high-contrast-print {
 }
 
 /* ============================================================================
-   Editorial Blog Page (Swiss Journal Index + Lead Feature + Reader Modal)
+   Enterprise Research Center (Blog) & Reader Modal
    ============================================================================ */
 .blog-controls {
   display: flex;
@@ -1943,22 +2212,21 @@ body.high-contrast-print {
 .filter-btn {
   background: var(--surface);
   border: 1.5px solid var(--border-strong);
-  color: var(--ink);
+  color: var(--navy);
   font-family: var(--mono);
   font-size: 13px;
   font-weight: 600;
   padding: 8px 14px;
   border-radius: var(--r-sm);
   cursor: pointer;
-  transition: background var(--t-fast), color var(--t-fast);
 }
 
 .filter-btn:hover {
-  background: var(--bg-alt);
+  background: var(--corp-blue-soft);
 }
 
 .filter-btn.active {
-  background: var(--ink);
+  background: var(--navy);
   color: #ffffff;
 }
 
@@ -1979,19 +2247,17 @@ body.high-contrast-print {
   padding: 30px;
   margin-bottom: 24px;
   cursor: pointer;
-  transition: border-color var(--t-fast), background var(--t-fast);
 }
 
 .blog-lead:hover {
-  border-color: var(--vermilion);
-  background: #ffffff;
+  border-color: var(--corp-blue);
 }
 
 .blog-lead h2 {
   font-family: var(--display);
-  font-size: clamp(24px, 2.5vw, 32px);
+  font-size: clamp(24px, 2.5vw, 31px);
   font-weight: 900;
-  letter-spacing: -0.025em;
+  color: var(--navy);
   line-height: 1.16;
   margin: 12px 0;
 }
@@ -2031,12 +2297,10 @@ body.high-contrast-print {
   display: flex;
   flex-direction: column;
   cursor: pointer;
-  transition: border-color var(--t-fast), background var(--t-fast);
 }
 
 .blog-card:hover {
-  border-color: var(--vermilion);
-  background: #ffffff;
+  border-color: var(--corp-blue);
 }
 
 .blog-meta {
@@ -2052,7 +2316,7 @@ body.high-contrast-print {
 
 .blog-tag {
   color: #ffffff;
-  background: var(--cobalt);
+  background: var(--navy);
   padding: 3px 8px;
   border-radius: var(--r-xs);
   font-weight: 700;
@@ -2062,10 +2326,10 @@ body.high-contrast-print {
 .blog-card h3 {
   font-family: var(--display);
   margin: 0 0 10px;
-  font-size: 18.5px;
+  font-size: 20px;
   font-weight: 800;
+  color: var(--navy);
   line-height: 1.28;
-  letter-spacing: -0.015em;
 }
 
 .blog-card p {
@@ -2080,7 +2344,7 @@ body.high-contrast-print {
   font-family: var(--mono);
   font-size: 12.5px;
   font-weight: 600;
-  color: var(--cobalt);
+  color: var(--corp-blue);
   padding-top: 12px;
   border-top: 1px solid var(--border);
 }
@@ -2093,13 +2357,13 @@ body.high-contrast-print {
   margin-top: 14px;
 }
 
-/* Article Reader Modal */
+/* Modal */
 .modal-backdrop {
   display: none;
   position: fixed;
   inset: 0;
   z-index: 200;
-  background: rgba(17, 19, 24, 0.72);
+  background: rgba(6, 21, 48, 0.78);
   padding: 32px 16px;
   overflow-y: auto;
 }
@@ -2115,7 +2379,7 @@ body.high-contrast-print {
   max-width: 800px;
   background: var(--surface);
   color: var(--ink);
-  border: 2px solid var(--border-strong);
+  border: 2px solid var(--navy);
   border-radius: var(--r-md);
   padding: 32px;
 }
@@ -2134,7 +2398,7 @@ body.high-contrast-print {
   font-family: var(--display);
   font-size: 26px;
   font-weight: 900;
-  letter-spacing: -0.025em;
+  color: var(--navy);
   line-height: 1.18;
   margin: 10px 0 0;
 }
@@ -2177,6 +2441,7 @@ body.high-contrast-print {
   margin: 0 0 8px;
   font-size: 20px;
   font-weight: 800;
+  color: var(--navy);
 }
 
 .svc-rate {
@@ -2203,7 +2468,7 @@ body.high-contrast-print {
 
 .cfp-box {
   background: var(--surface);
-  border: 2px solid var(--vermilion);
+  border: 2px solid var(--navy);
   border-radius: var(--r-md);
   padding: 32px;
 }
@@ -2229,34 +2494,30 @@ body.high-contrast-print {
   min-height: 22px;
 }
 
-.price-card {
-  position: relative;
-}
-
 .price-card.featured {
-  background: var(--bay);
-  color: var(--bay-text);
-  border-color: var(--bay);
+  background: var(--navy);
+  color: #ffffff;
+  border-color: var(--navy);
 }
 
 .price-card.featured li {
-  color: var(--bay-text);
-  border-bottom-color: var(--bay-border);
+  color: #e2ecfc;
+  border-bottom-color: var(--navy-border);
 }
 
 .price-card.featured .price span {
-  color: var(--bay-muted);
+  color: #b8c9e6;
 }
 
 .price-card.featured .tier {
-  color: var(--brass-bay);
+  color: var(--gold-bay);
 }
 
 .tier {
   font-family: var(--mono);
   font-size: 13px;
   font-weight: 700;
-  color: var(--cobalt);
+  color: var(--corp-blue);
   margin-bottom: 8px;
 }
 
@@ -2290,9 +2551,13 @@ body.high-contrast-print {
 
 .price-card li::before {
   content: "+ ";
-  color: var(--vermilion);
+  color: var(--corp-blue);
   font-family: var(--mono);
   font-weight: 700;
+}
+
+.price-card.featured li::before {
+  color: var(--gold-bay);
 }
 
 .quotes-grid {
@@ -2320,33 +2585,79 @@ body.high-contrast-print {
   font-family: var(--mono);
   font-size: 12.5px;
   font-weight: 700;
-  color: var(--cobalt);
+  color: var(--corp-blue);
 }
 
-/* Footer */
+/* ============================================================================
+   Fortune-500 4-Column Corporate Footer
+   ============================================================================ */
 .site-footer {
-  border-top: 2px solid var(--border-strong);
-  padding: 36px 0;
+  background: var(--navy-deep);
+  color: #cbd8ee;
+  border-top: 4px solid var(--gold-bay);
+  padding: 52px 0 32px;
   font-size: 14.5px;
-  color: var(--ink-body);
-  background: var(--bg-alt);
 }
 
-.footer-inner {
+.footer-grid {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr 1fr 1fr;
+  gap: 32px;
+  padding-bottom: 32px;
+  border-bottom: 1px solid var(--navy-border);
+}
+
+.footer-col h4 {
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--gold-bay);
+  margin: 0 0 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.footer-col ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.footer-col a {
+  color: #d6e2f5;
+  text-decoration: none;
+}
+
+.footer-col a:hover {
+  color: var(--gold-bay);
+  text-decoration: underline;
+}
+
+.footer-bottom {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-}
-
-.footnote {
+  padding-top: 22px;
   font-size: 13px;
-  margin-top: 6px;
-  color: var(--ink-muted);
+  color: #9cb2d6;
 }
 
-/* Reduced Motion Support */
+.site-footer .mini-btn {
+  background: var(--navy-mid);
+  color: #ffffff;
+  border-color: var(--navy-border);
+}
+
+.site-footer .mini-btn:hover {
+  background: #ffffff;
+  color: var(--navy-deep);
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -2357,7 +2668,7 @@ body.high-contrast-print {
 }
 
 /* ============================================================================
-   Responsive Breakpoints (Strictly at bottom of stylesheet)
+   Responsive Breakpoints
    ============================================================================ */
 @media (max-width: 1120px) {
   .nav-links {
@@ -2366,8 +2677,15 @@ body.high-contrast-print {
   .mobile-subnav {
     display: flex;
   }
-  .subpage-hero-grid {
+  .subpage-hero-grid,
+  .quadrant-layout {
     grid-template-columns: 1fr;
+  }
+  .logo-row {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .sla-strip {
+    grid-template-columns: repeat(2, 1fr);
   }
   .hw-grid,
   .blog-grid,
@@ -2388,6 +2706,9 @@ body.high-contrast-print {
   }
   .blog-lead {
     grid-template-columns: 1fr;
+  }
+  .footer-grid {
+    grid-template-columns: repeat(2, 1fr);
   }
 }
 
@@ -2412,8 +2733,10 @@ body.high-contrast-print {
     grid-template-columns: 1fr;
   }
   .spec-item:nth-child(even) {
-    padding-left: 0;
     border-left: none;
+  }
+  .spec-item:nth-last-child(2) {
+    border-bottom: 1px solid var(--border);
   }
   .order-summary-card {
     position: static;
@@ -2426,10 +2749,10 @@ body.high-contrast-print {
   }
   .ledger-cell:nth-child(3) {
     padding-left: 0;
-    border-top: 1px solid var(--border);
+    border-top: 1px solid var(--navy-border);
   }
   .ledger-cell:nth-child(4) {
-    border-top: 1px solid var(--border);
+    border-top: 1px solid var(--navy-border);
   }
   .sudoku-grid {
     grid-template-columns: repeat(9, minmax(30px, 38px));
@@ -2445,6 +2768,10 @@ body.high-contrast-print {
   .spec-topbar-meta > *:not(.spec-code) {
     display: none;
   }
+  .logo-row {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .sla-strip,
   .hw-grid,
   .hw-grid.hw-grid-2col,
   .blog-grid,
@@ -2452,7 +2779,8 @@ body.high-contrast-print {
   .pricing-grid,
   .quantum-specs,
   .roi-metrics,
-  .form-row-2 {
+  .form-row-2,
+  .footer-grid {
     grid-template-columns: 1fr;
   }
   .hw-featured-body,
@@ -2460,7 +2788,8 @@ body.high-contrast-print {
   .order-form-card,
   .roi-card,
   .cfp-box,
-  .modal-box {
+  .modal-box,
+  .enterprise-panel {
     padding: 20px;
   }
   #catalogFilter,
