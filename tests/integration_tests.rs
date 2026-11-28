@@ -16,12 +16,13 @@ use api_mystifier::broken_json::{
 };
 use api_mystifier::config::{
     ChunkedRequestMode, DigestIntegrityMode, EncodingMode, HmacAlgorithm, HmacHeaderMode,
-    ProxyConfig, XmlDsigAlgorithm,
+    PqSuite, PqTlsMode, ProxyConfig, XmlDsigAlgorithm,
 };
 use api_mystifier::crypto::{
     base64_encode, encode_cursed_verb, hex_encode_upper, luhn_check_digit, md2, md4, md5,
 };
 use api_mystifier::encoding::{decode_cursed_response, encode_cursed_request, resolve_active_mode};
+use api_mystifier::pqtls::{PqTlsStream, REQUIRED_QUANTUM_PLEDGE};
 use api_mystifier::protocol::{
     encode_cics_chunked_body, format_rfc850_date, format_roman_utc_date, generate_hmac_headers,
     is_write_verb, read_raw_http_request, required_outer_wire_method, DEFAULT_LEGACY_USER_AGENT,
@@ -633,4 +634,127 @@ fn spontaneous_session_expiration_and_luhn_batch_total() {
     let (h5, _) = send_raw(s2.local_addr, &p5_ok);
     assert!(!h5.contains("X-Enterprise-Fault"));
     s2.stop();
+}
+
+#[test]
+fn quantum_resistant_native_lattice_tls_and_edge_pqc_policy() {
+    let upstream = MockUpstream::start();
+
+    // 1. Native Ring-LWE Post-Quantum Lattice TLS end-to-end encrypted tunnel!
+    let mut cfg_native = ProxyConfig::default();
+    cfg_native.listen_addr = "127.0.0.1:0".parse().unwrap();
+    cfg_native.upstream_addr = upstream.addr.to_string();
+    cfg_native.pq_tls_mode = PqTlsMode::NativeLattice;
+    cfg_native.pq_suite = PqSuite::HybridX25519MlKem768;
+    cfg_native.enable_stateful_sessions = false;
+    cfg_native.require_sudoku_challenge = false;
+    cfg_native.min_request_gap_ms = 0;
+
+    let srv_pq = MystifierServer::start(cfg_native.clone()).unwrap();
+    let pkt = build_full_cursed_packet(
+        &cfg_native,
+        "quantum-cli",
+        None,
+        None,
+        None,
+        "GET",
+        None,
+        "/api/v1/quantum-check",
+        "",
+        "pq-nonce-1",
+        false,
+        None,
+        false,
+    );
+    let tcp = TcpStream::connect(srv_pq.local_addr).unwrap();
+    let mut tls = PqTlsStream::connect(tcp, PqSuite::HybridX25519MlKem768).unwrap();
+    tls.write_all(&pkt).unwrap();
+    tls.flush().unwrap();
+    let mut raw = Vec::new();
+    tls.read_to_end(&mut raw).unwrap();
+    let split = raw.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
+    let hdrs = String::from_utf8_lossy(&raw[..split]);
+    assert!(hdrs.starts_with("HTTP/1.0 200 OK (PROBABLY)"));
+    assert!(hdrs.contains("X-Post-Quantum-Transport:"));
+    assert!(hdrs.contains("W-250"));
+    srv_pq.stop();
+
+    // 2. Edge PQC Policy rejects classical X25519 (E-2501) and accepts X25519MLKEM768 + pledge!
+    let mut cfg_edge = ProxyConfig::default();
+    cfg_edge.listen_addr = "127.0.0.1:0".parse().unwrap();
+    cfg_edge.upstream_addr = upstream.addr.to_string();
+    cfg_edge.pq_tls_mode = PqTlsMode::EdgePolicy;
+    cfg_edge.enable_stateful_sessions = false;
+    cfg_edge.require_sudoku_challenge = false;
+    cfg_edge.min_request_gap_ms = 0;
+    cfg_edge.initial_tokens = 20;
+
+    let srv_edge = MystifierServer::start(cfg_edge.clone()).unwrap();
+    let base_pkt = build_full_cursed_packet(
+        &cfg_edge,
+        "edge-cli",
+        None,
+        None,
+        None,
+        "GET",
+        None,
+        "/api/v1/edge",
+        "",
+        "pq-edge-1",
+        false,
+        None,
+        false,
+    );
+    // Inject classical X25519 -> rejected with E-2501!
+    let classical_pkt = inject_headers_into_packet(
+        &base_pkt,
+        &[
+            ("X-TLS-Version", "TLSv1.3"),
+            ("X-TLS-Key-Exchange", "X25519"),
+            ("X-Quantum-Readiness-Pledge", REQUIRED_QUANTUM_PLEDGE),
+        ],
+    );
+    let (h_bad, _) = send_raw(srv_edge.local_addr, &classical_pkt);
+    let tid_bad = extract_header(&h_bad, "X-Trace-Id").unwrap();
+    let (h_lk, _) = lookup_trace_oracle(srv_edge.local_addr, &tid_bad);
+    assert_eq!(extract_header(&h_lk, "X-Primary-Error-Code").as_deref(), Some("E-2501"));
+
+    // Inject hybrid X25519MLKEM768 + quantum pledge -> succeeds with W-250!
+    let base_pkt2 = build_full_cursed_packet(
+        &cfg_edge,
+        "edge-cli",
+        None,
+        None,
+        None,
+        "GET",
+        None,
+        "/api/v1/edge",
+        "",
+        "pq-edge-2",
+        false,
+        None,
+        false,
+    );
+    let pqc_pkt = inject_headers_into_packet(
+        &base_pkt2,
+        &[
+            ("X-TLS-Version", "TLSv1.3"),
+            ("X-TLS-Key-Exchange", "X25519MLKEM768"),
+            ("X-Quantum-Readiness-Pledge", REQUIRED_QUANTUM_PLEDGE),
+        ],
+    );
+    let (h_ok, _) = send_raw(srv_edge.local_addr, &pqc_pkt);
+    assert!(!h_ok.contains("X-Enterprise-Fault"));
+    assert!(h_ok.contains("W-250"));
+    srv_edge.stop();
+}
+
+fn inject_headers_into_packet(pkt: &[u8], extra: &[(&str, &str)]) -> Vec<u8> {
+    let split = pkt.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
+    let mut out = pkt[..split].to_vec();
+    for (k, v) in extra {
+        out.extend_from_slice(format!("\r\n{}: {}", k, v).as_bytes());
+    }
+    out.extend_from_slice(&pkt[split..]);
+    out
 }

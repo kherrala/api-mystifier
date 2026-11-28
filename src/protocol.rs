@@ -29,7 +29,6 @@ use crate::encoding::resolve_active_mode;
 use crate::ratelimit::to_roman;
 use crate::soap_xmldsig::{current_unix_secs, unix_to_utc_parts};
 use std::io::{Read, Write};
-use std::net::TcpStream;
 
 pub const REQUIRED_SOAP_ACTION: &str = "\"urn:enterprise:mystifier:v1999#Invoke\"";
 pub const REQUIRED_HTTP11_APOLOGY: &str = "I-AM-SORRY-FOR-USING-1.1";
@@ -135,10 +134,10 @@ pub fn required_outer_wire_method(upstream_verb: &str, enforce_inverted: bool) -
     }
 }
 
-/// Read a raw HTTP/1.0 or HTTP/1.1 request directly off a TCP stream,
+/// Read a raw HTTP/1.0 or HTTP/1.1 request directly off any `Read` transport (plain TCP or PQ-TLS),
 /// intentionally permitting bodies on `GET` requests (needed for inverted method polarity!).
-pub fn read_raw_http_request(
-    stream: &mut TcpStream,
+pub fn read_raw_http_request<S: Read>(
+    stream: &mut S,
     max_body_bytes: usize,
 ) -> Result<RawHttpRequest, String> {
     let mut buf = Vec::with_capacity(4096);
@@ -251,8 +250,8 @@ pub fn read_raw_http_request(
 
 /// Incrementally read and decode an HTTP `Transfer-Encoding: chunked` request body,
 /// recording chunk extensions (`;cics=ok`), chunk sizes, and trailing headers!
-fn read_chunked_request_body(
-    stream: &mut TcpStream,
+fn read_chunked_request_body<S: Read>(
+    stream: &mut S,
     mut buf: Vec<u8>,
     max_body_bytes: usize,
 ) -> Result<(Vec<u8>, ChunkedMeta), String> {
@@ -263,7 +262,7 @@ fn read_chunked_request_body(
     let mut all_cics = true;
     let mut tmp = [0u8; 4096];
 
-    let read_more = |stream: &mut TcpStream, buf: &mut Vec<u8>, tmp: &mut [u8; 4096]| -> Result<(), String> {
+    let read_more = |stream: &mut S, buf: &mut Vec<u8>, tmp: &mut [u8; 4096]| -> Result<(), String> {
         let n = stream
             .read(tmp)
             .map_err(|e| format!("Chunked TCP read error: {}", e))?;
@@ -1324,9 +1323,9 @@ pub fn build_hostile_response_cache_headers(is_write: bool, body: &[u8]) -> Vec<
     }
 }
 
-/// Write a raw legacy HTTP/1.0 response onto the TCP stream.
-pub fn write_legacy_http_response(
-    stream: &mut TcpStream,
+/// Write a raw legacy HTTP/1.0 response onto any `Write` transport (plain TCP or PQ-TLS).
+pub fn write_legacy_http_response<S: Write>(
+    stream: &mut S,
     status_code: u16,
     reason: &str,
     extra_headers: &[(&str, String)],

@@ -28,6 +28,8 @@
       <span>•</span>
       <span>📼 OPAQUE TRACE ORACLE WITH 9-TRACK TAPE ARCHIVAL</span>
       <span>•</span>
+      <span>⚛️ QUANTUM-RESISTANT RING-LWE LATTICE TLS (WRAPPING 1989 MD2!)</span>
+      <span>•</span>
       <span>⚡ BREAKING: RATED #1 BY THE 1999 SOA SYNERGY QUADRANT</span>
       <span>•</span>
       <span>🔥 12 MANDATORY REVERSE-ALPHABETICAL XML NAMESPACES</span>
@@ -230,6 +232,12 @@
             <h3>Opaque Trace Oracle &amp; Tape Archival</h3>
             <p>All failures return <code>200 OK</code> with only an opaque <code>X-Trace-Id</code>. Developers must call <code>POST /cgi-bin/TraceOracle.asmx?op=LookupTrace</code> before the trace is archived to 9-track magnetic tape.</p>
           </article>
+
+          <article class="feature-card">
+            <div class="f-icon">⚛️</div>
+            <h3>Quantum-Resistant Lattice PQ-TLS</h3>
+            <p>Native pure-Rust <strong>Ring-LWE KEM (mod 3329, n=256)</strong> encrypted TLS tunnel + Edge <code>X25519MLKEM768</code> policy rejecting classical X25519 (<code>E-2501</code>)—heroically protecting 1989 MD2 from 2040 quantum computers!</p>
+          </article>
         </div>
       </div>
     </section>
@@ -404,6 +412,8 @@
             <button id="liveBtnSudoku" class="btn btn-secondary btn-sm" type="button">3. Fetch Live 9×9 Sudoku (POST SudokuGate)</button>
             <button id="liveBtnWsdl" class="btn btn-secondary btn-sm" type="button">4. Fetch Live WSDL 1.1 (?WSDL)</button>
             <button id="liveBtnCatalog" class="btn btn-secondary btn-sm" type="button">5. Dump Live Error Catalog (POST)</button>
+            <button id="liveBtnPqBad" class="sab-btn" type="button">6. Classical X25519 TLS Panic (E-2501)</button>
+            <button id="liveBtnPqGood" class="btn btn-secondary btn-sm" type="button">7. Hybrid X25519MLKEM768 PQ-TLS Check</button>
           </div>
           <pre id="liveApiOutput" class="code-output">Click any button above to fire a real HTTP request at this site's Netlify Function sample API!
 Try clicking #1 ("Call Direct GET /api/v1/items") -> observe HTTP 200 OK with ONLY an opaque X-Trace-Id -> then click #2 ("Lookup Last Trace ID") up to 4 times to watch live magnetic-tape archival!</pre>

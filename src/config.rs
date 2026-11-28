@@ -239,6 +239,90 @@ impl fmt::Display for XmlDsigAlgorithm {
     }
 }
 
+/// Quantum-Resistant Enterprise TLS mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PqTlsMode {
+    /// Standard plaintext TCP (default for local simplicity).
+    Disabled,
+    /// Require reverse-proxy/edge TLS 1.3 + Post-Quantum Hybrid Key Exchange headers
+    /// (`X-TLS-Version: TLSv1.3`, `X-TLS-Key-Exchange: X25519MLKEM768`, `X-Quantum-Readiness-Pledge`).
+    EdgePolicy,
+    /// Native pure-Rust Ring-LWE (mod 3329, n=256) Post-Quantum Lattice TLS over TCP.
+    NativeLattice,
+    /// Both native Ring-LWE Lattice TLS tunnel AND edge quantum-readiness attestation headers.
+    HybridDual,
+}
+
+impl PqTlsMode {
+    pub fn parse(s: &str) -> Result<Self, String> {
+        match s.to_ascii_lowercase().as_str() {
+            "disabled" | "off" | "none" => Ok(Self::Disabled),
+            "edge" | "edge-policy" => Ok(Self::EdgePolicy),
+            "native" | "native-lattice" | "lattice" => Ok(Self::NativeLattice),
+            "hybrid" | "hybrid-dual" | "both" => Ok(Self::HybridDual),
+            _ => Err(format!(
+                "Unknown PQ-TLS mode '{}'. Expected: disabled, edge-policy, native-lattice, hybrid-dual",
+                s
+            )),
+        }
+    }
+}
+
+impl fmt::Display for PqTlsMode {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Disabled => f.write_str("DISABLED (Plain TCP)"),
+            Self::EdgePolicy => f.write_str("EDGE-POLICY (Require TLSv1.3 + X25519MLKEM768 headers)"),
+            Self::NativeLattice => f.write_str("NATIVE-LATTICE-TLS (Ring-LWE mod 3329 + SHA-256-CTR + HMAC-SHA256)"),
+            Self::HybridDual => f.write_str("HYBRID-DUAL (Native Lattice PQ-TLS + Quantum Pledge Headers)"),
+        }
+    }
+}
+
+/// Post-Quantum Cipher Suite identifier for Native Lattice PQ-TLS.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PqSuite {
+    MlKemRlwe256,
+    HybridX25519MlKem768,
+    MlKem1024SlhDsa,
+}
+
+impl PqSuite {
+    pub fn parse(s: &str) -> Result<Self, String> {
+        match s.to_ascii_lowercase().as_str() {
+            "mlkem-rlwe-256" | "rlwe-256" | "mlkem256" => Ok(Self::MlKemRlwe256),
+            "hybrid-x25519-mlkem768" | "x25519mlkem768" => Ok(Self::HybridX25519MlKem768),
+            "mlkem1024-slhdsa" | "mlkem1024" => Ok(Self::MlKem1024SlhDsa),
+            _ => Err(format!(
+                "Unknown PQ suite '{}'. Expected: mlkem-rlwe-256, hybrid-x25519-mlkem768, mlkem1024-slhdsa",
+                s
+            )),
+        }
+    }
+
+    pub fn wire_id(&self) -> u16 {
+        match self {
+            Self::MlKemRlwe256 => 0x11EC,
+            Self::HybridX25519MlKem768 => 0x11ED,
+            Self::MlKem1024SlhDsa => 0x11EE,
+        }
+    }
+
+    pub fn canonical_name(&self) -> &'static str {
+        match self {
+            Self::MlKemRlwe256 => "TLS_RLWE_MLKEM256_SHA256_HMAC",
+            Self::HybridX25519MlKem768 => "TLS_HYBRID_X25519MLKEM768_SHA256_HMAC",
+            Self::MlKem1024SlhDsa => "TLS_MLKEM1024_SLHDSA_1999",
+        }
+    }
+}
+
+impl fmt::Display for PqSuite {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.canonical_name())
+    }
+}
+
 /// Complete configuration for the API Mystifier reverse proxy.
 #[derive(Debug, Clone)]
 pub struct ProxyConfig {
@@ -256,6 +340,10 @@ pub struct ProxyConfig {
     pub hmac_header_algorithm: HmacAlgorithm,
     pub hmac_header_name: String,
     pub hmac_header_skew_secs: u64,
+
+    // --- Quantum-Resistant Enterprise TLS Options ---
+    pub pq_tls_mode: PqTlsMode,
+    pub pq_suite: PqSuite,
 
     // --- Chunked Request Encoding & Antique MD2/MD4 Digests ---
     pub chunked_request_mode: ChunkedRequestMode,
@@ -313,6 +401,8 @@ impl Default for ProxyConfig {
             hmac_header_algorithm: HmacAlgorithm::HmacMd4,
             hmac_header_name: "X-Custom-Enterprise-Hmac".to_string(),
             hmac_header_skew_secs: 60,
+            pq_tls_mode: PqTlsMode::Disabled,
+            pq_suite: PqSuite::HybridX25519MlKem768,
             chunked_request_mode: ChunkedRequestMode::Optional,
             digest_integrity_mode: DigestIntegrityMode::HolyTrinity,
             xmldsig_algorithm: XmlDsigAlgorithm::Sha1,

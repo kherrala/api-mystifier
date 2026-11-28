@@ -23,9 +23,10 @@ use crate::broken_json::{
 use crate::catalog::{
     build_opaque_trace_fault, format_full_catalog_xml, format_trace_lookup_xml, TraceStore,
 };
-use crate::config::{EncodingMode, ProxyConfig};
+use crate::config::{EncodingMode, PqTlsMode, ProxyConfig};
 use crate::crypto::{base64_encode, hex_encode_upper, md2, md4, md5};
 use crate::encoding::{decode_cursed_request, encode_cursed_response, resolve_active_mode};
+use crate::pqtls::{validate_edge_pqc_policy, PqTlsStream};
 use crate::protocol::{
     build_hostile_response_cache_headers, read_raw_http_request, validate_chunked_request_policy,
     validate_legacy_headers, verify_antique_digests, verify_hmac_headers,
@@ -39,6 +40,7 @@ use crate::soap_xmldsig::{
 };
 use crate::sudoku::SudokuGate;
 use crate::upstream::forward_to_upstream;
+use std::io::{self, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
@@ -148,10 +150,50 @@ impl Drop for MystifierServer {
     }
 }
 
-fn handle_connection(mut stream: TcpStream, peer: SocketAddr, state: &SharedState) {
+enum ClientStream {
+    Plain(TcpStream),
+    PqTls(PqTlsStream),
+}
+
+impl Read for ClientStream {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        match self {
+            Self::Plain(s) => s.read(buf),
+            Self::PqTls(s) => s.read(buf),
+        }
+    }
+}
+
+impl Write for ClientStream {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        match self {
+            Self::Plain(s) => s.write(buf),
+            Self::PqTls(s) => s.write(buf),
+        }
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        match self {
+            Self::Plain(s) => s.flush(),
+            Self::PqTls(s) => s.flush(),
+        }
+    }
+}
+
+fn handle_connection(raw_stream: TcpStream, peer: SocketAddr, state: &SharedState) {
     let timeout = Some(Duration::from_secs(state.cfg.io_timeout_secs));
-    let _ = stream.set_read_timeout(timeout);
-    let _ = stream.set_write_timeout(timeout);
+    let _ = raw_stream.set_read_timeout(timeout);
+    let _ = raw_stream.set_write_timeout(timeout);
+
+    let (mut stream, was_native_pqtls) = match state.cfg.pq_tls_mode {
+        PqTlsMode::NativeLattice | PqTlsMode::HybridDual => {
+            match PqTlsStream::accept(raw_stream, state.cfg.pq_suite) {
+                Ok(tls) => (ClientStream::PqTls(tls), true),
+                Err(_) => return,
+            }
+        }
+        PqTlsMode::Disabled | PqTlsMode::EdgePolicy => (ClientStream::Plain(raw_stream), false),
+    };
 
     let req = match read_raw_http_request(&mut stream, state.cfg.max_body_bytes) {
         Ok(r) => r,
@@ -328,6 +370,27 @@ fn handle_connection(mut stream: TcpStream, peer: SocketAddr, state: &SharedStat
             &[],
         );
         return;
+    }
+
+    // 6d. Quantum-Resistant Enterprise TLS Policy Enforcement
+    match validate_edge_pqc_policy(&req, &state.cfg, was_native_pqtls) {
+        Ok(mut pqc_warns) => warnings.append(&mut pqc_warns),
+        Err(pe) => {
+            state.rate_limiter.charge_politeness_tax(&client_key);
+            warnings.push("W-207".to_string());
+            emit_failure(
+                &mut stream,
+                state,
+                &client_key,
+                pe.catalog_code,
+                warnings,
+                &pe.detail,
+                "Negotiate Post-Quantum Hybrid TLS (X25519MLKEM768) or Native Ring-LWE Lattice PQ-TLS and attach X-Quantum-Readiness-Pledge: HARVEST-NOW-DECRYPT-NEVER-1999.",
+                None,
+                &[("X-Quantum-Vulnerability", "SHOR-EXPOSED".to_string())],
+            );
+            return;
+        }
     }
 
     // 7. Legacy HTTP/1.0, Inverted Method Polarity (GET=Write, POST=Read), Hostile Caching, Legacy UA
@@ -597,6 +660,12 @@ fn handle_connection(mut stream: TcpStream, peer: SocketAddr, state: &SharedStat
     if let Some(step) = next_step_token {
         extra_headers.push(("X-Next-Session-Step-Token", step));
     }
+    if state.cfg.pq_tls_mode != PqTlsMode::Disabled {
+        extra_headers.push((
+            "X-Post-Quantum-Transport",
+            format!("{} ({})", state.cfg.pq_tls_mode, state.cfg.pq_suite),
+        ));
+    }
     if !warnings.is_empty() {
         warnings.push("W-901".to_string());
         extra_headers.push(("X-Enterprise-Warnings", warnings.join(",")));
@@ -616,8 +685,8 @@ fn handle_connection(mut stream: TcpStream, peer: SocketAddr, state: &SharedStat
 
 /// Silly Sudoku Proof-of-Humanity Gate (`/cgi-bin/SudokuGate.asmx?op=NewPuzzle`).
 /// Because fetching a Sudoku puzzle is a trivial read, it strictly demands HTTP `POST`!
-fn handle_sudoku_gate(
-    stream: &mut TcpStream,
+fn handle_sudoku_gate<S: Write>(
+    stream: &mut S,
     req: &RawHttpRequest,
     client_key: &str,
     state: &SharedState,
@@ -654,7 +723,7 @@ fn handle_sudoku_gate(
 
 /// Separate Diagnostic Trace Oracle API (`/cgi-bin/TraceOracle.asmx`).
 /// Because querying diagnostic traces is a trivial read, it STRICTLY requires HTTP `POST`!
-fn handle_trace_oracle(stream: &mut TcpStream, req: &RawHttpRequest, state: &SharedState) {
+fn handle_trace_oracle<S: Write>(stream: &mut S, req: &RawHttpRequest, state: &SharedState) {
     if req.method != "POST" {
         let fault = build_soap_fault(
             "soapenv:Client",
@@ -782,8 +851,8 @@ fn handle_trace_oracle(stream: &mut TcpStream, req: &RawHttpRequest, state: &Sha
 }
 
 /// Handle the 4-Phase Complicated Stateful Session Handshake.
-fn handle_stateful_handshake(
-    stream: &mut TcpStream,
+fn handle_stateful_handshake<S: Write>(
+    stream: &mut S,
     req: &RawHttpRequest,
     client_key: &str,
     phase: &str,
@@ -959,8 +1028,8 @@ fn handle_stateful_handshake(
     }
 }
 
-fn handle_legacy_lease_handshake(
-    stream: &mut TcpStream,
+fn handle_legacy_lease_handshake<S: Write>(
+    stream: &mut S,
     req: &RawHttpRequest,
     client_key: &str,
     handshake: &str,
@@ -1045,8 +1114,8 @@ fn map_soap_error_to_catalog(code: &str) -> &'static str {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn emit_failure(
-    stream: &mut TcpStream,
+fn emit_failure<S: Write>(
+    stream: &mut S,
     state: &SharedState,
     client_key: &str,
     catalog_code: &str,

@@ -340,3 +340,39 @@ test("Full end-to-end 4-phase session + 9x9 Sudoku + inverted GET write + POST r
   assert.match(respXmlR, /IBM 3270 Terminal Keyboard/);
   assert.match(respXmlR, /Netlify Mainframe Relay/);
 });
+
+test("Quantum-Resistant Edge TLS Policy rejects classical X25519 (E-2501) and accepts X25519MLKEM768 (W-250)", async () => {
+  const bad = await handler(
+    new Request(`${ORIGIN}/cgi-bin/GatewayServlet.asmx?pqc=check`, {
+      method: "POST",
+      headers: {
+        "X-TLS-Version": "TLSv1.3",
+        "X-TLS-Key-Exchange": "X25519",
+        "X-Quantum-Readiness-Pledge": "HARVEST-NOW-DECRYPT-NEVER-1999",
+      },
+    })
+  );
+  assert.equal(bad.headers.get("x-enterprise-fault"), "TRUE_FLAG");
+  const tid = bad.headers.get("x-trace-id");
+  const lk = await handler(
+    new Request(`${ORIGIN}/cgi-bin/TraceOracle.asmx?op=LookupTrace`, {
+      method: "POST",
+      headers: { "X-Trace-Id": tid, "X-Oracle-Format": "LEGACY-XML" },
+    })
+  );
+  assert.equal(lk.headers.get("x-primary-error-code"), "E-2501");
+
+  const good = await handler(
+    new Request(`${ORIGIN}/cgi-bin/GatewayServlet.asmx?pqc=check`, {
+      method: "POST",
+      headers: {
+        "X-TLS-Version": "TLSv1.3",
+        "X-TLS-Key-Exchange": "X25519MLKEM768",
+        "X-Quantum-Readiness-Pledge": "HARVEST-NOW-DECRYPT-NEVER-1999",
+      },
+    })
+  );
+  assert.equal(good.headers.get("x-enterprise-fault"), null);
+  assert.equal(good.headers.get("x-enterprise-warnings"), "W-250");
+  assert.match(await good.text(), /QuantumAttestationAccepted/);
+});

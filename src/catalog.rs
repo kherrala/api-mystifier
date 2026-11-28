@@ -188,6 +188,40 @@ pub const DIAGNOSTIC_CATALOG: &[CatalogEntry] = &[
         dubious_remediation: "Include all required headers in the signed header list (e.g., soapaction, content-md5, x-client-date-roman).",
     },
 
+    // --- Quantum-Resistant Enterprise TLS (E-25xx) ---
+    CatalogEntry {
+        code: "E-2501",
+        severity: DiagnosticSeverity::Error,
+        subsystem: "PQ-TLS-POLICY",
+        bureaucratic_title: "Pre-Quantum Classical Key Exchange Panic (Shor's Algorithm Exposure)",
+        confusing_explanation: "Your transport negotiated a classical pre-quantum key exchange (such as X25519, P-256, or RSA) or pre-TLS 1.3 protocol, exposing 1999 COBOL payloads to harvest-now-decrypt-later quantum adversaries.",
+        dubious_remediation: "Negotiate TLSv1.3 with a Post-Quantum Hybrid KEM (X25519MLKEM768, SecP256r1MLKEM768, or MLKEM1024) and pass X-TLS-Version: TLSv1.3 + X-TLS-Key-Exchange.",
+    },
+    CatalogEntry {
+        code: "E-2502",
+        severity: DiagnosticSeverity::Error,
+        subsystem: "PQ-TLS-HANDSHAKE",
+        bureaucratic_title: "Incompatible Post-Quantum Suite Or Missing COBOL PQ ALPN",
+        confusing_explanation: "The PQ-TLS ClientHello nominated an unapproved lattice suite or omitted the mandatory ALPN token 'http/1.0-cobol-pqc'.",
+        dubious_remediation: "Offer the configured PQ-TLS suite ID (0x11EC..0x11EE) with ALPN 'http/1.0-cobol-pqc'.",
+    },
+    CatalogEntry {
+        code: "E-2503",
+        severity: DiagnosticSeverity::Error,
+        subsystem: "PQ-TLS-LATTICE",
+        bureaucratic_title: "Ring-LWE Lattice Handshake Or Record MAC Collapse",
+        confusing_explanation: "The native Post-Quantum Ring-LWE (mod 3329) key encapsulation or SHA-256-CTR/HMAC-SHA256 record layer failed authentication.",
+        dubious_remediation: "Perform the full native PQ-TLS Ring-LWE handshake using PqTlsStream::connect before transmitting HTTP/1.0 bytes.",
+    },
+    CatalogEntry {
+        code: "E-2504",
+        severity: DiagnosticSeverity::Error,
+        subsystem: "PQ-TLS-POLICY",
+        bureaucratic_title: "Missing Quantum-Readiness Attestation Pledge",
+        confusing_explanation: "Even after negotiating hybrid post-quantum TLS, your client neglected to file the mandatory written anti-harvesting oath.",
+        dubious_remediation: "Attach header X-Quantum-Readiness-Pledge: HARVEST-NOW-DECRYPT-NEVER-1999.",
+    },
+
     // --- Encoding & Stacked BOM Engine (E-3xxx) ---
     CatalogEntry {
         code: "E-3001",
@@ -426,6 +460,14 @@ pub const DIAGNOSTIC_CATALOG: &[CatalogEntry] = &[
         bureaucratic_title: "Politeness Tax Levied On Rate-Limit Quota",
         confusing_explanation: "Because this transmission displeased a parser or validator, an additional penalty token was silently confiscated from your bucket.",
         dubious_remediation: "Avoid trial-and-error debugging against the production mainframe.",
+    },
+    CatalogEntry {
+        code: "W-250",
+        severity: DiagnosticSeverity::Warning,
+        subsystem: "PQ-TLS-LATTICE",
+        bureaucratic_title: "Post-Quantum Lattice Shield Confirmed (Antique MD2 Still Inside)",
+        confusing_explanation: "Your connection is heroically defended against 2040 cryptanalytically relevant quantum computers via ML-KEM/Ring-LWE, even though it immediately tunnels 1989 MD2 and 1990 MD4 digests inside.",
+        dubious_remediation: "Frame your post-quantum compliance certificate and hang it above the 9-track tape rack.",
     },
     CatalogEntry {
         code: "W-303",

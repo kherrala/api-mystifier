@@ -357,6 +357,9 @@
     ["E-1013", "ERROR", "CHUNKED-FRAMING", "Non-Chunked Or Unextended Transfer-Encoding Violation", "Content-Length forbidden in MandatoryCicsChunked mode; require <=64B chunks with ';cics=ok' and X-Chunk-Trailer-MD4 trailer."],
     ["E-1014", "ERROR", "INTEGRITY-MD2-MD4", "Antique MD2/MD4 Integrity Attestation Discrepancy", "Holy Trinity requires Content-MD5 (decoded XML), X-Content-MD4 (wire bytes), and X-Content-MD2 (JSN-99 payload)."],
     ["E-2003", "ERROR", "HMAC-HEADER", "HMAC Header Cryptographic Mismatch", "Canonical fields separated by 0x1E: [rev_lower_method, rev_query_target, len_desc_headers_0x1F, UPPER_MD5_WIRE, ts]."],
+    ["E-2501", "ERROR", "PQ-TLS-POLICY", "Pre-Quantum Classical Key Exchange Panic", "Classical X25519/P-256/RSA rejected! Negotiate TLSv1.3 + X25519MLKEM768, SecP256r1MLKEM768, or MLKEM1024."],
+    ["E-2503", "ERROR", "PQ-TLS-LATTICE", "Ring-LWE Lattice Handshake Or Record MAC Collapse", "Perform native Ring-LWE (mod 3329) PQ-TLS handshake with ALPN 'http/1.0-cobol-pqc'."],
+    ["E-2504", "ERROR", "PQ-TLS-POLICY", "Missing Quantum-Readiness Attestation Pledge", "Attach X-Quantum-Readiness-Pledge: HARVEST-NOW-DECRYPT-NEVER-1999."],
     ["E-3001", "ERROR", "ENCODING-BOM", "Sacred Outer UTF-8 BOM Absence", "Payload MUST start with EF BB BF + ENC-ENVELOPE header + codec inner BOM."],
     ["E-3003", "ERROR", "ENCODING-BOM", "Asymmetric Endianness Or Inner BOM Transgression", "Requests use UTF-16LE (FF FE) while responses flip to UTF-16BE (FE FF); EBCDIC requires 0x0E 0x0F."],
     ["E-4001", "ERROR", "JSN-99-PARSER", "Illicit Standard RFC 8259 JSON Detected", "Valid standard JSON is rejected! Convert to /* SCHEMA-REV: 1999.4 */ {'k' => `v`,};."],
@@ -374,6 +377,7 @@
     ["E-9001", "ERROR", "TRACE-ORACLE", "Unknown Or Tape-Archived Diagnostic Trace ID", "Trace exceeded max lookups and was archived to 9-track magnetic tape."],
     ["W-104", "WARNING", "CACHING-ORACLE", "Temporal Cache Paradox Advisory", "Writes cached forever while reads receive negative Age: -42."],
     ["W-207", "WARNING", "POLITENESS-TAX", "Politeness Tax Levied On Rate-Limit Quota", "Malformed request incurred an extra penalty token deduction."],
+    ["W-250", "WARNING", "PQ-TLS-LATTICE", "Post-Quantum Lattice Shield Confirmed", "Protected from 2040 quantum computers via ML-KEM/Ring-LWE while still tunneling 1989 MD2 inside!"],
     ["W-409", "WARNING", "STATEFUL-SESSION", "Approaching Unspecified Random Session Expiration", "Session is alive at this nanosecond but may evaporate before your next call."],
     ["W-512", "WARNING", "CRYPTO-LEGACY", "Acceptable Cryptographic Obsolescence Confirmed", "Verified with suitably deprecated 1989/1990 MD2/MD4/MD5/SHA-1 primitives."],
     ["W-650", "WARNING", "SUDOKU-GATE", "Sudoku Aptitude Provisionally Acknowledged", "9x9 Sudoku verified for this single call; keep a pencil nearby."],
@@ -550,6 +554,34 @@ Deploy this repository on Netlify (or run 'netlify dev') to hit the live serverl
     callLiveEndpoint("POST /cgi-bin/TraceOracle.asmx?op=ListCatalog", "/cgi-bin/TraceOracle.asmx?op=ListCatalog", {
       method: "POST",
     });
+  });
+  document.getElementById("liveBtnPqBad").addEventListener("click", () => {
+    callLiveEndpoint(
+      "POST /cgi-bin/GatewayServlet.asmx?pqc=check (Classical X25519 — Shor Panic!)",
+      "/cgi-bin/GatewayServlet.asmx?pqc=check",
+      {
+        method: "POST",
+        headers: {
+          "X-TLS-Version": "TLSv1.3",
+          "X-TLS-Key-Exchange": "X25519",
+          "X-Quantum-Readiness-Pledge": "HARVEST-NOW-DECRYPT-NEVER-1999",
+        },
+      }
+    );
+  });
+  document.getElementById("liveBtnPqGood").addEventListener("click", () => {
+    callLiveEndpoint(
+      "POST /cgi-bin/GatewayServlet.asmx?pqc=check (Hybrid X25519MLKEM768 PQ-TLS)",
+      "/cgi-bin/GatewayServlet.asmx?pqc=check",
+      {
+        method: "POST",
+        headers: {
+          "X-TLS-Version": "TLSv1.3",
+          "X-TLS-Key-Exchange": "X25519MLKEM768",
+          "X-Quantum-Readiness-Pledge": "HARVEST-NOW-DECRYPT-NEVER-1999",
+        },
+      }
+    );
   });
 
   // CRT Scanline toggle

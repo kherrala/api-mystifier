@@ -11,6 +11,8 @@ HMAC_ALG     ?= hmac-md4
 DIGEST_MODE  ?= holy-trinity
 XMLDSIG_ALG  ?= md4
 CHUNKED_MODE ?= mandatory-cics
+PQ_TLS_MODE  ?= disabled
+PQ_SUITE     ?= hybrid-x25519-mlkem768
 SABOTAGE     ?= wrong-method-polarity
 TRACE_ID     ?=
 
@@ -76,7 +78,9 @@ run-proxy: ## Start API Mystifier proxy (override CRUELTY, ENCODING, HMAC_MODE, 
 		--hmac-algorithm $(HMAC_ALG) \
 		--digest-mode $(DIGEST_MODE) \
 		--xmldsig-alg $(XMLDSIG_ALG) \
-		--chunked-mode $(CHUNKED_MODE)
+		--chunked-mode $(CHUNKED_MODE) \
+		--pq-tls-mode $(PQ_TLS_MODE) \
+		--pq-suite $(PQ_SUITE)
 
 run-client: ## Run narrated reference-client against running proxy at LISTEN_ADDR
 	cargo run --release --bin reference-client -- --proxy $(LISTEN_ADDR)

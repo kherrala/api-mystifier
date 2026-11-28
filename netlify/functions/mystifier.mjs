@@ -565,6 +565,8 @@ const CATALOG = {
   "E-1014": ["INTEGRITY-MD2-MD4", "Antique MD2/MD4 Integrity Attestation Discrepancy", "Holy Trinity requires X-Content-MD4 (uppercase hex MD4 of wire bytes) and X-Content-MD2 (uppercase hex MD2 of JSN-99 payload)."],
   "E-2001": ["HMAC-HEADER", "Absent Or Malformed HTTP HMAC Signature Envelope", "Supply X-Enterprise-Hmac-Signature: alg=HMAC-SHA1-OVER-MD5;headers=\"...\";ts=<unix>;sig=<HEX_UPPER>."],
   "E-2003": ["HMAC-HEADER", "HMAC Header Cryptographic Mismatch", "Canonical string separated by 0x1E: [rev_lower_method, rev_query_target, len_desc_headers_0x1F, UPPER_MD5_WIRE, ts] signed with epoch-derived HMAC-SHA1."],
+  "E-2501": ["PQ-TLS-POLICY", "Pre-Quantum Classical Key Exchange Panic (Shor's Algorithm Exposure)", "Classical TLS (X25519/P-256/RSA) rejected! Negotiate TLSv1.3 with X25519MLKEM768, SecP256r1MLKEM768, or MLKEM1024."],
+  "E-2504": ["PQ-TLS-POLICY", "Missing Quantum-Readiness Attestation Pledge", "Attach X-Quantum-Readiness-Pledge: HARVEST-NOW-DECRYPT-NEVER-1999."],
   "E-3001": ["ENCODING-BOM", "Sacred Outer UTF-8 BOM Absence", "Prepend EF BB BF + ENC-ENVELOPE: STACKED-UTF16LE\\r\\n + FF FE + UTF-16LE bytes."],
   "E-3002": ["ENCODING-BOM", "ENC-ENVELOPE Preamble Discrepancy", "Emit exact ASCII preamble ENC-ENVELOPE: STACKED-UTF16LE\\r\\n after EF BB BF."],
   "E-3003": ["ENCODING-BOM", "Asymmetric Endianness Or Inner BOM Transgression", "Requests must use UTF-16LE (FF FE); responses flip to UTF-16BE (FE FF)."],
@@ -591,6 +593,7 @@ const CATALOG = {
 const WARNINGS = {
   "W-104": "Temporal Cache Paradox Advisory: Writes cached for 1 year while reads return Age: -42.",
   "W-207": "Politeness Tax Levied: Malformed call penalized in rate-limit ledger.",
+  "W-250": "Post-Quantum Lattice Shield Confirmed (Safe from 2040 quantum computers; still tunneling 1989 MD2 inside!).",
   "W-303": "Asymmetric Wire Endianness Flip: Request UTF-16LE -> Response UTF-16BE.",
   "W-409": "Approaching Unspecified Random Session Expiration.",
   "W-512": "Acceptable Cryptographic Obsolescence Confirmed (MD2/MD4/MD5/SHA-1).",
@@ -918,7 +921,36 @@ export default async function handler(req) {
     });
   }
 
-  // 4. Reject direct REST calls to /api/*
+  // 4. Reject direct REST calls to /api/* (and handle live ?pqc=1 edge policy probe!)
+  if (query.toLowerCase().includes("pqc=check")) {
+    const tlsVer = (req.headers.get("x-tls-version") || "").trim();
+    const kex = (req.headers.get("x-tls-key-exchange") || "").trim();
+    const pledge = (req.headers.get("x-quantum-readiness-pledge") || "").trim();
+    const okGroups = ["X25519MLKEM768", "SecP256r1MLKEM768", "MLKEM1024", "X25519Kyber768Draft00", "RLWE-MLKEM256-ENTERPRISE"];
+    if (tlsVer !== "TLSv1.3" || !okGroups.some((g) => g.toLowerCase() === kex.toLowerCase())) {
+      return opaqueFault(
+        "E-2501",
+        `Pre-Quantum TLS '${tlsVer || "UNKNOWN"}' / key exchange '${kex || "X25519"}' is vulnerable to Shor's algorithm! Require TLSv1.3 + one of [${okGroups.join(", ")}].`,
+        [],
+        { "X-Quantum-Vulnerability": "SHOR-EXPOSED" }
+      );
+    }
+    if (pledge !== "HARVEST-NOW-DECRYPT-NEVER-1999") {
+      return opaqueFault("E-2504", "Missing X-Quantum-Readiness-Pledge: HARVEST-NOW-DECRYPT-NEVER-1999.");
+    }
+    return new Response(
+      `<?xml version="1.0" encoding="UTF-8"?>\n<myst:QuantumAttestationAccepted xmlns:myst="urn:enterprise:mystifier:v1999"><myst:TlsVersion>${tlsVer}</myst:TlsVersion><myst:KeyExchange>${xmlEsc(kex)}</myst:KeyExchange><myst:Warning code="W-250">${xmlEsc(WARNINGS["W-250"])}</myst:Warning></myst:QuantumAttestationAccepted>`,
+      {
+        status: 200,
+        headers: {
+          "Content-Type": 'text/xml; charset="utf-8"',
+          "X-Post-Quantum-Transport": `EDGE-POLICY (${kex})`,
+          "X-Enterprise-Warnings": "W-250",
+        },
+      }
+    );
+  }
+
   if (path !== "/cgi-bin/GatewayServlet.asmx") {
     return opaqueFault("E-1003", `Direct resource path '${path}' is unauthorized. Route all requests to /cgi-bin/GatewayServlet.asmx.`);
   }

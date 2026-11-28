@@ -6,6 +6,7 @@ pub mod catalog;
 pub mod config;
 pub mod crypto;
 pub mod encoding;
+pub mod pqtls;
 pub mod protocol;
 pub mod proxy;
 pub mod ratelimit;

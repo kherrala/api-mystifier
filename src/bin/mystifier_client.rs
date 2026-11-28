@@ -5,12 +5,14 @@ use api_mystifier::broken_json::{
     emit_cursed_json, emit_standard_json, parse_cursed_json, parse_standard_json,
 };
 use api_mystifier::config::{
-    DigestIntegrityMode, EncodingMode, HmacAlgorithm, HmacHeaderMode, XmlDsigAlgorithm,
+    DigestIntegrityMode, EncodingMode, HmacAlgorithm, HmacHeaderMode, PqSuite, PqTlsMode,
+    XmlDsigAlgorithm,
 };
 use api_mystifier::crypto::{
     base64_encode, encode_cursed_verb, hex_encode_upper, md2, md4, md5,
 };
 use api_mystifier::encoding::{decode_cursed_response, encode_cursed_request, resolve_active_mode};
+use api_mystifier::pqtls::{PqTlsStream, REQUIRED_QUANTUM_PLEDGE};
 use api_mystifier::protocol::{
     encode_cics_chunked_body, format_rfc850_date, format_roman_utc_date, generate_hmac_headers,
     is_write_verb, read_raw_http_request, required_outer_wire_method, DEFAULT_LEGACY_USER_AGENT,
@@ -64,6 +66,8 @@ SEND OPTIONS:
     --hmac-header-name <NAME>   Custom HMAC header name (default: X-Custom-Enterprise-Hmac)
     --digest-mode <MODE>        md5 | md4 | md2 | holy-trinity (default: holy-trinity)
     --xmldsig-alg <ALG>         sha1 | md4 | md2 (default: sha1)
+    --pq-tls-mode <MODE>        disabled | edge-policy | native-lattice | hybrid-dual
+    --pq-suite <SUITE>          mlkem-rlwe-256 | hybrid-x25519-mlkem768 | mlkem1024-slhdsa
     --chunked                   Stream request body via CICS chunked encoding (<=64B, ;cics=ok, MD4 trailer)
     --secret <KEY>              Shared secret (default: ENTERPRISE-1999-DO-NOT-ROTATE-EVER)
     --no-stateful-session       Skip 4-phase stateful session handshake
@@ -213,6 +217,8 @@ fn run_penitent_send(args: &[String]) {
     let mut hmac_header_name = "X-Custom-Enterprise-Hmac".to_string();
     let mut digest_mode = DigestIntegrityMode::HolyTrinity;
     let mut xmldsig_alg = XmlDsigAlgorithm::Sha1;
+    let mut pq_tls_mode = PqTlsMode::Disabled;
+    let mut pq_suite = PqSuite::HybridX25519MlKem768;
     let mut use_chunked = false;
     let mut secret = "ENTERPRISE-1999-DO-NOT-ROTATE-EVER".to_string();
     let mut do_stateful = true;
@@ -262,6 +268,14 @@ fn run_penitent_send(args: &[String]) {
                 xmldsig_alg = XmlDsigAlgorithm::parse(&args[i + 1]).expect("bad --xmldsig-alg");
                 i += 2;
             }
+            "--pq-tls-mode" => {
+                pq_tls_mode = PqTlsMode::parse(&args[i + 1]).expect("bad --pq-tls-mode");
+                i += 2;
+            }
+            "--pq-suite" => {
+                pq_suite = PqSuite::parse(&args[i + 1]).expect("bad --pq-suite");
+                i += 2;
+            }
             "--chunked" => {
                 use_chunked = true;
                 i += 1;
@@ -292,6 +306,15 @@ fn run_penitent_send(args: &[String]) {
     let client_id = "PENITENT-CLI-01";
     let mut session_tokens: Option<(String, String)> = None;
 
+    let use_native_pq = matches!(pq_tls_mode, PqTlsMode::NativeLattice | PqTlsMode::HybridDual);
+    let send_wire = |bytes: &[u8]| -> Vec<u8> {
+        if use_native_pq {
+            send_pqtls_tcp(&proxy, pq_suite, bytes)
+        } else {
+            send_raw_tcp(&proxy, bytes)
+        }
+    };
+
     // 1. 4-Phase Complicated Stateful Session Handshake
     if do_stateful && sabotage.as_deref() != Some("modern-http") {
         let nanos = SystemTime::now()
@@ -304,7 +327,7 @@ fn run_penitent_send(args: &[String]) {
             "POST /cgi-bin/GatewayServlet.asmx HTTP/1.0\r\nX-Client-Identity: {}\r\nX-Session-Phase: HELLO_INIT\r\nX-Client-Nonce: {}\r\nContent-Length: 0\r\n\r\n",
             client_id, client_nonce
         );
-        let p1_resp = String::from_utf8_lossy(&send_raw_tcp(&proxy, p1_req.as_bytes())).to_string();
+        let p1_resp = String::from_utf8_lossy(&send_wire(p1_req.as_bytes())).to_string();
         let pending_id = extract_header(&p1_resp, "X-Session-Pending-Id").expect("missing Pending-Id");
         let server_salt = extract_header(&p1_resp, "X-Server-Salt").expect("missing Server-Salt");
         let puzzle = extract_header(&p1_resp, "X-Handshake-Puzzle").expect("missing Puzzle");
@@ -322,7 +345,7 @@ fn run_penitent_send(args: &[String]) {
             "POST /cgi-bin/GatewayServlet.asmx HTTP/1.0\r\nX-Client-Identity: {}\r\nX-Session-Phase: CHALLENGE_SOLVE\r\nX-Session-Pending-Id: {}\r\nX-Puzzle-Proof: {}\r\nContent-Length: 0\r\n\r\n",
             client_id, pending_id, proof
         );
-        let p2_resp = String::from_utf8_lossy(&send_raw_tcp(&proxy, p2_req.as_bytes())).to_string();
+        let p2_resp = String::from_utf8_lossy(&send_wire(p2_req.as_bytes())).to_string();
         let key_frag = extract_header(&p2_resp, "X-Ephemeral-Key-Fragment").expect("missing Key-Fragment");
         let suite = extract_header(&p2_resp, "X-Required-Cipher-Suite").expect("missing Cipher-Suite");
         println!("[Phase 2/4] CHALLENGE_SOLVE -> key_frag={}, suite={}", key_frag, suite);
@@ -332,7 +355,7 @@ fn run_penitent_send(args: &[String]) {
             "POST /cgi-bin/GatewayServlet.asmx HTTP/1.0\r\nX-Client-Identity: {}\r\nX-Session-Phase: BIND_CONTEXT\r\nX-Session-Pending-Id: {}\r\nX-Context-Signature: {}\r\nX-Cipher-Suite: {}\r\nX-Session-Pledge: {}\r\nContent-Length: 0\r\n\r\n",
             client_id, pending_id, ctx_sig, suite, REQUIRED_SESSION_PLEDGE
         );
-        let p3_resp = String::from_utf8_lossy(&send_raw_tcp(&proxy, p3_req.as_bytes())).to_string();
+        let p3_resp = String::from_utf8_lossy(&send_wire(p3_req.as_bytes())).to_string();
         let act_code = extract_header(&p3_resp, "X-Activation-Code").expect("missing Activation-Code");
         println!("[Phase 3/4] BIND_CONTEXT    -> activation_code={}", act_code);
 
@@ -340,7 +363,7 @@ fn run_penitent_send(args: &[String]) {
             "POST /cgi-bin/GatewayServlet.asmx HTTP/1.0\r\nX-Client-Identity: {}\r\nX-Session-Phase: ACTIVATE_LEASE\r\nX-Session-Pending-Id: {}\r\nX-Activation-Code: {}\r\nContent-Length: 0\r\n\r\n",
             client_id, pending_id, act_code
         );
-        let p4_resp = String::from_utf8_lossy(&send_raw_tcp(&proxy, p4_req.as_bytes())).to_string();
+        let p4_resp = String::from_utf8_lossy(&send_wire(p4_req.as_bytes())).to_string();
         let sess_tok = extract_header(&p4_resp, "X-Session-Token").expect("missing Session-Token");
         let step_tok = extract_header(&p4_resp, "X-Next-Session-Step-Token").expect("missing Step-Token");
         println!("[Phase 4/4] ACTIVATE_LEASE  -> session={}, step={}", sess_tok, step_tok);
@@ -354,7 +377,7 @@ fn run_penitent_send(args: &[String]) {
             "POST /cgi-bin/SudokuGate.asmx?op=NewPuzzle HTTP/1.0\r\nX-Client-Identity: {}\r\nContent-Length: 0\r\n\r\n",
             client_id
         );
-        let s_resp = String::from_utf8_lossy(&send_raw_tcp(&proxy, s_req.as_bytes())).to_string();
+        let s_resp = String::from_utf8_lossy(&send_wire(s_req.as_bytes())).to_string();
         let cid = extract_header(&s_resp, "X-Sudoku-Challenge-Id").expect("missing Sudoku Challenge-Id");
         let piped = extract_header(&s_resp, "X-Sudoku-Piped-Grid").expect("missing Sudoku Piped-Grid");
         let grid = parse_piped_sudoku(&piped).expect("invalid server Sudoku grid");
@@ -484,6 +507,21 @@ fn run_penitent_send(args: &[String]) {
         hdrs.push(("X-Sudoku-Challenge-Id".to_string(), cid));
         hdrs.push(("X-Sudoku-Solution".to_string(), sol));
     }
+    if matches!(pq_tls_mode, PqTlsMode::EdgePolicy | PqTlsMode::HybridDual) {
+        hdrs.push(("X-TLS-Version".to_string(), "TLSv1.3".to_string()));
+        hdrs.push((
+            "X-TLS-Key-Exchange".to_string(),
+            if sabotage.as_deref() == Some("classical-tls") {
+                "X25519".to_string()
+            } else {
+                "X25519MLKEM768".to_string()
+            },
+        ));
+        hdrs.push((
+            "X-Quantum-Readiness-Pledge".to_string(),
+            REQUIRED_QUANTUM_PLEDGE.to_string(),
+        ));
+    }
 
     if sabotage.as_deref() == Some("modern-user-agent") {
         hdrs.push(("User-Agent".to_string(), "curl/8.5.0".to_string()));
@@ -570,7 +608,7 @@ fn run_penitent_send(args: &[String]) {
         path,
         proxy
     );
-    let raw_resp = send_raw_tcp(&proxy, &packet);
+    let raw_resp = send_wire(&packet);
 
     let split = raw_resp
         .windows(4)
@@ -619,6 +657,16 @@ fn send_raw_tcp(addr: &str, bytes: &[u8]) -> Vec<u8> {
     stream.flush().ok();
     let mut out = Vec::new();
     stream.read_to_end(&mut out).expect("Failed to read from proxy");
+    out
+}
+
+fn send_pqtls_tcp(addr: &str, suite: PqSuite, bytes: &[u8]) -> Vec<u8> {
+    let tcp = TcpStream::connect(addr).expect("Failed to connect to PQ-TLS proxy");
+    let mut tls = PqTlsStream::connect(tcp, suite).expect("PQ-TLS Ring-LWE handshake failed");
+    tls.write_all(bytes).expect("PQ-TLS write failed");
+    tls.flush().ok();
+    let mut out = Vec::new();
+    tls.read_to_end(&mut out).expect("PQ-TLS read failed");
     out
 }
 

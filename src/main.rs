@@ -1,6 +1,6 @@
 use api_mystifier::config::{
     ChunkedRequestMode, DigestIntegrityMode, EncodingMode, HmacAlgorithm, HmacHeaderMode,
-    ProxyConfig, XmlDsigAlgorithm,
+    PqSuite, PqTlsMode, ProxyConfig, XmlDsigAlgorithm,
 };
 use api_mystifier::proxy::MystifierServer;
 use std::env;
@@ -29,6 +29,8 @@ OPTIONS:
     --digest-mode <MODE>            Content digest check: md5 | md4 | md2 | holy-trinity (default: holy-trinity)
     --xmldsig-alg <ALG>             XML-DSig digest & HMAC algorithm: sha1 | md4 | md2 (default: sha1)
     --chunked-mode <MODE>           Chunked request policy: optional | mandatory-cics (default: optional)
+    --pq-tls-mode <MODE>            Quantum-Resistant TLS: disabled | edge-policy | native-lattice | hybrid-dual
+    --pq-suite <SUITE>              PQ-TLS suite: mlkem-rlwe-256 | hybrid-x25519-mlkem768 | mlkem1024-slhdsa
     --no-sudoku                     Disable 9x9 Sudoku proof-of-humanity gate
     --sudoku-blanks <1..52>         Number of blank squares in generated 9x9 Sudoku (default: 32)
     --secret <KEY>                  Shared secret for HMAC headers, XML-DSig, and 4-phase sessions
@@ -144,6 +146,22 @@ fn main() {
                 });
                 i += 2;
             }
+            "--pq-tls-mode" => {
+                let v = args.get(i + 1).expect("missing --pq-tls-mode value");
+                cfg.pq_tls_mode = PqTlsMode::parse(v).unwrap_or_else(|e| {
+                    eprintln!("{}", e);
+                    process::exit(2);
+                });
+                i += 2;
+            }
+            "--pq-suite" => {
+                let v = args.get(i + 1).expect("missing --pq-suite value");
+                cfg.pq_suite = PqSuite::parse(v).unwrap_or_else(|e| {
+                    eprintln!("{}", e);
+                    process::exit(2);
+                });
+                i += 2;
+            }
             "--no-sudoku" => {
                 cfg.require_sudoku_challenge = false;
                 i += 1;
@@ -233,6 +251,7 @@ fn main() {
     println!("  Upstream API        : http://{}", cfg.upstream_addr);
     println!("  Worker Pool         : {} threads", cfg.workers);
     println!("  Wire Encoding       : {}", cfg.encoding_mode);
+    println!("  Quantum-Safe TLS    : {} [{}]", cfg.pq_tls_mode, cfg.pq_suite);
     println!("  Chunked Requests    : {}", cfg.chunked_request_mode);
     println!("  Integrity Digests   : {}", cfg.digest_integrity_mode);
     println!("  HTTP HMAC Header    : {} ({})", cfg.hmac_header_mode, cfg.hmac_header_algorithm.as_str());
