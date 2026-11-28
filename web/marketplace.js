@@ -5,33 +5,108 @@
   const CATALOG = {
     "Q-TAPE-3329": {
       sku: "Q-TAPE-3329",
+      category: "hardware",
       name: "Q-TAPE-3329™ Cryo Ring-LWE & 9-Track Archiver",
       price: 189000,
       img: "/images/hw-quantum-tape.jpg",
     },
     "ESB-9000-4U": {
       sku: "ESB-9000-4U",
+      category: "hardware",
       name: "MYSTIFIER-9000™ 4U Rackmount XML Appliance",
       price: 49999,
       img: "/images/hw-rack-esb99.jpg",
     },
+    "OWL-REAS-2U": {
+      sku: "OWL-REAS-2U",
+      category: "hardware",
+      name: "ONTOLOGY-2U™ W3C Web 3.0 OWL 2 Tableaux Reasoner",
+      price: 38500,
+      img: "/images/hw-owl-reasoner.jpg",
+    },
     "SUDOKU-HSM-81": {
       sku: "SUDOKU-HSM-81",
+      category: "hardware",
       name: "SUDOKU-HSM-81™ Proof-of-Humanity Accelerator",
       price: 24500,
       img: "/images/hw-sudoku-hsm.jpg",
     },
+    "IDOC-PRT-1063": {
+      sku: "IDOC-PRT-1063",
+      category: "hardware",
+      name: "SAP-IDOC-1063™ Tractor-Feed Greenbar Line Printer",
+      price: 14800,
+      img: "/images/hw-sap-printer.jpg",
+    },
+    "FAX-SOC2-G3": {
+      sku: "FAX-SOC2-G3",
+      category: "hardware",
+      name: "FAX-GATEWAY-G3™ Group 3 Compliance Transceiver",
+      price: 6400,
+      img: "/images/hw-fax-gateway.jpg",
+    },
     "TYPE-APL-1979": {
       sku: "TYPE-APL-1979",
+      category: "hardware",
       name: "TYPE-APL-1979™ Mechanical Middleware Keyboard",
       price: 1979,
       img: "/images/hw-apl-keyboard.jpg",
     },
     "CP037-DB25": {
       sku: "CP037-DB25",
+      category: "hardware",
       name: "EBCDIC-037-PRO™ Parallel-Port BOM Injector",
       price: 899,
       img: "/images/hw-ebcdic-dongle.jpg",
+    },
+    "TAPE-REEL-1600": {
+      sku: "TAPE-REEL-1600",
+      category: "hardware",
+      name: "Certified 1600 BPI 9-Track Magnetic Tape Vault (10-Pack)",
+      price: 1199,
+      img: "/images/hw-quantum-tape.jpg",
+    },
+    "CERT-SOA-99": {
+      sku: "CERT-SOA-99",
+      category: "certification",
+      name: "Certified Principal Legacy Friction Architect (CPLFA-1999™)",
+      price: 4995,
+      img: "/images/cert-diploma-pack.svg",
+    },
+    "CERT-OWL-SAP": {
+      sku: "CERT-OWL-SAP",
+      category: "certification",
+      name: "Certified W3C Web 3.0 OWL 2 & SAP IDoc Bridge Master",
+      price: 3850,
+      img: "/images/cert-diploma-pack.svg",
+    },
+    "CERT-APL-2741": {
+      sku: "CERT-APL-2741",
+      category: "certification",
+      name: "Certified IBM 2741 APL Middleware Grandmaster (Level 5)",
+      price: 2950,
+      img: "/images/cert-diploma-pack.svg",
+    },
+    "DOC-BIND-640": {
+      sku: "DOC-BIND-640",
+      category: "documentation",
+      name: "1999 API Specification Compendium (6-Volume 3-Ring Binder Set)",
+      price: 2499,
+      img: "/images/doc-binder-set.jpg",
+    },
+    "DOC-SAP-WE60": {
+      sku: "DOC-SAP-WE60",
+      category: "documentation",
+      name: "SAP R/3 4.6C WE60 IDoc Copybook & BAPI Field Dictionary",
+      price: 1299,
+      img: "/images/doc-binder-set.jpg",
+    },
+    "DOC-FICHE-99": {
+      sku: "DOC-FICHE-99",
+      category: "documentation",
+      name: "Complete Error Catalog & OWL 2 Ontology Microfiche Vault Kit",
+      price: 1850,
+      img: "/images/doc-binder-set.jpg",
     },
   };
 
@@ -93,7 +168,8 @@
       if (bundleBtn) {
         bundleBtn.addEventListener("click", () => {
           addSku("ESB-9000-4U");
-          addSku("TYPE-APL-1979");
+          addSku("CERT-SOA-99");
+          addSku("DOC-BIND-640");
         });
       }
       return;
@@ -160,6 +236,26 @@
     cart.clear();
     renderCart();
   });
+
+  // Category filter buttons on Procurement Catalog
+  const catButtons = document.querySelectorAll("[data-store-cat]");
+  const catalogSections = document.querySelectorAll("[data-catalog-group]");
+  if (catButtons.length > 0) {
+    catButtons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const selected = btn.dataset.storeCat;
+        catButtons.forEach((b) => {
+          const isAct = b === btn;
+          b.classList.toggle("active", isAct);
+          b.setAttribute("aria-selected", String(isAct));
+        });
+        catalogSections.forEach((sec) => {
+          const group = sec.dataset.catalogGroup;
+          sec.style.display = selected === "all" || group === selected ? "" : "none";
+        });
+      });
+    });
+  }
 
   // Support deep links like /marketplace.html?add=Q-TAPE-3329
   const params = new URLSearchParams(window.location.search);

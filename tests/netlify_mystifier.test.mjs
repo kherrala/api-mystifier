@@ -485,6 +485,9 @@ test("Hardware Order Form 88-B (/submit-order) validates orders, computes totals
           items: [
             { sku: "Q-TAPE-3329", qty: 1 },
             { sku: "TYPE-APL-1979", qty: 2 },
+            { sku: "CERT-SOA-99", qty: 1 },
+            { sku: "DOC-BIND-640", qty: 1 },
+            { sku: "IDOC-PRT-1063", qty: 1 },
           ],
         }),
       })
@@ -494,10 +497,11 @@ test("Hardware Order Form 88-B (/submit-order) validates orders, computes totals
     assert.equal(data.ok, true);
     assert.match(data.orderId, /^ORD-1999-[0-9A-F]{8}$/);
     assert.equal(data.recipient, "kyosti.herrala@gmail.com");
-    assert.equal(data.itemCount, 3);
-    assert.equal(data.subtotal, 189000 + 2 * 1979);
+    assert.equal(data.itemCount, 6);
+    const expectedSub = 189000 + 2 * 1979 + 4995 + 2499 + 14800;
+    assert.equal(data.subtotal, expectedSub);
     assert.equal(data.faxFee, 499);
-    assert.equal(data.total, 189000 + 2 * 1979 + 499);
+    assert.equal(data.total, expectedSub + 499);
     assert.equal(data.emailDispatched, true);
     assert.equal(data.provider, "resend");
     assert.ok(data.mailtoUrl.startsWith("mailto:kyosti.herrala%40gmail.com?"));
@@ -505,7 +509,9 @@ test("Hardware Order Form 88-B (/submit-order) validates orders, computes totals
     assert.equal(capturedEmailPayload.reply_to, "pat@megacorp.example");
     assert.match(capturedEmailPayload.subject, /ORD-1999-/);
     assert.match(capturedEmailPayload.text, /Q-TAPE-3329/);
-    assert.match(capturedEmailPayload.text, /TYPE-APL-1979/);
+    assert.match(capturedEmailPayload.text, /CERT-SOA-99/);
+    assert.match(capturedEmailPayload.text, /DOC-BIND-640/);
+    assert.match(capturedEmailPayload.text, /IDOC-PRT-1063/);
   } finally {
     globalThis.fetch = origFetch;
     if (origResendKey === undefined) delete process.env.RESEND_API_KEY;

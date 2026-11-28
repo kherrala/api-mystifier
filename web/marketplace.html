@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Global Hardware Procurement Portal &amp; Form 88-B | API MYSTIFIER™</title>
-  <meta name="description" content="Enterprise hardware procurement portal for certified API Mystifier appliances: Q-TAPE-3329 Cryogenic Lattice Archiver, MYSTIFIER-9000 4U Rackmount XML Appliance, TYPE-APL-1979 Mechanical Keyboard, SUDOKU-HSM-81, and EBCDIC-037-PRO Dongle." />
+  <title>Global Enterprise Procurement Portal: Hardware, Certifications &amp; Binders | API MYSTIFIER™</title>
+  <meta name="description" content="Enterprise procurement portal for API Mystifier hardware appliances (Q-TAPE-3329, MYSTIFIER-9000, ONTOLOGY-2U, SAP-IDOC-1063, FAX-GATEWAY-G3), proctored certifications, and ring-bound specification compendiums." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@700;800;900&family=JetBrains+Mono:wght@400;600;700&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet" />
@@ -65,20 +65,21 @@
       <div class="container">
         <div class="subpage-hero-grid">
           <div>
-            <h1>Global Enterprise Hardware Procurement Portal</h1>
+            <h1>Global Enterprise Procurement Portal</h1>
             <p>
-              Standardize your datacenter racks with 42 kg Nixie XML canonicalizers, 15 mK Ring-LWE
-              lattice 9-track tape archivers, and buckling-spring APL keyboards. Select certified
-              appliances below and transmit <strong>Purchase Requisition Form 88-B</strong> directly
-              to our enterprise procurement desk.
+              Standardize your datacenter racks, architect credentials, and printed reference shelves
+              with <strong>15 GSA-eligible SKUs</strong>: 9 certified hardware appliances &amp; media (including
+              <code>ONTOLOGY-2U™</code>, <code>SAP-IDOC-1063™</code>, and <code>FAX-GATEWAY-G3™</code>),
+              3 proctored enterprise certifications, and 3 physical specification binder &amp; microfiche
+              compendiums—dispatched via <strong>Form 88-B</strong>.
             </p>
             <div class="subpage-actions">
               <a href="#order-form" class="btn btn-gold">
                 <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
                 Form 88-B Manifest (<span id="heroCartCount">0</span>)
               </a>
-              <a href="#spec-matrix" class="btn btn-secondary">Hardware Spec Matrix</a>
-              <a href="/blog.html" class="btn btn-secondary">Analyst Research (22)</a>
+              <a href="#spec-matrix" class="btn btn-secondary">Full 15-SKU Matrix</a>
+              <a href="/blog.html" class="btn btn-secondary">Analyst Research (26)</a>
             </div>
           </div>
 
@@ -128,9 +129,20 @@
       </div>
     </section>
 
-    <!-- Flagship Showcase + Symmetrical 2x2 Hardware Catalog -->
+    <!-- Catalog Filter Bar + Flagship + Hardware + Certifications + Documentation -->
     <section id="catalog" class="section">
       <div class="container">
+        <div class="blog-controls" style="margin-bottom:28px">
+          <div class="blog-filters" role="tablist" aria-label="Filter procurement catalog by category">
+            <button class="filter-btn active" data-store-cat="all" type="button" role="tab" aria-selected="true">All Catalog Items (15)</button>
+            <button class="filter-btn" data-store-cat="hardware" type="button" role="tab" aria-selected="false">Hardware &amp; Media (9)</button>
+            <button class="filter-btn" data-store-cat="certification" type="button" role="tab" aria-selected="false">Certifications &amp; Exams (3)</button>
+            <button class="filter-btn" data-store-cat="documentation" type="button" role="tab" aria-selected="false">Documentation &amp; Binders (3)</button>
+          </div>
+          <a href="#order-form" class="mini-btn" style="text-decoration:none">Jump to Form 88-B Cart ↓</a>
+        </div>
+
+        <div data-catalog-group="hardware">
         <!-- Flagship Appliance -->
         <article class="hw-featured">
           <div class="hw-featured-media">
@@ -272,6 +284,275 @@
               </div>
             </div>
           </article>
+
+          <article class="hw-card">
+            <div class="hw-img-wrap">
+              <img src="/images/hw-owl-reasoner.jpg" width="960" height="536" decoding="async" loading="lazy" alt="ONTOLOGY-2U W3C Web 3.0 OWL 2 Tableaux Reasoner Appliance" />
+            </div>
+            <div class="hw-card-meta-bar">
+              <span class="meta-sku">SKU: OWL-REAS-2U</span>
+              <span class="meta-stock">NEW · W3C WEB 3.0</span>
+            </div>
+            <div class="hw-body">
+              <h3>ONTOLOGY-2U™ W3C Web 3.0 OWL 2 Tableaux Reasoner</h3>
+              <p>Dedicated 2U Semantic Web 3.0 chassis validating <code>http://www.w3.org/2002/07/owl#</code> RDF/XML graphs and <code>&lt;owl:Restriction&gt;</code> axioms at line rate. Physically trips a breaker on blockchain impostors (<code>E-4504</code>).</p>
+              <div class="hw-specs">2U Aluminum Rack · HermiT/Pellet ASIC · Fiber SFP+ · Triple-Graph LEDs</div>
+              <div class="hw-foot">
+                <div class="hw-price-block">
+                  <span class="hw-price-label">Semantic Web 3.0 Appliance</span>
+                  <span class="hw-price">$38,500</span>
+                </div>
+                <button class="btn btn-primary btn-sm hw-add" data-sku="OWL-REAS-2U" type="button">
+                  <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                  Add to Requisition
+                </button>
+              </div>
+            </div>
+          </article>
+
+          <article class="hw-card">
+            <div class="hw-img-wrap">
+              <img src="/images/hw-sap-printer.jpg" width="960" height="536" decoding="async" loading="lazy" alt="SAP-IDOC-1063 Tractor-Feed Greenbar Line Printer" />
+            </div>
+            <div class="hw-card-meta-bar">
+              <span class="meta-sku">SKU: IDOC-PRT-1063</span>
+              <span class="meta-stock">NEW · SAP R/3 4.6C</span>
+            </div>
+            <div class="hw-body">
+              <h3>SAP-IDOC-1063™ Tractor-Feed Greenbar Line Printer</h3>
+              <p>132-column industrial impact line printer calibrated exclusively to print exact 524-byte <code>EDI_DC40</code> and 1,063-byte <code>EDI_DD40</code> <code>SDATA</code> segments onto continuous perforated greenbar fanfold paper at 98 dB.</p>
+              <div class="hw-specs">132-Col Tractor Feed · Client MANDT 800 Ready · Centronics Parallel · 98 dB</div>
+              <div class="hw-foot">
+                <div class="hw-price-block">
+                  <span class="hw-price-label">SAP Impact Peripheral</span>
+                  <span class="hw-price">$14,800</span>
+                </div>
+                <button class="btn btn-primary btn-sm hw-add" data-sku="IDOC-PRT-1063" type="button">
+                  <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                  Add to Requisition
+                </button>
+              </div>
+            </div>
+          </article>
+
+          <article class="hw-card">
+            <div class="hw-img-wrap">
+              <img src="/images/hw-fax-gateway.jpg" width="960" height="536" decoding="async" loading="lazy" alt="FAX-GATEWAY-G3 Group 3 Compliance Facsimile Transceiver" />
+            </div>
+            <div class="hw-card-meta-bar">
+              <span class="meta-sku">SKU: FAX-SOC2-G3</span>
+              <span class="meta-stock">NEW · GROUP 3 FAX</span>
+            </div>
+            <div class="hw-body">
+              <h3>FAX-GATEWAY-G3™ Group 3 Compliance Transceiver</h3>
+              <p>2U rackmount 14.4 kbps thermal facsimile appliance dedicated to outbound SOC 2 Type II report delivery, inbound GDPR EBCDIC-037 erasure intake, and mandatory audible 1994 carrier-tone handshake verification.</p>
+              <div class="hw-specs">2U Steel Rack · Dual RJ-11 PSTN · 14.4 kbps V.17 · Thermal Roll Feeder</div>
+              <div class="hw-foot">
+                <div class="hw-price-block">
+                  <span class="hw-price-label">Compliance Transceiver</span>
+                  <span class="hw-price">$6,400</span>
+                </div>
+                <button class="btn btn-primary btn-sm hw-add" data-sku="FAX-SOC2-G3" type="button">
+                  <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                  Add to Requisition
+                </button>
+              </div>
+            </div>
+          </article>
+
+          <article class="hw-card">
+            <div class="hw-img-wrap">
+              <img src="/images/hw-quantum-tape.jpg" width="960" height="536" decoding="async" loading="lazy" alt="Certified 1600 BPI 9-Track Magnetic Tape Vault 10-Pack" />
+            </div>
+            <div class="hw-card-meta-bar">
+              <span class="meta-sku">SKU: TAPE-REEL-1600</span>
+              <span class="meta-stock">CONSUMABLES · 10 REELS</span>
+            </div>
+            <div class="hw-body">
+              <h3>Certified 1600 BPI 9-Track Magnetic Tape Vault (10-Pack)</h3>
+              <p>Ten factory-degaussed 2,400-foot 1600 BPI open-reel magnetic tapes engineered for write-only Trace Oracle archival after Lookup #3 (<code>E-9001</code>). Pre-labeled for Kouvola Sub-Basement 4B shelving.</p>
+              <div class="hw-specs">10× 10.5-Inch Open Reels · 1600 BPI Phase-Encoded · Write-Protect Rings</div>
+              <div class="hw-foot">
+                <div class="hw-price-block">
+                  <span class="hw-price-label">Archival Media 10-Pack</span>
+                  <span class="hw-price">$1,199</span>
+                </div>
+                <button class="btn btn-primary btn-sm hw-add" data-sku="TAPE-REEL-1600" type="button">
+                  <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                  Add to Requisition
+                </button>
+              </div>
+            </div>
+          </article>
+        </div>
+        </div>
+
+        <!-- Enterprise Certifications & Proctored Exams -->
+        <div data-catalog-group="certification" style="margin-top:52px">
+          <div class="section-head" style="margin-bottom:24px">
+            <h2>Enterprise Certifications &amp; Proctored Examinations</h2>
+            <p>Validate your architects' endurance under windowless, internet-free proctored exams. Every credential ships with an embossed gold-foil wall diploma and CAB wax seal.</p>
+          </div>
+          <div class="hw-grid">
+            <article class="hw-card">
+              <div class="hw-img-wrap">
+                <img src="/images/cert-diploma-pack.svg" width="960" height="536" decoding="async" loading="lazy" alt="CPLFA-1999 Enterprise Certification Parchment Diploma" />
+              </div>
+              <div class="hw-card-meta-bar">
+                <span class="meta-sku">SKU: CERT-SOA-99</span>
+                <span class="meta-stock">6-HR PROCTORED EXAM</span>
+              </div>
+              <div class="hw-body">
+                <h3>Certified Principal Legacy Friction Architect (CPLFA-1999™)</h3>
+                <p>Hand-sort 12 Z-to-A SOAP namespaces, compute an RFC 1319 MD2 Pi S-box digest with a #2 pencil, and solve three 44-blank 9×9 Sudokus without internet access. Annual recertification mandatory.</p>
+                <div class="hw-specs">Gold-Foil Parchment Diploma · Brass CAB Wax Seal · Zero Retake Refund</div>
+                <div class="hw-foot">
+                  <div class="hw-price-block">
+                    <span class="hw-price-label">Exam Voucher + Diploma</span>
+                    <span class="hw-price">$4,995</span>
+                  </div>
+                  <button class="btn btn-primary btn-sm hw-add" data-sku="CERT-SOA-99" type="button">
+                    <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    Add to Requisition
+                  </button>
+                </div>
+              </div>
+            </article>
+
+            <article class="hw-card">
+              <div class="hw-img-wrap">
+                <img src="/images/cert-diploma-pack.svg" width="960" height="536" decoding="async" loading="lazy" alt="W3C OWL 2 and SAP IDoc Bridge Master Certification" />
+              </div>
+              <div class="hw-card-meta-bar">
+                <span class="meta-sku">SKU: CERT-OWL-SAP</span>
+                <span class="meta-stock">DUAL-TRACK CREDENTIAL</span>
+              </div>
+              <div class="hw-body">
+                <h3>Certified W3C Web 3.0 OWL 2 &amp; SAP IDoc Bridge Master</h3>
+                <p>Dual-track certification verifying mastery of W3C <code>owl:Restriction</code> axioms, RDF/XML triple modeling, SAP Transaction <code>WE02/WE60</code>, <code>BAPI_TRANSACTION_COMMIT</code>, and manual 1,063-byte <code>SDATA</code> offset auditing.</p>
+                <div class="hw-specs">W3C OWL 2 DL Track · SAP R/3 4.6C Track · Laminated Bunker Badge</div>
+                <div class="hw-foot">
+                  <div class="hw-price-block">
+                    <span class="hw-price-label">Dual Exam + Credential</span>
+                    <span class="hw-price">$3,850</span>
+                  </div>
+                  <button class="btn btn-primary btn-sm hw-add" data-sku="CERT-OWL-SAP" type="button">
+                    <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    Add to Requisition
+                  </button>
+                </div>
+              </div>
+            </article>
+
+            <article class="hw-card">
+              <div class="hw-img-wrap">
+                <img src="/images/cert-diploma-pack.svg" width="960" height="536" decoding="async" loading="lazy" alt="IBM 2741 APL Middleware Grandmaster Certification" />
+              </div>
+              <div class="hw-card-meta-bar">
+                <span class="meta-sku">SKU: CERT-APL-2741</span>
+                <span class="meta-stock">LEVEL 5 PRACTICAL</span>
+              </div>
+              <div class="hw-body">
+                <h3>Certified IBM 2741 APL Middleware Grandmaster (Level 5)</h3>
+                <p>Live right-to-left APL glyph proficiency lab (<code>⌽ ⍴ ⍳ ⍒ ⎕TAG ⎕REJECT</code>) administered on a physical buckling-spring keyboard. Candidates who author a single readable line of TypeScript fail immediately.</p>
+                <div class="hw-specs">4-Hr Timed APL Lab · Embossed Parchment · Unreadable Code Pledge</div>
+                <div class="hw-foot">
+                  <div class="hw-price-block">
+                    <span class="hw-price-label">Practical Lab + Seal</span>
+                    <span class="hw-price">$2,950</span>
+                  </div>
+                  <button class="btn btn-primary btn-sm hw-add" data-sku="CERT-APL-2741" type="button">
+                    <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    Add to Requisition
+                  </button>
+                </div>
+              </div>
+            </article>
+          </div>
+        </div>
+
+        <!-- Printed Documentation, Ring Binders & Microfiche -->
+        <div data-catalog-group="documentation" style="margin-top:52px">
+          <div class="section-head" style="margin-bottom:24px">
+            <h2>Physical Documentation Compendiums, Copybooks &amp; Microfiche</h2>
+            <p>Digital search spoils developer discipline. Equip your architecture team with 4,800-page ring-bound specifications, SAP WE60 byte-offset atlases, and archival 48× silver-halide microfiche.</p>
+          </div>
+          <div class="hw-grid">
+            <article class="hw-card">
+              <div class="hw-img-wrap">
+                <img src="/images/doc-binder-set.jpg" width="960" height="536" decoding="async" loading="lazy" alt="1999 API Specification Compendium 6-Volume 3-Ring Binder Set" />
+              </div>
+              <div class="hw-card-meta-bar">
+                <span class="meta-sku">SKU: DOC-BIND-640</span>
+                <span class="meta-stock">6 VOLUMES · 18.4 KG</span>
+              </div>
+              <div class="hw-body">
+                <h3>1999 API Specification Compendium (6-Volume 3-Ring Binder Set)</h3>
+                <p>4,800 laser-printed pages in six heavyweight navy vinyl D-ring binders covering JSN-99, Stacked BOM tables, 12-NS WSDL 1.1 listings, and all <code>E-1000..E-9002</code> codes. Strictly zero digital PDF included.</p>
+                <div class="hw-specs">6 Navy D-Ring Binders · 4,800 Pages · Quarterly Mailed Errata Slips</div>
+                <div class="hw-foot">
+                  <div class="hw-price-block">
+                    <span class="hw-price-label">6-Volume Print Edition</span>
+                    <span class="hw-price">$2,499</span>
+                  </div>
+                  <button class="btn btn-primary btn-sm hw-add" data-sku="DOC-BIND-640" type="button">
+                    <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    Add to Requisition
+                  </button>
+                </div>
+              </div>
+            </article>
+
+            <article class="hw-card">
+              <div class="hw-img-wrap">
+                <img src="/images/doc-binder-set.jpg" width="960" height="536" decoding="async" loading="lazy" alt="SAP R/3 4.6C WE60 IDoc Copybook and BAPI Field Dictionary" />
+              </div>
+              <div class="hw-card-meta-bar">
+                <span class="meta-sku">SKU: DOC-SAP-WE60</span>
+                <span class="meta-stock">890 PAGES · SPIRAL</span>
+              </div>
+              <div class="hw-body">
+                <h3>SAP R/3 4.6C WE60 IDoc Copybook &amp; BAPI Field Dictionary</h3>
+                <p>Spiral-bound 890-page physical byte-offset atlas mapping every column of <code>EDI_DC40</code> (1–524) and <code>EDI_DD40</code> <code>SDATA</code> (64–1,063), plus laminated Status 51 triage reference cards for 3 AM cutovers.</p>
+                <div class="hw-specs">890-Page Spiral Atlas · Byte Offset Rulers · Laminated WE02/BD87 Cards</div>
+                <div class="hw-foot">
+                  <div class="hw-price-block">
+                    <span class="hw-price-label">SAP Technical Copybook</span>
+                    <span class="hw-price">$1,299</span>
+                  </div>
+                  <button class="btn btn-primary btn-sm hw-add" data-sku="DOC-SAP-WE60" type="button">
+                    <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    Add to Requisition
+                  </button>
+                </div>
+              </div>
+            </article>
+
+            <article class="hw-card">
+              <div class="hw-img-wrap">
+                <img src="/images/doc-binder-set.jpg" width="960" height="536" decoding="async" loading="lazy" alt="Complete Error Catalog and OWL 2 Ontology Microfiche Vault Kit" />
+              </div>
+              <div class="hw-card-meta-bar">
+                <span class="meta-sku">SKU: DOC-FICHE-99</span>
+                <span class="meta-stock">48× SILVER HALIDE</span>
+              </div>
+              <div class="hw-body">
+                <h3>Complete Error Catalog &amp; OWL 2 Ontology Microfiche Vault Kit</h3>
+                <p>Archival 48× silver-halide microfiche deck preserving every <code>E-*</code>/<code>W-*</code> diagnostic definition, W3C OWL 2 DL ontology graph, and 1600 BPI tape retention table in an olive-drab steel index box.</p>
+                <div class="hw-specs">48× Archival Microfiche · Steel Index Box · 500-Year Cold Storage Rating</div>
+                <div class="hw-foot">
+                  <div class="hw-price-block">
+                    <span class="hw-price-label">Archival Microfiche Kit</span>
+                    <span class="hw-price">$1,850</span>
+                  </div>
+                  <button class="btn btn-primary btn-sm hw-add" data-sku="DOC-FICHE-99" type="button">
+                    <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    Add to Requisition
+                  </button>
+                </div>
+              </div>
+            </article>
+          </div>
         </div>
       </div>
     </section>
@@ -280,8 +561,8 @@
     <section id="spec-matrix" class="section alt-bg">
       <div class="container">
         <div class="section-head">
-          <h2>Certified Hardware Technical Specification Matrix</h2>
-          <p>Compare rack footprint, power draw, cryptographic acceleration, and GSA procurement pricing across all five appliances.</p>
+          <h2>Complete 15-SKU Enterprise Procurement Specification Matrix</h2>
+          <p>Compare hardware appliances, archival tape media, proctored architect certifications, and ring-bound documentation compendiums across GSA Schedule GS-35F-1999.</p>
         </div>
 
         <div class="matrix-wrap">
@@ -289,10 +570,10 @@
             <thead>
               <tr>
                 <th>SKU</th>
-                <th>Appliance Model</th>
-                <th>Form Factor</th>
-                <th>Primary Acceleration</th>
-                <th>Power / Interface</th>
+                <th>Catalog Item</th>
+                <th>Category</th>
+                <th>Primary Deliverable / Acceleration</th>
+                <th>Delivery / Format</th>
                 <th class="col-featured">List Price</th>
               </tr>
             </thead>
@@ -300,42 +581,122 @@
               <tr>
                 <td><code>Q-TAPE-3329</code></td>
                 <td><strong>Q-TAPE-3329™ Cryo Archiver</strong></td>
-                <td>15 mK Cryo Tower + Tape</td>
-                <td>Ring-LWE q=3329 + 1600 BPI</td>
-                <td>4.8 kW Three-Phase</td>
+                <td>Hardware</td>
+                <td>Ring-LWE q=3329 + 1600 BPI Tape</td>
+                <td>15 mK Tower · 4.8 kW</td>
                 <td class="col-featured">$189,000</td>
               </tr>
               <tr>
                 <td><code>ESB-9000-4U</code></td>
                 <td><strong>MYSTIFIER-9000™ 4U XML</strong></td>
-                <td>4U 19-Inch Steel Rack</td>
+                <td>Hardware</td>
                 <td>12-NS Exc-C14N + MD2/MD4</td>
-                <td>1,999W Dual PSU</td>
+                <td>4U Rack · 1,999W Dual PSU</td>
                 <td class="col-featured">$49,999</td>
+              </tr>
+              <tr>
+                <td><code>OWL-REAS-2U</code></td>
+                <td><strong>ONTOLOGY-2U™ OWL 2 Reasoner</strong></td>
+                <td>Hardware</td>
+                <td>W3C Web 3.0 RDF/XML + <code>E-4504</code></td>
+                <td>2U Rack · Fiber SFP+</td>
+                <td class="col-featured">$38,500</td>
               </tr>
               <tr>
                 <td><code>SUDOKU-HSM-81</code></td>
                 <td><strong>SUDOKU-HSM-81™ Accelerator</strong></td>
-                <td>1U Tamper-Evident HSM</td>
+                <td>Hardware</td>
                 <td>240,000 9×9 Sudokus / sec</td>
-                <td>Dual 10G SFP+</td>
+                <td>1U HSM · Dual 10G SFP+</td>
                 <td class="col-featured">$24,500</td>
+              </tr>
+              <tr>
+                <td><code>IDOC-PRT-1063</code></td>
+                <td><strong>SAP-IDOC-1063™ Line Printer</strong></td>
+                <td>Hardware</td>
+                <td>524B <code>EDI_DC40</code> + 1,063B <code>EDI_DD40</code></td>
+                <td>132-Col Greenbar · 98 dB</td>
+                <td class="col-featured">$14,800</td>
+              </tr>
+              <tr>
+                <td><code>FAX-SOC2-G3</code></td>
+                <td><strong>FAX-GATEWAY-G3™ Transceiver</strong></td>
+                <td>Hardware</td>
+                <td>SOC 2 Report &amp; GDPR EBCDIC Fax</td>
+                <td>2U Rack · Dual RJ-11 PSTN</td>
+                <td class="col-featured">$6,400</td>
               </tr>
               <tr>
                 <td><code>TYPE-APL-1979</code></td>
                 <td><strong>TYPE-APL-1979™ Keyboard</strong></td>
-                <td>4.2 kg Steel Desk Console</td>
+                <td>Hardware</td>
                 <td>Native APL2 + 200 OK Slam Key</td>
-                <td>PS/2 + AT DIN-5</td>
+                <td>4.2 kg Steel · PS/2 + DIN-5</td>
                 <td class="col-featured">$1,979</td>
+              </tr>
+              <tr>
+                <td><code>TAPE-REEL-1600</code></td>
+                <td><strong>1600 BPI 9-Track Tape (10-Pack)</strong></td>
+                <td>Hardware Media</td>
+                <td>Write-Only Trace Archival (<code>E-9001</code>)</td>
+                <td>10× 2,400-ft Open Reels</td>
+                <td class="col-featured">$1,199</td>
               </tr>
               <tr>
                 <td><code>CP037-DB25</code></td>
                 <td><strong>EBCDIC-037-PRO™ Dongle</strong></td>
-                <td>Inline Centronics Key</td>
+                <td>Hardware</td>
                 <td>EF BB BF + 0E 0F BOM Inject</td>
-                <td>Gold DB-25 Parallel</td>
+                <td>Gold DB-25 Parallel Key</td>
                 <td class="col-featured">$899</td>
+              </tr>
+              <tr>
+                <td><code>CERT-SOA-99</code></td>
+                <td><strong>CPLFA-1999™ Architect Cert</strong></td>
+                <td>Certification</td>
+                <td>12-NS SOAP + MD2 By Pencil + Sudoku</td>
+                <td>6-Hr Exam + Gold Diploma</td>
+                <td class="col-featured">$4,995</td>
+              </tr>
+              <tr>
+                <td><code>CERT-OWL-SAP</code></td>
+                <td><strong>W3C OWL 2 &amp; SAP IDoc Master</strong></td>
+                <td>Certification</td>
+                <td>OWL 2 DL + SAP WE60/BAPI Mastery</td>
+                <td>Dual Track + Bunker Badge</td>
+                <td class="col-featured">$3,850</td>
+              </tr>
+              <tr>
+                <td><code>CERT-APL-2741</code></td>
+                <td><strong>IBM 2741 APL Grandmaster</strong></td>
+                <td>Certification</td>
+                <td>Right-to-Left APL Middleware Lab</td>
+                <td>4-Hr Practical + Wax Seal</td>
+                <td class="col-featured">$2,950</td>
+              </tr>
+              <tr>
+                <td><code>DOC-BIND-640</code></td>
+                <td><strong>1999 API Spec (6-Vol Binders)</strong></td>
+                <td>Documentation</td>
+                <td>4,800 Pages · JSN-99 &amp; WSDL 1.1</td>
+                <td>6× Navy D-Ring (18.4 kg)</td>
+                <td class="col-featured">$2,499</td>
+              </tr>
+              <tr>
+                <td><code>DOC-FICHE-99</code></td>
+                <td><strong>Error Catalog &amp; OWL Microfiche</strong></td>
+                <td>Documentation</td>
+                <td>Full <code>E-*</code>/<code>W-*</code> + OWL 2 Deck</td>
+                <td>48× Silver Halide Steel Box</td>
+                <td class="col-featured">$1,850</td>
+              </tr>
+              <tr>
+                <td><code>DOC-SAP-WE60</code></td>
+                <td><strong>SAP WE60 IDoc &amp; BAPI Atlas</strong></td>
+                <td>Documentation</td>
+                <td>Byte Offsets 1–1,063 + Status 51</td>
+                <td>890-Page Spiral + Cards</td>
+                <td class="col-featured">$1,299</td>
               </tr>
             </tbody>
           </table>
@@ -511,7 +872,7 @@
           <h4>Navigation</h4>
           <ul>
             <li><a href="/">Platform Overview</a></li>
-            <li><a href="/blog.html">Research Center (22)</a></li>
+            <li><a href="/blog.html">Research Center (26)</a></li>
             <li><a href="/#live-api">Live Netlify Gateway</a></li>
             <li><a href="/#services">Advisory &amp; CFP</a></li>
           </ul>
@@ -536,6 +897,6 @@
     </div>
   </footer>
 
-  <script src="/marketplace.js?v=20261128g"></script>
+  <script src="/marketplace.js?v=20261128k"></script>
 </body>
 </html>
