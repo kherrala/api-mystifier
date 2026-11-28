@@ -31,6 +31,29 @@ body {
   overflow-x: hidden;
 }
 
+img {
+  max-width: 100%;
+  display: block;
+}
+
+/* Prevent <pre> and wide monospace content from blowing out CSS Grid tracks */
+.hero-grid > *,
+.quantum-grid > *,
+.roi-card > *,
+.playground-grid > *,
+.oracle-grid > *,
+.ref-grid > *,
+.cfp-grid > *,
+.order-layout > *,
+.sudoku-layout > *,
+.hw-grid > *,
+.blog-grid > *,
+.feature-grid > *,
+.pricing-grid > *,
+.services-grid > * {
+  min-width: 0;
+}
+
 body.crt-on .crt-overlay {
   display: block;
 }
@@ -127,14 +150,15 @@ body.crt-on .crt-overlay {
 .nav-links {
   display: flex;
   align-items: center;
-  gap: 22px;
+  gap: 16px;
 }
 
 .nav-links a {
   color: var(--muted);
   text-decoration: none;
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 600;
+  white-space: nowrap;
   transition: color 0.15s;
 }
 
@@ -1089,40 +1113,6 @@ body.crt-on .crt-overlay {
   color: #697592;
 }
 
-@media (max-width: 960px) {
-  .hero-grid,
-  .roi-card,
-  .feature-grid,
-  .playground-grid,
-  .oracle-grid,
-  .ref-grid,
-  .pricing-grid,
-  .quotes-grid,
-  .sudoku-layout,
-  .quantum-grid,
-  .hw-grid,
-  .blog-grid,
-  .services-grid,
-  .cfp-grid {
-    grid-template-columns: 1fr;
-  }
-  .nav-links {
-    display: none;
-  }
-  .mobile-subnav {
-    display: flex;
-  }
-  .order-layout {
-    grid-template-columns: 1fr;
-  }
-  .form-row-2 {
-    grid-template-columns: 1fr;
-  }
-  .hero-stats {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
-
 /* Quantum-Grade Showcase */
 .quantum-showcase {
   background: radial-gradient(circle at 20% 20%, rgba(56, 189, 248, 0.14), transparent 50%),
@@ -1842,4 +1832,66 @@ body.crt-on .crt-overlay {
   font-size: 12px;
   color: var(--muted);
   margin-bottom: 16px;
+}
+
+/* =========================================================================
+   Responsive Breakpoints (MUST remain at bottom of stylesheet for cascade!)
+   ========================================================================= */
+@media (max-width: 1080px) {
+  .nav-links {
+    display: none;
+  }
+  .mobile-subnav {
+    display: flex;
+  }
+  .feature-grid,
+  .hw-grid,
+  .blog-grid,
+  .services-grid,
+  .pricing-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 920px) {
+  .hero-grid,
+  .quantum-grid,
+  .roi-card,
+  .playground-grid,
+  .oracle-grid,
+  .ref-grid,
+  .quotes-grid,
+  .sudoku-layout,
+  .cfp-grid,
+  .order-layout {
+    grid-template-columns: 1fr;
+  }
+  .hero-stats {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .sudoku-grid {
+    grid-template-columns: repeat(9, minmax(28px, 36px));
+    grid-template-rows: repeat(9, minmax(28px, 36px));
+  }
+}
+
+@media (max-width: 680px) {
+  .container {
+    padding: 0 16px;
+  }
+  .feature-grid,
+  .hw-grid,
+  .blog-grid,
+  .services-grid,
+  .pricing-grid,
+  .quantum-specs,
+  .roi-metrics,
+  .form-row-2 {
+    grid-template-columns: 1fr;
+  }
+  #catalogFilter,
+  #blogSearch {
+    min-width: 0;
+    width: 100%;
+  }
 }
