@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@700;800;900&family=JetBrains+Mono:wght@400;600;700&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=20261128g" />
+  <link rel="stylesheet" href="/styles.css?v=20261128h" />
 </head>
 <body>
   <!-- Global Fortune-500 Corporate Utility Bar -->
@@ -464,6 +464,15 @@
                 <textarea id="orderNotes" name="notes" rows="3" placeholder="Pre-load 12 Z-to-A XML namespaces and include spare 1600 BPI magnetic tape reels..."></textarea>
               </div>
 
+              <label class="legal-checkbox-row" for="orderLegalAck">
+                <input id="orderLegalAck" name="legalAck" type="checkbox" required />
+                <span>
+                  I certify under penalty of <code>E-1011</code> that I have authority to bind my organization to the
+                  <a href="/legal.html#meha">Master Enterprise Hostility Agreement (MEHA-1999.4)</a>, acknowledge Net-180 PO &amp; $499 armored tape van handling terms, consent to
+                  <a href="/legal.html#arbitration">mandatory 9×9 Sudoku arbitration</a>, and waive all rights to RFC 8259 JSON. *
+                </span>
+              </label>
+
               <button id="btnSubmitOrder" type="submit" class="btn btn-primary">
                 <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
                 Transmit Form 88-B Requisition
@@ -509,16 +518,20 @@
           </ul>
         </div>
         <div class="footer-col">
-          <h4>Direct Desk</h4>
+          <h4>Direct Desk &amp; Legal</h4>
           <ul>
             <li><a href="mailto:kyosti.herrala@gmail.com">kyosti.herrala@gmail.com</a></li>
-            <li><a href="#spec-matrix">Technical Spec Matrix</a></li>
-            <li><a href="#order-form">Form 88-B Checkout</a></li>
+            <li><a href="/legal.html#meha">Master Hostility Agreement</a></li>
+            <li><a href="/legal.html#warranty">Hardware Warranty Disclaimer</a></li>
+            <li><a href="/legal.html#export-controls">MD2 / Ring-LWE Export Controls</a></li>
           </ul>
         </div>
       </div>
+      <div class="legal-fineprint">
+        <strong>Procurement &amp; Export Compliance Notice:</strong> All hardware requisitions are governed exclusively by <a href="/legal.html#meha">MEHA-1999.4</a> and GSA Schedule GS-35F-1999 (satirical). Hardware warranties become void upon exposure to valid RFC 8259 JSON or un-BOMmed UTF-8. Requisitions transmit inquiry details solely to kyosti.herrala@gmail.com; zero credit cards are charged. See <a href="/legal.html#export-controls">Section 5 (Export Controls)</a> and <a href="/legal.html#arbitration">Section 6 (Sudoku Arbitration)</a>.
+      </div>
       <div class="footer-bottom">
-        <div>© 1999–2026 API MYSTIFIER™ Enterprise Hardware Procurement Division.</div>
+        <div>© 1999–2026 API MYSTIFIER™ Enterprise Hardware Procurement Division. All Rights Reserved, Reversed, and Canonicalized.</div>
         <button id="btnToggleCrt" class="mini-btn" type="button">Toggle High-Contrast Print Mode</button>
       </div>
     </div>

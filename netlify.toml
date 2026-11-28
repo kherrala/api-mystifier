@@ -35,6 +35,21 @@
   to = "/marketplace.html"
   status = 200
 
+[[redirects]]
+  from = "/legal"
+  to = "/legal.html"
+  status = 200
+
+[[redirects]]
+  from = "/terms"
+  to = "/legal.html"
+  status = 200
+
+[[redirects]]
+  from = "/privacy"
+  to = "/legal.html#privacy-tape"
+  status = 200
+
 [[headers]]
   for = "/styles.css"
   [headers.values]

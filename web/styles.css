@@ -2658,6 +2658,142 @@ body.high-contrast-print {
   color: var(--navy-deep);
 }
 
+/* ============================================================================
+   Corporate Legal Fine Print, Attestation Checkbox & Dedicated /legal Page
+   ============================================================================ */
+.legal-fineprint {
+  margin-top: 22px;
+  padding: 16px 18px;
+  background: var(--navy);
+  border: 1px solid var(--navy-border);
+  border-radius: var(--r-sm);
+  font-size: 12.5px;
+  line-height: 1.62;
+  color: #b8c9e6;
+}
+
+.legal-fineprint a {
+  color: var(--gold-bay);
+  text-decoration: underline;
+}
+
+.legal-checkbox-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ink-body);
+}
+
+.legal-checkbox-row input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  flex-shrink: 0;
+  accent-color: var(--corp-blue);
+}
+
+.legal-checkbox-row a {
+  color: var(--corp-blue);
+  font-weight: 700;
+}
+
+.legal-layout {
+  display: grid;
+  grid-template-columns: 300px 1fr;
+  gap: 32px;
+  align-items: start;
+}
+
+.legal-layout > * {
+  min-width: 0;
+}
+
+.legal-toc {
+  position: sticky;
+  top: 90px;
+  background: var(--surface);
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--r-md);
+  padding: 22px;
+}
+
+.legal-toc h2 {
+  font-family: var(--display);
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--navy);
+  margin: 0 0 14px;
+}
+
+.legal-toc ol {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 14px;
+}
+
+.legal-toc a {
+  color: var(--ink-body);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.legal-toc a:hover {
+  color: var(--corp-blue);
+  text-decoration: underline;
+}
+
+.legal-doc {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.legal-clause {
+  background: var(--surface);
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--r-md);
+  padding: 28px;
+}
+
+.legal-clause h2 {
+  font-family: var(--display);
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--navy);
+  margin: 0 0 12px;
+}
+
+.legal-clause p {
+  margin: 0 0 12px;
+  color: var(--ink-body);
+  font-size: 15.5px;
+  line-height: 1.68;
+  max-width: 72ch;
+}
+
+.legal-clause p:last-child {
+  margin-bottom: 0;
+}
+
+.legal-clause code {
+  font-family: var(--mono);
+  color: var(--corp-blue);
+  background: var(--corp-blue-soft);
+  padding: 2px 6px;
+  border-radius: var(--r-xs);
+  font-size: 0.88em;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -2729,8 +2865,12 @@ body.high-contrast-print {
   .sudoku-layout,
   .cfp-grid,
   .order-layout,
-  .spec-ledger {
+  .spec-ledger,
+  .legal-layout {
     grid-template-columns: 1fr;
+  }
+  .legal-toc {
+    position: static;
   }
   .spec-item:nth-child(even) {
     border-left: none;
