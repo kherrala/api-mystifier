@@ -106,6 +106,21 @@
   status = 200
 
 [[redirects]]
+  from = "/academy"
+  to = "/academy.html"
+  status = 200
+
+[[redirects]]
+  from = "/learn"
+  to = "/academy.html"
+  status = 200
+
+[[redirects]]
+  from = "/courses"
+  to = "/academy.html"
+  status = 200
+
+[[redirects]]
   from = "/legal"
   to = "/legal.html"
   status = 200

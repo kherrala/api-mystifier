@@ -10,6 +10,7 @@
 //! and exact SAP IDoc fixed record widths, returning catalog errors `E-4501`..`E-4505`.
 
 use crate::broken_json::{emit_standard_json, parse_standard_json, JsonValue};
+use crate::crypto::hex_encode_upper;
 use crate::soap_xmldsig::xml_escape;
 
 /// Supported esoteric wire protocols for `/cgi-bin/EsotericBridge.asmx`.
@@ -20,6 +21,7 @@ pub enum EsotericProtocol {
     Iso8583,
     Owl2RdfXml,
     SapIdoc,
+    SputnikNip16,
 }
 
 impl EsotericProtocol {
@@ -30,6 +32,7 @@ impl EsotericProtocol {
             "iso8583" | "iso-8583" | "bcd" => Some(Self::Iso8583),
             "owl" | "owl2" | "rdf" | "web3" | "semantic" => Some(Self::Owl2RdfXml),
             "sap-idoc" | "idoc" | "sap" | "edi_dc40" => Some(Self::SapIdoc),
+            "sputnik" | "ps1" | "nip16" | "soviet" | "okb1" => Some(Self::SputnikNip16),
             _ => None,
         }
     }
@@ -41,6 +44,7 @@ impl EsotericProtocol {
             Self::Iso8583 => "ISO-8583-1987-BITMAP",
             Self::Owl2RdfXml => "W3C-OWL2-RDF-XML",
             Self::SapIdoc => "SAP-R3-IDOC-46C",
+            Self::SputnikNip16 => "SPUTNIK-PS1-NIP16-20MHZ",
         }
     }
 
@@ -51,6 +55,7 @@ impl EsotericProtocol {
             Self::Iso8583 => "application/x-iso8583-bitmap; mti=\"0100\"",
             Self::Owl2RdfXml => "application/rdf+xml; charset=\"utf-8\"",
             Self::SapIdoc => "application/x-sap-idoc-flat; rel=\"46C\"",
+            Self::SputnikNip16 => "application/x-sputnik-nip16; freq=\"20.005MHz\"",
         }
     }
 }
@@ -1122,6 +1127,115 @@ pub fn decode_sap_idoc(input: &str) -> Result<JsonValue, (&'static str, String)>
     Ok(JsonValue::Object(entries))
 }
 
+// ============================================================================
+// 6. Soviet Satellite Groundstation NIP-16 & Sputnik-1 (PS-1) Telemetry (E-4506)
+// ============================================================================
+
+/// Compute authentic CRC-16-CCITT (polynomial 0x1021, init 0xFFFF) for NIP-16 groundstation frames.
+pub fn crc16_ccitt(data: &[u8]) -> u16 {
+    let mut crc: u16 = 0xFFFF;
+    for &b in data {
+        crc ^= (b as u16) << 8;
+        for _ in 0..8 {
+            if (crc & 0x8000) != 0 {
+                crc = (crc << 1) ^ 0x1021;
+            } else {
+                crc <<= 1;
+            }
+        }
+    }
+    crc
+}
+
+fn hex_decode_strict(s: &str) -> Result<Vec<u8>, (&'static str, String)> {
+    let b = s.as_bytes();
+    if b.len() % 2 != 0 {
+        return Err((
+            "E-4506",
+            format!("Sputnik TELEM hex payload has odd length ({}).", b.len()),
+        ));
+    }
+    let mut out = Vec::with_capacity(b.len() / 2);
+    for chunk in b.chunks_exact(2) {
+        let pair = std::str::from_utf8(chunk)
+            .map_err(|_| ("E-4506", "Non-ASCII byte in Sputnik TELEM hex.".to_string()))?;
+        let val = u8::from_str_radix(pair, 16)
+            .map_err(|_| ("E-4506", format!("Invalid hex byte '{}' in Sputnik TELEM.", pair)))?;
+        out.push(val);
+    }
+    Ok(out)
+}
+
+/// Encode a `JsonValue` into a Soviet NIP-16 Yevpatoria / Sputnik-1 (PS-1) 20.005 MHz / 40.002 MHz
+/// pulse-width telemetry frame with CRC-16-CCITT checksum and `END:OKB1` terminator.
+pub fn encode_sputnik_nip16(val: &JsonValue) -> String {
+    let json = emit_standard_json(val);
+    let hex = hex_encode_upper(json.as_bytes());
+    let crc = crc16_ccitt(json.as_bytes());
+    format!(
+        "PS1-NIP16|20.005MHz|40.002MHz|ORBIT:1957|BEEP:0.3s-0.3s-0.3s|TELEM:{}|CRC16:{:04X}|END:OKB1",
+        hex, crc
+    )
+}
+
+/// Strictly decode and validate a Sputnik-1 / Soviet NIP-16 telemetry frame (catalog `E-4506`).
+pub fn decode_sputnik_nip16(input: &str) -> Result<JsonValue, (&'static str, String)> {
+    let s = input.trim();
+    let prefix = "PS1-NIP16|20.005MHz|40.002MHz|ORBIT:1957|";
+    if !s.starts_with(prefix) {
+        return Err((
+            "E-4506",
+            "Missing mandatory Sputnik-1 / NIP-16 carrier header 'PS1-NIP16|20.005MHz|40.002MHz|ORBIT:1957|'.".to_string(),
+        ));
+    }
+    if !s.ends_with("|END:OKB1") {
+        return Err((
+            "E-4506",
+            "Missing mandatory Korolev OKB-1 telemetry terminator '|END:OKB1'.".to_string(),
+        ));
+    }
+    let parts: Vec<&str> = s.split('|').collect();
+    if parts.len() != 8 {
+        return Err((
+            "E-4506",
+            format!("Expected 8 pipe-delimited NIP-16 telemetry fields, got {}.", parts.len()),
+        ));
+    }
+    if !parts[4].starts_with("BEEP:") || !parts[4].contains("0.3s") {
+        return Err((
+            "E-4506",
+            format!("Invalid Sputnik-1 pulse-width telemetry cadence '{}' (require 0.3s BEEP pulses).", parts[4]),
+        ));
+    }
+    let telem_hex = parts[5].strip_prefix("TELEM:").ok_or_else(|| {
+        ("E-4506", format!("Missing TELEM:<HEX> field (got '{}').", parts[5]))
+    })?;
+    let crc_hex = parts[6].strip_prefix("CRC16:").ok_or_else(|| {
+        ("E-4506", format!("Missing CRC16:<4HEX> field (got '{}').", parts[6]))
+    })?;
+    let declared_crc = u16::from_str_radix(crc_hex, 16).map_err(|_| {
+        ("E-4506", format!("Malformed CRC-16-CCITT hex '{}'.", crc_hex))
+    })?;
+
+    let payload_bytes = hex_decode_strict(telem_hex)?;
+    let actual_crc = crc16_ccitt(&payload_bytes);
+    if declared_crc != actual_crc {
+        return Err((
+            "E-4506",
+            format!(
+                "Sputnik NIP-16 CRC-16-CCITT mismatch: declared {:04X}, actual {:04X} (ionospheric Doppler corruption).",
+                declared_crc, actual_crc
+            ),
+        ));
+    }
+    let json_str = std::str::from_utf8(&payload_bytes).map_err(|_| {
+        ("E-4506", "Decoded Sputnik TELEM bytes are not valid UTF-8.".to_string())
+    })?;
+    parse_standard_json(json_str).map_err(|e| {
+        ("E-4506", format!("Sputnik TELEM JSON payload invalid: {}", e))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1219,5 +1333,18 @@ mod tests {
         // Trim 1 space off EDI_DD40 (1062 bytes instead of 1063) -> E-4505
         let bad = format!("{}\n{}", lines[0], &lines[1][..1062]);
         assert_eq!(decode_sap_idoc(&bad).unwrap_err().0, "E-4505");
+    }
+
+    #[test]
+    fn sputnik_nip16_roundtrip_and_crc16_validation() {
+        let orig = sample_json();
+        let wire = encode_sputnik_nip16(&orig);
+        assert!(wire.starts_with("PS1-NIP16|20.005MHz|40.002MHz|ORBIT:1957|BEEP:0.3s-0.3s-0.3s|"));
+        assert!(wire.ends_with("|END:OKB1"));
+        assert_eq!(decode_sputnik_nip16(&wire).unwrap(), orig);
+
+        // Corrupt CRC16 -> E-4506
+        let bad = wire.replace("|END:OKB1", "").replace("CRC16:", "CRC16:DEAD");
+        assert_eq!(decode_sputnik_nip16(&format!("{}|END:OKB1", bad)).unwrap_err().0, "E-4506");
     }
 }

@@ -78,7 +78,38 @@
 }`;
 
   let activeTab = "jsn99";
-  let lastRendered = { jsn99: "", soap: "", hex: "", edifact: "", hl7: "", iso8583: "", owl: "", sapidoc: "", meta: "" };
+  let lastRendered = { jsn99: "", soap: "", hex: "", edifact: "", hl7: "", iso8583: "", owl: "", sapidoc: "", sputnik: "", meta: "" };
+
+  function crc16Ccitt(bytes) {
+    let crc = 0xffff;
+    for (const b of bytes) {
+      crc ^= b << 8;
+      for (let i = 0; i < 8; i++) {
+        crc = crc & 0x8000 ? ((crc << 1) ^ 0x1021) & 0xffff : (crc << 1) & 0xffff;
+      }
+    }
+    return crc;
+  }
+
+  function toSputnikNip16Display(val) {
+    const payload = JSON.stringify(val);
+    const bytes = new TextEncoder().encode(payload);
+    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0").toUpperCase()).join("");
+    const crc = crc16Ccitt(bytes).toString(16).padStart(4, "0").toUpperCase();
+    const frame = `PS1-NIP16|20.005MHz|40.002MHz|ORBIT:1957|BEEP:0.3s-0.3s-0.3s|TELEM:${hex}|CRC16:${crc}|END:OKB1`;
+    return [
+      "SPUTNIK-1 (PS-1) SOVIET NIP-16 GROUNDSTATION CARRIER FRAME:",
+      frame,
+      "",
+      "ORBITAL GROUNDSTATION FIELD BREAKDOWN (OKB-1 / YEVPATORIA NIP-16):",
+      "  Station ID   : PS1-NIP16 (Soviet Scientific-Measuring Point #16)",
+      "  Dual Carrier : 20.005 MHz (Primary) / 40.002 MHz (Harmonic)",
+      "  Pulse Cadence: BEEP:0.3s-0.3s-0.3s (1000 Hz telemetry keying)",
+      `  TELEM Hex    : ${bytes.length} UTF-8 bytes (${hex.length} uppercase hex chars)`,
+      `  CRC-16-CCITT : 0x${crc} (poly 0x1021, init 0xFFFF — mismatch triggers E-4506)`,
+      "  Terminator   : END:OKB1",
+    ].join("\n");
+  }
 
   function toOwl2RdfXml(val) {
     const xesc = (s) =>
@@ -397,6 +428,7 @@ ${fields}
         iso8583: toIso8583Display(parsed),
         owl: toOwl2RdfXml(parsed),
         sapidoc: toSapIdocDisplay(parsed),
+        sputnik: toSputnikNip16Display(parsed),
         meta: `Clean JSON: ${raw.length}B  →  Cursed Wire Payload: ${wireBytes.length}B (${ratio}× enterprise bloat!)`,
       };
       renderTab();
@@ -410,6 +442,7 @@ ${fields}
         iso8583: `Fix input JSON first: ${e.message}`,
         owl: `Fix input JSON first: ${e.message}`,
         sapidoc: `Fix input JSON first: ${e.message}`,
+        sputnik: `Fix input JSON first: ${e.message}`,
         meta: "Input parse error",
       };
       renderTab();
@@ -552,6 +585,7 @@ ${fields}
     ["E-4503", "ERROR", "ISO-8583-BITMAP", "ISO 8583 Financial MTI Or 64-Bit Primary Bitmap Desynchronization", "Transmit 4-digit MTI (0100) + Primary Bitmap 7020000000810000 (bits 2,3,4,11,41,48) + exact LLVAR/LLLVAR prefixes."],
     ["E-4504", "ERROR", "W3C-OWL2-WEB3", "Semantic Web 3.0 OWL 2 DL Ontology Or Restriction Violation", "Bind xmlns:owl=\"http://www.w3.org/2002/07/owl#\", declare <owl:Ontology> and <owl:Restriction>, and keep blockchain out of Web 3.0."],
     ["E-4505", "ERROR", "SAP-R3-IDOC", "SAP R/3 EDI_DC40 (524B) Or EDI_DD40 (1,063B) Fixed-Width SDATA Fracture", "Right-pad EDI_DC40 to exact 524 bytes and every EDI_DD40 Z1MYST_FIELD segment to exact 1,063 bytes (63B header + 1,000B SDATA)."],
+    ["E-4506", "ERROR", "SPUTNIK-NIP16", "Soviet NIP-16 Groundstation Or Sputnik-1 (PS-1) Carrier/CRC-16 Collapse", "Transmit PS1-NIP16|20.005MHz|40.002MHz|ORBIT:1957|BEEP:0.3s-0.3s-0.3s|TELEM:<HEX>|CRC16:<4HEX>|END:OKB1 with valid CRC-16-CCITT (0x1021)."],
     ["E-5002", "ERROR", "SOAP-XML", "Alphabetical Or Non-Reverse Envelope Attribute Ordering", "All 12 xmlns:* attributes on <soapenv:Envelope> must be sorted strictly Z-to-A."],
     ["E-5004", "ERROR", "XML-DSIG", "XML-DSig Canonicalization, Algorithm, Or Signature Failure", "Use Exc-C14N + SHA-1/MD4/MD2 (SHA-256 rejected!) and wrap Base64 SignatureValue every 16 chars with CRLF."],
     ["E-6001", "ERROR", "STATEFUL-SESSION", "Absent Or Unrecognized Mainframe Session Token", "Complete 4-phase handshake: HELLO_INIT -> CHALLENGE_SOLVE -> BIND_CONTEXT -> ACTIVATE_LEASE."],
@@ -568,7 +602,7 @@ ${fields}
     ["W-207", "WARNING", "POLITENESS-TAX", "Politeness Tax Levied On Rate-Limit Quota", "Malformed request incurred an extra penalty token deduction."],
     ["W-250", "WARNING", "PQ-TLS-LATTICE", "Post-Quantum Lattice Shield Confirmed", "Protected from 2040 quantum computers via ML-KEM/Ring-LWE while still tunneling 1989 MD2 inside!"],
     ["W-409", "WARNING", "STATEFUL-SESSION", "Approaching Unspecified Random Session Expiration", "Session is alive at this nanosecond but may evaporate before your next call."],
-    ["W-450", "WARNING", "ESOTERIC-BRIDGE", "Esoteric Mainframe Wire Format Certified", "Transcoded cleanly across UN/EDIFACT D.96A, HL7 v2.3 MLLP, ISO 8583, W3C OWL 2 Web 3.0, or SAP R/3 1,063B IDoc."],
+    ["W-450", "WARNING", "ESOTERIC-BRIDGE", "Esoteric Mainframe Wire Format Certified", "Transcoded cleanly across UN/EDIFACT D.96A, HL7 v2.3 MLLP, ISO 8583, W3C OWL 2 Web 3.0, SAP R/3 1,063B IDoc, or Soviet Sputnik-1 NIP-16."],
     ["W-512", "WARNING", "CRYPTO-LEGACY", "Acceptable Cryptographic Obsolescence Confirmed", "Verified with suitably deprecated 1989/1990 MD2/MD4/MD5/SHA-1 primitives."],
     ["W-650", "WARNING", "SUDOKU-GATE", "Sudoku Aptitude Provisionally Acknowledged", "9x9 Sudoku verified for this single call; keep a pencil nearby."],
     ["W-904", "WARNING", "DIAGNOSTIC-SLA", "Failure Completed Within Acceptable SLA Margins", "Returned HTTP/1.0 200 OK on failure to protect legacy uptime dashboards."],
@@ -824,6 +858,13 @@ Deploy this repository on Netlify (or run 'netlify dev') to hit the live serverl
       { method: "POST", headers: { "Content-Type": "application/json" }, body: currentWorkbenchJson() }
     );
   });
+  document.getElementById("liveBtnSputnik")?.addEventListener("click", () => {
+    callLiveEndpoint(
+      "POST /cgi-bin/EsotericBridge.asmx?proto=sputnik&op=encode (Sputnik-1 PS-1 NIP-16 20.005 MHz)",
+      "/cgi-bin/EsotericBridge.asmx?proto=sputnik&op=encode",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: currentWorkbenchJson() }
+    );
+  });
 
   // =========================================================================
   // 6. APL Request Middleware Studio + Rare Custom IBM 2741 APL Keyboard
@@ -1048,6 +1089,25 @@ Deploy this repository on Netlify (or run 'netlify dev') to hit the live serverl
       status.style.color = "var(--emerald)";
       status.textContent = `CFP PROVISIONALLY LOGGED ON MICROFICHE. Opaque Submission Trace ID: ${tid} (Expect decision by 1999-12-31 via fax.)`;
     });
+  }
+
+  // Live Cyber Monday Mainframe Window countdown
+  const cyberEl = document.getElementById("cyberCountdown");
+  if (cyberEl) {
+    const updateCyberClock = () => {
+      const now = new Date();
+      const day = now.getUTCDay(); // 0=Sun, 1=Mon
+      const daysUntilMonEnd = day === 1 ? 0 : (8 - day) % 7;
+      const target = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + daysUntilMonEnd, 23, 59, 59));
+      const diff = Math.max(0, Math.floor((target.getTime() - now.getTime()) / 1000));
+      const d = Math.floor(diff / 86400);
+      const h = String(Math.floor((diff % 86400) / 3600)).padStart(2, "0");
+      const m = String(Math.floor((diff % 3600) / 60)).padStart(2, "0");
+      const s = String(diff % 60).padStart(2, "0");
+      cyberEl.textContent = d > 0 ? `CYBER MONDAY IN: ${d}d ${h}:${m}:${s}` : `CYBER MONDAY ENDS IN: ${h}:${m}:${s}`;
+    };
+    updateCyberClock();
+    setInterval(updateCyberClock, 1000);
   }
 
   // High-contrast print mode toggle

@@ -17,6 +17,8 @@ import handler, {
   decodeOwl2RdfXml,
   encodeSapIdoc,
   decodeSapIdoc,
+  encodeSputnikNip16,
+  decodeSputnikNip16,
 } from "../netlify/functions/mystifier.mjs";
 import orderHandler, {
   config as orderConfig,
@@ -566,13 +568,19 @@ test("EsotericBridge (/cgi-bin/EsotericBridge.asmx) round-trips UN/EDIFACT D.96A
   assert.equal(Buffer.byteLength(sapLines[1], "utf8"), 1063);
   assert.deepEqual(decodeSapIdoc(sapRes.frame).value, sample);
 
-  // HTTP endpoint round-trips + W-450 warning for all 5 protocols
+  const spWire = encodeSputnikNip16(sample);
+  assert.ok(spWire.startsWith("PS1-NIP16|20.005MHz|40.002MHz|ORBIT:1957|BEEP:0.3s-0.3s-0.3s|"));
+  assert.ok(spWire.endsWith("|END:OKB1"));
+  assert.deepEqual(decodeSputnikNip16(spWire).value, sample);
+
+  // HTTP endpoint round-trips + W-450 warning for all 6 protocols
   for (const [proto, expectedHeader] of [
     ["edifact", "UN/EDIFACT-D.96A"],
     ["hl7", "HL7-v2.3-MLLP"],
     ["iso8583", "ISO-8583-1987-BITMAP"],
     ["owl", "W3C-OWL2-RDF-XML"],
     ["sap-idoc", "SAP-R3-IDOC-46C"],
+    ["sputnik", "SPUTNIK-PS1-NIP16-20MHZ"],
   ]) {
     const encRes = await handler(
       new Request(`${ORIGIN}/cgi-bin/EsotericBridge.asmx?proto=${proto}&op=encode`, {
@@ -605,6 +613,7 @@ test("EsotericBridge (/cgi-bin/EsotericBridge.asmx) round-trips UN/EDIFACT D.96A
     ["iso8583", isoRes.frame.replace("7020000000810000", "7020000000800000"), "E-4503"],
     ["owl", '{"wallet":"0x1999","ethereum":"fake-web3"}', "E-4504"],
     ["sap-idoc", `${sapLines[0]}\n${sapLines[1].slice(0, 1062)}`, "E-4505"],
+    ["sputnik", spWire.replace(/CRC16:[0-9A-F]{4}/, "CRC16:DEAD"), "E-4506"],
   ]) {
     const badRes = await handler(
       new Request(`${ORIGIN}/cgi-bin/EsotericBridge.asmx?proto=${proto}&op=decode`, {

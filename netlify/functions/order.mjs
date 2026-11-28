@@ -252,6 +252,11 @@ export const PROMO_CODES = {
     label: "Cyber Mainframe Extended CAB Rebate",
     discountFor: (subtotal) => (subtotal >= 10000 ? 1999 : Math.min(subtotal, 199)),
   },
+  CYBERMONDAY1999: {
+    code: "CYBERMONDAY1999",
+    label: "Cyber Monday Mainframe Rebate (Includes Complimentary Sputnik-1 20.005 MHz Sticker)",
+    discountFor: (subtotal) => (subtotal >= 10000 ? 2000 : Math.min(subtotal, 200)),
+  },
 };
 
 function jsonResponse(data, status = 200) {

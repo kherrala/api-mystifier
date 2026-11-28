@@ -579,6 +579,7 @@ const CATALOG = {
   "E-4503": ["ISO-8583-BITMAP", "ISO 8583 Financial MTI Or 64-Bit Primary Bitmap Desynchronization", "Send 4-digit MTI (0100) + 16-hex Primary Bitmap 7020000000810000 (bits 2,3,4,11,41,48) + exact LLVAR/LLLVAR prefixes."],
   "E-4504": ["W3C-OWL2-WEB3", "Semantic Web 3.0 OWL 2 DL Ontology Or Restriction Violation", "Bind xmlns:owl=\"http://www.w3.org/2002/07/owl#\", declare <owl:Ontology> and <owl:Restriction>, and avoid blockchain impostors."],
   "E-4505": ["SAP-R3-IDOC", "SAP R/3 EDI_DC40 (524B) Or EDI_DD40 (1,063B) Fixed-Width SDATA Fracture", "Right-pad EDI_DC40 to exact 524 bytes and every EDI_DD40 Z1MYST_FIELD record to exact 1,063 bytes (63B header + 1,000B SDATA)."],
+  "E-4506": ["SPUTNIK-NIP16", "Soviet NIP-16 Groundstation Telemetry Or Sputnik-1 20.005 MHz Pulse-Frame Collapse", "Send PS1-NIP16|20.005MHz|40.002MHz|ORBIT:1957|BEEP:0.3s-0.3s-0.3s|TELEM:<HEX>|CRC16:<4HEX>|END:OKB1."],
   "E-5001": ["SOAP-XML", "XML Prolog, DTD Ritual, Or 12-Namespace Non-Conformity", "Include <?xml version=\"1.0\"?>, <!DOCTYPE ... &corp;>, all 12 custom namespaces, WS-Addressing, ebXML 2.0, ESB RoutingSlip, Governance, Legacy, Audit, and RedundantAck."],
   "E-5002": ["SOAP-XML", "Alphabetical Or Non-Reverse Envelope Attribute Ordering", "Sort all 12 xmlns:* attributes on <soapenv:Envelope> strictly Z-to-A."],
   "E-5003": ["WS-SECURITY", "WS-Security Timestamp, Nonce Replay, Or Principal Fault", "Provide fresh Base64 wsse:Nonce, strict .000Z timestamps, and soapenv:mustUnderstand=\"1\"."],
@@ -1319,6 +1320,60 @@ export function decodeSapIdoc(input) {
   return { value: Object.fromEntries(entries) };
 }
 
+export function crc16Ccitt(buf) {
+  const bytes = Buffer.isBuffer(buf) ? buf : Buffer.from(buf);
+  let crc = 0xffff;
+  for (const b of bytes) {
+    crc ^= b << 8;
+    for (let i = 0; i < 8; i++) {
+      crc = crc & 0x8000 ? ((crc << 1) ^ 0x1021) & 0xffff : (crc << 1) & 0xffff;
+    }
+  }
+  return crc;
+}
+
+export function encodeSputnikNip16(val) {
+  const buf = Buffer.from(JSON.stringify(val), "utf8");
+  const hex = buf.toString("hex").toUpperCase();
+  const crc = crc16Ccitt(buf).toString(16).toUpperCase().padStart(4, "0");
+  return `PS1-NIP16|20.005MHz|40.002MHz|ORBIT:1957|BEEP:0.3s-0.3s-0.3s|TELEM:${hex}|CRC16:${crc}|END:OKB1`;
+}
+
+export function decodeSputnikNip16(input) {
+  const s = String(input || "").trim();
+  if (!s.startsWith("PS1-NIP16|20.005MHz|40.002MHz|ORBIT:1957|")) {
+    return { err: ["E-4506", "Missing mandatory Sputnik-1 / NIP-16 carrier header 'PS1-NIP16|20.005MHz|40.002MHz|ORBIT:1957|'."] };
+  }
+  if (!s.endsWith("|END:OKB1")) {
+    return { err: ["E-4506", "Missing mandatory Korolev OKB-1 telemetry terminator '|END:OKB1'."] };
+  }
+  const parts = s.split("|");
+  if (parts.length !== 8) {
+    return { err: ["E-4506", `Expected 8 pipe-delimited NIP-16 fields, got ${parts.length}.`] };
+  }
+  if (!parts[4].startsWith("BEEP:") || !parts[4].includes("0.3s")) {
+    return { err: ["E-4506", `Invalid Sputnik-1 pulse-width BEEP cadence '${parts[4]}' (require 0.3s).`] };
+  }
+  if (!parts[5].startsWith("TELEM:") || !parts[6].startsWith("CRC16:")) {
+    return { err: ["E-4506", "Missing TELEM:<HEX> or CRC16:<4HEX> segment."] };
+  }
+  const telemHex = parts[5].slice("TELEM:".length);
+  const crcHex = parts[6].slice("CRC16:".length);
+  if (telemHex.length % 2 !== 0 || !/^[0-9A-Fa-f]+$/.test(telemHex) || !/^[0-9A-Fa-f]{4}$/.test(crcHex)) {
+    return { err: ["E-4506", "Malformed TELEM hex payload or 4-hex CRC16 field."] };
+  }
+  const buf = Buffer.from(telemHex, "hex");
+  const actualCrc = crc16Ccitt(buf).toString(16).toUpperCase().padStart(4, "0");
+  if (crcHex.toUpperCase() !== actualCrc) {
+    return { err: ["E-4506", `Sputnik NIP-16 CRC-16-CCITT mismatch: declared ${crcHex}, actual ${actualCrc}.`] };
+  }
+  try {
+    return { value: JSON.parse(buf.toString("utf8")) };
+  } catch (e) {
+    return { err: ["E-4506", `Sputnik TELEM JSON invalid: ${e.message}`] };
+  }
+}
+
 async function handleEsotericBridge(req, url) {
   if (req.method !== "POST") {
     return opaqueFault("E-1002", "EsotericBridge transcoding requires HTTP POST.");
@@ -1341,6 +1396,10 @@ async function handleEsotericBridge(req, url) {
     "sap-idoc": ["SAP-R3-IDOC-46C", 'application/x-sap-idoc-flat; rel="46C"'],
     idoc: ["SAP-R3-IDOC-46C", 'application/x-sap-idoc-flat; rel="46C"'],
     sap: ["SAP-R3-IDOC-46C", 'application/x-sap-idoc-flat; rel="46C"'],
+    sputnik: ["SPUTNIK-PS1-NIP16-20MHZ", 'application/x-sputnik-nip16; freq="20.005MHz"'],
+    ps1: ["SPUTNIK-PS1-NIP16-20MHZ", 'application/x-sputnik-nip16; freq="20.005MHz"'],
+    nip16: ["SPUTNIK-PS1-NIP16-20MHZ", 'application/x-sputnik-nip16; freq="20.005MHz"'],
+    soviet: ["SPUTNIK-PS1-NIP16-20MHZ", 'application/x-sputnik-nip16; freq="20.005MHz"'],
   };
   const spec = protoMap[protoRaw];
   if (!spec) {
@@ -1368,6 +1427,8 @@ async function handleEsotericBridge(req, url) {
       outBuf = Buffer.from(res.frame, "utf8");
     } else if (canonicalName === "W3C-OWL2-RDF-XML") {
       outBuf = Buffer.from(encodeOwl2RdfXml(parsed), "utf8");
+    } else if (canonicalName === "SPUTNIK-PS1-NIP16-20MHZ") {
+      outBuf = Buffer.from(encodeSputnikNip16(parsed), "utf8");
     } else {
       const res = encodeSapIdoc(parsed);
       if (res.err) return opaqueFault(res.err[0], res.err[1], [], { "X-Esoteric-Protocol": canonicalName });
@@ -1396,6 +1457,8 @@ async function handleEsotericBridge(req, url) {
       dec = decodeIso8583(rawBuf.toString("utf8"));
     } else if (canonicalName === "W3C-OWL2-RDF-XML") {
       dec = decodeOwl2RdfXml(rawBuf.toString("utf8"));
+    } else if (canonicalName === "SPUTNIK-PS1-NIP16-20MHZ") {
+      dec = decodeSputnikNip16(rawBuf.toString("utf8"));
     } else {
       dec = decodeSapIdoc(rawBuf.toString("utf8"));
     }

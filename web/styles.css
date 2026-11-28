@@ -3618,6 +3618,218 @@ body.high-contrast-print {
 }
 
 /* ============================================================================
+   Cyber Monday Countdown, Enterprise Short Films Theater & Executive CTA Band
+   ============================================================================ */
+.bf-countdown {
+  display: inline-block;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 700;
+  color: #fde07a;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(253, 224, 122, 0.35);
+  padding: 2px 8px;
+  border-radius: var(--r-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.films-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(280px, 1fr);
+  gap: 24px;
+  align-items: stretch;
+}
+
+.film-stage-card {
+  background: var(--bay);
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--r-md);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.film-stage-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  background: var(--bay-header);
+  border-bottom: 1px solid var(--bay-border);
+  font-family: var(--mono);
+  font-size: 12.5px;
+  color: #fde07a;
+  font-weight: 700;
+}
+
+.film-canvas {
+  width: 100%;
+  height: auto;
+  display: block;
+  aspect-ratio: 16 / 9;
+  background: #061124;
+}
+
+.film-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 16px;
+  background: var(--bay-header);
+  border-top: 1px solid var(--bay-border);
+}
+
+.film-controls-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.film-timecode {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #e2ecfc;
+  font-variant-numeric: tabular-nums;
+}
+
+.film-playlist {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.film-btn {
+  text-align: left;
+  width: 100%;
+  padding: 16px 18px;
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  border-radius: var(--r-sm);
+  cursor: pointer;
+  transition: border-color var(--t-fast), background var(--t-fast);
+  font-family: var(--sans);
+  color: var(--ink);
+}
+
+.film-btn:hover {
+  border-color: var(--corp-blue);
+  background: var(--surface-hover);
+}
+
+.film-btn.active {
+  background: var(--navy);
+  border-color: var(--navy);
+  color: #ffffff;
+}
+
+.film-btn-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--corp-blue);
+  margin-bottom: 6px;
+}
+
+.film-btn.active .film-btn-meta {
+  color: #fde07a;
+}
+
+.film-btn-title {
+  display: block;
+  font-family: var(--display);
+  font-size: 16px;
+  font-weight: 800;
+  margin-bottom: 4px;
+}
+
+.film-btn-desc {
+  display: block;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--ink-muted);
+}
+
+.film-btn.active .film-btn-desc {
+  color: #d6e2f5;
+}
+
+.exec-cta-band {
+  background: var(--navy);
+  color: #ffffff;
+  border-top: 2px solid var(--navy-border);
+  padding: 64px 0;
+}
+
+.exec-cta-card {
+  background: var(--navy-mid);
+  border: 1.5px solid var(--navy-border);
+  border-radius: var(--r-md);
+  padding: 36px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(260px, 0.9fr);
+  gap: 32px;
+  align-items: center;
+}
+
+.exec-cta-card h2 {
+  font-family: var(--display);
+  font-size: clamp(26px, 3vw, 36px);
+  font-weight: 900;
+  line-height: 1.15;
+  margin: 0 0 12px;
+  color: #ffffff;
+}
+
+.exec-cta-card p {
+  margin: 0 0 22px;
+  color: #dbeafe;
+  font-size: 16px;
+  line-height: 1.6;
+}
+
+.exec-cta-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.exec-cta-box {
+  background: var(--navy-deep);
+  border: 1px solid var(--navy-border);
+  border-radius: var(--r-sm);
+  padding: 20px;
+}
+
+.exec-cta-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--navy-border);
+  font-family: var(--mono);
+  font-size: 12.5px;
+  color: #cbd5e1;
+}
+
+.exec-cta-row:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.exec-cta-row strong {
+  color: #fde07a;
+  text-align: right;
+}
+
+/* ============================================================================
    Responsive Breakpoints
    ============================================================================ */
 @media (max-width: 1120px) {
@@ -3683,6 +3895,8 @@ body.high-contrast-print {
   .order-layout,
   .config-layout,
   .cv-layout,
+  .films-layout,
+  .exec-cta-card,
   .spec-ledger,
   .legal-layout {
     grid-template-columns: 1fr;

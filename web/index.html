@@ -8,18 +8,19 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@700;800;900&family=JetBrains+Mono:wght@400;600;700&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=20261128l" />
+  <link rel="stylesheet" href="/styles.css?v=20261128p" />
 </head>
 <body>
-  <!-- Black Friday Cyber Mainframe Sale Event Bar -->
-  <div class="bf-banner" role="region" aria-label="Black Friday Enterprise Event">
+  <!-- Black Friday -> Cyber Monday Mainframe Sale Event Bar -->
+  <div class="bf-banner" role="region" aria-label="Black Friday and Cyber Monday Enterprise Event">
     <div class="container bf-banner-inner">
       <div class="bf-banner-copy">
-        <span class="bf-pill">BLACK FRIDAY MAINFRAME EVENT</span>
-        <span>Save <strong>$1,999</strong> on enterprise racks, certifications &amp; MystifierCare+™ + FREE Y2K Foil Sticker.</span>
-        <span class="bf-code">CODE: BLACKFRIDAY1999</span>
+        <span class="bf-pill">BLACK FRIDAY → CYBER MONDAY</span>
+        <span>Cyber Monday Mainframe Event: Save <strong>$2,000</strong> on $10k+ racks, certifications &amp; Care+™ + FREE Sputnik-1 20.005 MHz Foil Sticker.</span>
+        <span class="bf-code">CODE: CYBERMONDAY1999</span>
+        <span id="cyberCountdown" class="bf-countdown" aria-live="off">CYBER MONDAY WINDOW: 23:59:59</span>
       </div>
-      <a href="/configure.html" class="btn btn-gold btn-sm">Configure Custom Rack →</a>
+      <a href="/marketplace.html?promo=CYBERMONDAY1999#order-form" class="btn btn-gold btn-sm">Claim Cyber Monday Rebate →</a>
     </div>
   </div>
 
@@ -51,12 +52,13 @@
         </span>
       </a>
       <nav class="nav-links" aria-label="Primary Navigation">
+        <a href="/academy.html">Academy</a>
+        <a href="/services.html">Services</a>
         <a href="/trust.html">Trust Center</a>
         <a href="/marketplace.html">Store</a>
         <a href="/configure.html">Configure</a>
         <a href="/trainers.html">Trainers</a>
         <a href="/blog.html">Research (26)</a>
-        <a href="/legal.html">Legal</a>
         <a href="#live-api" class="nav-cta">
           <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
           Live Gateway
@@ -65,11 +67,11 @@
     </div>
     <nav class="mobile-subnav" aria-label="Mobile Navigation">
       <a href="/" class="active" aria-current="page">Home</a>
+      <a href="/academy.html">Academy</a>
+      <a href="/services.html">Services</a>
       <a href="/marketplace.html">Store</a>
       <a href="/configure.html">Configure</a>
-      <a href="/trainers.html">Trainers</a>
-      <a href="/blog.html">Research</a>
-      <a href="/legal.html">Legal</a>
+      <a href="/trust.html">Trust</a>
     </nav>
   </header>
 
@@ -177,6 +179,53 @@
           <div class="corp-logo-tile">
             <span class="corp-logo-name">AETHER GOV</span>
             <span class="corp-logo-sub">Form 88-B Mandate</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Enterprise Short Films Cinema Theater -->
+    <section id="short-films" class="section alt-bg">
+      <div class="container">
+        <div class="section-head">
+          <h2>Executive Short Films &amp; Orbital Telemetry Reels</h2>
+          <p>Watch three zero-dependency HTML5 Cinema reels—rendered live in your browser with synthesized Web Audio (including authentic 1000 Hz 0.3s Sputnik-1 NIP-16 carrier beeps).</p>
+        </div>
+
+        <div class="films-layout">
+          <div class="film-stage-card">
+            <div class="film-stage-head">
+              <span id="filmTitleDisplay">FILM 01: 3:14 AM — The Intern Who Used curl (00:24)</span>
+              <span id="filmTimecode" class="film-timecode">00:00 / 00:24</span>
+            </div>
+            <canvas id="filmCanvas" class="film-canvas" width="800" height="450" aria-label="API Mystifier interactive enterprise short film player"></canvas>
+            <div class="film-controls">
+              <div class="film-controls-left">
+                <button id="btnFilmPlay" class="btn btn-gold btn-sm" type="button">▶ Play Short Film</button>
+                <button id="btnFilmMute" class="btn btn-secondary btn-sm" type="button">Sound: On (Web Audio)</button>
+              </div>
+              <a href="/academy.html" class="mini-btn" style="text-decoration:none">Launch Interactive Labs →</a>
+            </div>
+          </div>
+
+          <div class="film-playlist" role="group" aria-label="Select an enterprise short film">
+            <button class="film-btn active" data-film-idx="0" type="button">
+              <span class="film-btn-meta"><span>REEL 01 · BOARDROOM DRAMA</span><span>00:24</span></span>
+              <span class="film-btn-title">3:14 AM — The Intern Who Used curl</span>
+              <span class="film-btn-desc">Witness a $14.2M consulting pipeline rescued from a 4-minute REST integration by engaging Cruelty Level 5.</span>
+            </button>
+
+            <button class="film-btn" data-film-idx="1" type="button">
+              <span class="film-btn-meta"><span>REEL 02 · ORBITAL TELEMETRY</span><span>00:22</span></span>
+              <span class="film-btn-title">PS-1 — 20.005 MHz Over Kouvola NIP-16</span>
+              <span class="film-btn-desc">Live radar sweep and synthesized 1000 Hz 0.3s pulse-width Sputnik-1 carrier framing with CRC-16-CCITT (<code>E-4506</code>).</span>
+            </button>
+
+            <button class="film-btn" data-film-idx="2" type="button">
+              <span class="film-btn-meta"><span>REEL 03 · WALLDORF &amp; W3C</span><span>00:20</span></span>
+              <span class="film-btn-title">1,063 Bytes Of Dignity — SAP R/3 &amp; OWL 2</span>
+              <span class="film-btn-desc">Greenbar fanfold 524B <code>EDI_DC40</code> / 1,063B <code>EDI_DD40</code> IDocs paired with true W3C Semantic Web 3.0 axioms.</span>
+            </button>
           </div>
         </div>
       </div>
@@ -555,7 +604,7 @@
       <div class="container">
         <div class="section-head">
           <h2>Enterprise Payload Transcoding Workbench</h2>
-          <p>Edit clean RFC 8259 JSON below and watch API Mystifier transcode it live into <code>JSN-99</code>, 12-namespace SOAP, Stacked BOM wire hex, <code>UN/EDIFACT D.96A</code>, <code>HL7 v2.3 MLLP</code>, <code>ISO 8583</code>, <code>W3C OWL 2</code> (Web 3.0), and <code>SAP R/3 IDoc</code> (1,063B).</p>
+          <p>Edit clean RFC 8259 JSON below and watch API Mystifier transcode it live into <code>JSN-99</code>, 12-namespace SOAP, Stacked BOM wire hex, <code>UN/EDIFACT D.96A</code>, <code>HL7 v2.3 MLLP</code>, <code>ISO 8583</code>, <code>W3C OWL 2</code> (Web 3.0), <code>SAP R/3 IDoc</code> (1,063B), and <code>Sputnik-1 PS-1 NIP-16</code> (20.005 MHz).</p>
         </div>
 
         <div class="playground-grid">
@@ -595,6 +644,7 @@
               <button class="tab" data-tab="iso8583" type="button">ISO 8583</button>
               <button class="tab" data-tab="owl" type="button">W3C OWL 2 (Web 3.0)</button>
               <button class="tab" data-tab="sapidoc" type="button">SAP IDoc 1063B</button>
+              <button class="tab" data-tab="sputnik" type="button">Sputnik PS-1 (20.005 MHz)</button>
             </div>
             <pre id="mystifyOutput" class="code-output"></pre>
             <div id="mystifyMeta" class="pane-foot"></div>
@@ -730,9 +780,10 @@
             <button id="liveBtnIso8583" class="mini-btn" type="button">10. Live ISO 8583 Bitmap</button>
             <button id="liveBtnOwl" class="mini-btn" type="button">11. Live W3C OWL 2 (Web 3.0)</button>
             <button id="liveBtnSapIdoc" class="mini-btn" type="button">12. Live SAP IDoc (1063B)</button>
+            <button id="liveBtnSputnik" class="mini-btn" type="button">13. Live Sputnik PS-1 (20.005 MHz)</button>
           </div>
           <pre id="liveApiOutput" class="code-output">Click any button above to fire a real HTTP request at this site's Netlify Function sample API.
-Try clicking #1 ("Direct GET /api/v1/items") -> observe HTTP 200 OK with ONLY an opaque X-Trace-Id -> then click #2 ("Lookup Last Trace ID") up to 4 times to watch live magnetic-tape archival. Or test #8–#12 to hit /cgi-bin/EsotericBridge.asmx live (UN/EDIFACT, HL7 v2.3, ISO 8583, W3C OWL 2, SAP R/3 IDoc).</pre>
+Try clicking #1 ("Direct GET /api/v1/items") -> observe HTTP 200 OK with ONLY an opaque X-Trace-Id -> then click #2 ("Lookup Last Trace ID") up to 4 times to watch live magnetic-tape archival. Or test #8–#13 to hit /cgi-bin/EsotericBridge.asmx live (UN/EDIFACT, HL7 v2.3, ISO 8583, W3C OWL 2, SAP R/3 IDoc, and Soviet Sputnik-1 NIP-16).</pre>
           <div id="liveApiFoot" class="pane-foot">Endpoints: /cgi-bin/GatewayServlet.asmx · /cgi-bin/EsotericBridge.asmx · /cgi-bin/SudokuGate.asmx · /cgi-bin/TraceOracle.asmx · /api/v1/*</div>
         </div>
       </div>
@@ -862,10 +913,10 @@ SUM ← +/⍳10
         </div>
 
         <div class="teaser-cta-bar">
-          <p><strong>15 GSA-eligible SKUs + Black Friday Event (Code: <code>BLACKFRIDAY1999</code>)</strong> — Build a custom rack with MystifierCare+™ or procure certified appliances, exams &amp; 4,800-page binders.</p>
+          <p><strong>15 GSA-eligible SKUs + Cyber Monday Event (Code: <code>CYBERMONDAY1999</code>)</strong> — Save $2,000 on $10k+ racks, certifications &amp; MystifierCare+™ or build a custom system.</p>
           <div style="display:flex;gap:10px;flex-wrap:wrap">
             <a href="/configure.html" class="btn btn-gold">Configure Custom System →</a>
-            <a href="/marketplace.html" class="btn btn-primary">Open Store (15 SKUs) →</a>
+            <a href="/marketplace.html?promo=CYBERMONDAY1999#order-form" class="btn btn-primary">Open Store w/ Cyber Monday →</a>
           </div>
         </div>
       </div>
@@ -1097,6 +1148,52 @@ cargo run --release --bin reference-client -- --proxy 127.0.0.1:8080</code></pre
         </div>
       </div>
     </section>
+
+    <!-- Executive Conversion Call-To-Action Band -->
+    <section id="executive-cta" class="exec-cta-band" aria-label="Executive Deployment Call To Action">
+      <div class="container">
+        <div class="exec-cta-card">
+          <div>
+            <h2>Stop 5-Minute REST Integrations Before Q4 Closes.</h2>
+            <p>
+              Deploy <strong>API Mystifier ESB/99</strong> today, train your middleware engineers in our
+              built-in 6-course interactive Academy (48 CBUs), or lock in Cyber Monday pricing with code
+              <code>CYBERMONDAY1999</code> for an instant <strong>$2,000</strong> Form 88-B rebate plus a
+              complimentary Sputnik-1 20.005 MHz Foil Sticker.
+            </p>
+            <div class="exec-cta-actions">
+              <a href="/configure.html" class="btn btn-gold">Configure Custom Rack →</a>
+              <a href="/academy.html" class="btn btn-secondary">Open Middleware Academy (6 Labs)</a>
+              <a href="/marketplace.html?promo=CYBERMONDAY1999#order-form" class="btn btn-secondary">Apply CYBERMONDAY1999</a>
+              <a href="/services.html" class="btn btn-secondary">Book 7-Phase Services</a>
+            </div>
+          </div>
+
+          <div class="exec-cta-box" aria-label="Cyber Monday Executive Summary">
+            <div class="exec-cta-row">
+              <span>CYBER MONDAY CODE</span>
+              <strong>CYBERMONDAY1999 (-$2,000)</strong>
+            </div>
+            <div class="exec-cta-row">
+              <span>BLACK FRIDAY CODE</span>
+              <strong>BLACKFRIDAY1999 (-$1,999)</strong>
+            </div>
+            <div class="exec-cta-row">
+              <span>ESOTERIC PROTOCOLS</span>
+              <strong>6 LIVE (INCL. SPUTNIK PS-1)</strong>
+            </div>
+            <div class="exec-cta-row">
+              <span>BUILT-IN ACADEMY</span>
+              <strong>6 COURSES · 48 CBUs</strong>
+            </div>
+            <div class="exec-cta-row">
+              <span>PROCUREMENT DESK</span>
+              <strong>NET-180 PO · FORM 88-B</strong>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
   </main>
 
   <!-- Fortune-500 4-Column Corporate Footer -->
@@ -1116,9 +1213,10 @@ cargo run --release --bin reference-client -- --proxy 127.0.0.1:8080</code></pre
         <div class="footer-col">
           <h4>Platform</h4>
           <ul>
+            <li><a href="#short-films">Executive Short Films (3)</a></li>
+            <li><a href="/academy.html">Middleware Academy (6 Labs)</a></li>
             <li><a href="#quadrant">1999 Synergy Quadrant</a></li>
             <li><a href="#quantum">Ring-LWE Quantum TLS</a></li>
-            <li><a href="#apl-middleware">APL Middleware Engine</a></li>
             <li><a href="#live-api">Live Netlify Gateway</a></li>
           </ul>
         </div>
@@ -1154,6 +1252,7 @@ cargo run --release --bin reference-client -- --proxy 127.0.0.1:8080</code></pre
     </div>
   </footer>
 
-  <script src="/app.js?v=20261128k"></script>
+  <script src="/app.js?v=20261128p"></script>
+  <script src="/films.js?v=20261128p"></script>
 </body>
 </html>

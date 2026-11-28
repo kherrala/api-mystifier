@@ -323,6 +323,14 @@ pub const DIAGNOSTIC_CATALOG: &[CatalogEntry] = &[
         confusing_explanation: "The submitted SAP IDoc flat file violated exact Release 4.6C record byte widths (524 bytes for EDI_DC40 control record; 1,063 bytes = 63B metadata + 1,000B SDATA for every EDI_DD40 segment) or omitted mandatory trailing space padding.",
         dubious_remediation: "Right-pad EDI_DC40 to exact 524 bytes and every EDI_DD40 Z1MYST_FIELD segment to exact 1,063 bytes before invoking RFC INBOUND_IDOC_PROCESS.",
     },
+    CatalogEntry {
+        code: "E-4506",
+        severity: DiagnosticSeverity::Error,
+        subsystem: "SPUTNIK-NIP16",
+        bureaucratic_title: "Soviet NIP-16 Groundstation Telemetry Or Sputnik-1 20.005 MHz Pulse-Frame Collapse",
+        confusing_explanation: "The orbital groundstation frame lacked the mandatory PS1-NIP16|20.005MHz|40.002MHz|ORBIT:1957| carrier preamble, failed 0.3s pulse-width BEEP cadence verification, suffered CRC-16-CCITT ionospheric corruption, or omitted |END:OKB1.",
+        dubious_remediation: "Transmit PS1-NIP16|20.005MHz|40.002MHz|ORBIT:1957|BEEP:0.3s-0.3s-0.3s|TELEM:<HEX>|CRC16:<4HEX>|END:OKB1 to Yevpatoria NIP-16.",
+    },
 
     // --- SOAP 1.1 / WS-Security / XML-DSig (E-5xxx) ---
     CatalogEntry {

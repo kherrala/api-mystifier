@@ -261,10 +261,14 @@
   const promoInputEl = document.getElementById("orderPromoCode");
   const promoStatusEl = document.getElementById("promoStatus");
   const discountRowEl = document.getElementById("cartDiscountRow");
+  const discountLabelEl = document.getElementById("cartDiscountLabel");
   const discountValEl = document.getElementById("cartDiscount");
 
   function calcPromoDiscount(code, subtotal) {
     if (subtotal <= 0) return 0;
+    if (code === "CYBERMONDAY1999") {
+      return subtotal >= 10000 ? 2000 : Math.min(subtotal, 200);
+    }
     if (code === "BLACKFRIDAY1999" || code === "CYBERMAINFRAME") {
       return subtotal >= 10000 ? 1999 : Math.min(subtotal, 199);
     }
@@ -313,6 +317,12 @@
     if (discountRowEl && discountValEl) {
       if (discount > 0) {
         discountRowEl.style.display = "flex";
+        if (discountLabelEl) {
+          discountLabelEl.textContent =
+            activePromoCode === "CYBERMONDAY1999"
+              ? "Cyber Monday Rebate (CYBERMONDAY1999)"
+              : `Black Friday Rebate (${activePromoCode})`;
+        }
         discountValEl.textContent = `-$${discount.toLocaleString("en-US")}`;
       } else {
         discountRowEl.style.display = "none";
@@ -433,11 +443,17 @@
     const code = String(rawCode || "").trim().toUpperCase();
     if (!code) {
       activePromoCode = "";
-      if (promoStatusEl) promoStatusEl.innerHTML = "Use <code>BLACKFRIDAY1999</code> for -$1,999 ($10k+ POs) or -$199.";
+      if (promoStatusEl) promoStatusEl.innerHTML = "Use <code>CYBERMONDAY1999</code> for -$2,000 ($10k+ POs) or -$200, or <code>BLACKFRIDAY1999</code> for -$1,999.";
       renderCart();
       return;
     }
-    if (code === "BLACKFRIDAY1999" || code === "CYBERMAINFRAME") {
+    if (code === "CYBERMONDAY1999") {
+      activePromoCode = code;
+      if (promoInputEl) promoInputEl.value = code;
+      if (promoStatusEl) {
+        promoStatusEl.innerHTML = `<strong style="color:#0f5132">Applied CYBERMONDAY1999:</strong> Cyber Monday rebate (-$2,000 on $10k+ POs / -$200 under $10k) + FREE Sputnik-1 20.005 MHz Foil Sticker.`;
+      }
+    } else if (code === "BLACKFRIDAY1999" || code === "CYBERMAINFRAME") {
       activePromoCode = code;
       if (promoInputEl) promoInputEl.value = code;
       if (promoStatusEl) {
@@ -446,7 +462,7 @@
     } else {
       activePromoCode = "";
       if (promoStatusEl) {
-        promoStatusEl.innerHTML = `<strong style="color:#b91c1c">Rejected (E-4002):</strong> Unknown promo code '${code}'. Try <code>BLACKFRIDAY1999</code>.`;
+        promoStatusEl.innerHTML = `<strong style="color:#b91c1c">Rejected (E-4002):</strong> Unknown promo code '${code}'. Try <code>CYBERMONDAY1999</code> or <code>BLACKFRIDAY1999</code>.`;
       }
     }
     renderCart();

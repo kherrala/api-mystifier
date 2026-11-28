@@ -29,8 +29,8 @@ use crate::crypto::{base64_encode, hex_encode_upper, md2, md4, md5};
 use crate::encoding::{decode_cursed_request, encode_cursed_response, resolve_active_mode};
 use crate::esoteric_wire::{
     decode_edifact, decode_hl7_mllp, decode_iso8583, decode_owl2_rdf_xml, decode_sap_idoc,
-    encode_edifact, encode_hl7_mllp, encode_iso8583, encode_owl2_rdf_xml, encode_sap_idoc,
-    EsotericProtocol,
+    decode_sputnik_nip16, encode_edifact, encode_hl7_mllp, encode_iso8583, encode_owl2_rdf_xml,
+    encode_sap_idoc, encode_sputnik_nip16, EsotericProtocol,
 };
 use crate::pqtls::{validate_edge_pqc_policy, PqTlsStream};
 use crate::protocol::{
@@ -1427,6 +1427,7 @@ fn handle_esoteric_bridge<S: Write>(
                     return;
                 }
             },
+            EsotericProtocol::SputnikNip16 => encode_sputnik_nip16(&val).into_bytes(),
         };
 
         let md4_hex = hex_encode_upper(&md4(&wire_bytes));
@@ -1472,6 +1473,13 @@ fn handle_esoteric_bridge<S: Write>(
                 Err(_) => Err((
                     "E-4505",
                     "SAP IDoc flat-file payload is not valid UTF-8/ASCII.".to_string(),
+                )),
+            },
+            EsotericProtocol::SputnikNip16 => match std::str::from_utf8(&req.body) {
+                Ok(s) => decode_sputnik_nip16(s),
+                Err(_) => Err((
+                    "E-4506",
+                    "Sputnik NIP-16 telemetry frame is not valid ASCII/UTF-8.".to_string(),
                 )),
             },
         };
