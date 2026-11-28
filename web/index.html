@@ -45,7 +45,8 @@
       </a>
       <nav class="nav-links">
         <a href="#features">Torture Stack</a>
-        <a href="#playground">Live Mystifier</a>
+        <a href="#live-api">Live Netlify API</a>
+        <a href="#playground">Mystifier</a>
         <a href="#sudoku-demo">Sudoku Gate</a>
         <a href="#oracle-demo">Trace Oracle</a>
         <a href="#reference">Local Demo</a>
@@ -78,8 +79,8 @@
             4-phase randomly expiring sessions, and a mandatory 9×9 Sudoku gate.
           </p>
           <div class="hero-actions">
-            <a href="#playground" class="btn btn-primary">⚡ MYSTIFY A PAYLOAD LIVE</a>
-            <a href="#reference" class="btn btn-secondary">▶ RUN LOCAL REFERENCE DEMO</a>
+            <a href="#live-api" class="btn btn-primary">🚀 HIT LIVE NETLIFY SAMPLE API</a>
+            <a href="#playground" class="btn btn-secondary">⚡ MYSTIFY A PAYLOAD</a>
           </div>
           <div class="hero-stats">
             <div class="stat">
@@ -375,6 +376,38 @@
               <tbody id="catalogBody"></tbody>
             </table>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Live Netlify Serverless Sample API Console -->
+    <section id="live-api" class="section">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-tag">LIVE DEPLOYED NETLIFY FUNCTIONS API</div>
+          <h2>Fire Real Requests At The Live Sample API Right Now</h2>
+          <p>
+            This Netlify deployment hosts a live serverless instance of the API Mystifier gateway at
+            <code>/cgi-bin/GatewayServlet.asmx</code>, <code>/cgi-bin/SudokuGate.asmx</code>,
+            and <code>/cgi-bin/TraceOracle.asmx</code>. Click below to make real live HTTP calls!
+          </p>
+        </div>
+
+        <div class="pane">
+          <div class="pane-head">
+            <span>LIVE NETLIFY ENDPOINT RUNNER (REAL FETCH CALLS TO THIS SITE)</span>
+            <span id="liveApiStatus" style="color: var(--emerald)">READY</span>
+          </div>
+          <div class="sabotage-buttons">
+            <button id="liveBtnDirectRest" class="sab-btn" type="button">1. Call Direct GET /api/v1/items (Opaque Fault)</button>
+            <button id="liveBtnLookup" class="btn btn-primary btn-sm" type="button">2. Lookup Last Trace ID (POST TraceOracle)</button>
+            <button id="liveBtnSudoku" class="btn btn-secondary btn-sm" type="button">3. Fetch Live 9×9 Sudoku (POST SudokuGate)</button>
+            <button id="liveBtnWsdl" class="btn btn-secondary btn-sm" type="button">4. Fetch Live WSDL 1.1 (?WSDL)</button>
+            <button id="liveBtnCatalog" class="btn btn-secondary btn-sm" type="button">5. Dump Live Error Catalog (POST)</button>
+          </div>
+          <pre id="liveApiOutput" class="code-output">Click any button above to fire a real HTTP request at this site's Netlify Function sample API!
+Try clicking #1 ("Call Direct GET /api/v1/items") -> observe HTTP 200 OK with ONLY an opaque X-Trace-Id -> then click #2 ("Lookup Last Trace ID") up to 4 times to watch live magnetic-tape archival!</pre>
+          <div id="liveApiFoot" class="pane-foot">Endpoints: /cgi-bin/GatewayServlet.asmx • /cgi-bin/SudokuGate.asmx • /cgi-bin/TraceOracle.asmx • /api/v1/*</div>
         </div>
       </div>
     </section>

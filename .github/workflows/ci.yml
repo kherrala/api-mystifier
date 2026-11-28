@@ -34,3 +34,5 @@ jobs:
           node-version: "22"
       - name: Validate web assets & JS syntax
         run: make web-check
+      - name: Run Netlify serverless sample API tests
+        run: make netlify-test

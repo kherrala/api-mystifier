@@ -466,6 +466,92 @@ X-Lookups-Remaining: ${rec.remaining}
 </myst:TraceOracleReport>`;
   });
 
+  // =========================================================================
+  // 5. Live Netlify Serverless Sample API Runner (Real fetch() calls!)
+  // =========================================================================
+  let lastLiveTraceId = "";
+  const liveOut = document.getElementById("liveApiOutput");
+  const liveStatus = document.getElementById("liveApiStatus");
+
+  async function callLiveEndpoint(label, url, options = {}) {
+    liveStatus.textContent = `CALLING ${label}...`;
+    try {
+      const resp = await fetch(url, options);
+      const body = await resp.text();
+      const interestingHeaders = [
+        "content-type",
+        "x-enterprise-fault",
+        "x-trace-id",
+        "x-primary-error-code",
+        "x-warning-codes",
+        "x-lookups-remaining",
+        "x-sudoku-challenge-id",
+        "x-powered-by",
+      ];
+      const hdrLines = interestingHeaders
+        .map((h) => [h, resp.headers.get(h)])
+        .filter(([, v]) => v !== null)
+        .map(([k, v]) => `${k}: ${v}`)
+        .join("\n");
+
+      const tid = resp.headers.get("x-trace-id");
+      if (tid) lastLiveTraceId = tid;
+
+      // Detect if running under a plain static server (e.g. python3 -m http.server) without Netlify Functions
+      if (body.trim().startsWith("<!DOCTYPE html>")) {
+        liveStatus.textContent = "LOCAL STATIC MODE (NO NETLIFY FUNCTIONS)";
+        liveOut.textContent =
+`Heads up: '${url}' returned static HTML because you are previewing web/ locally without Netlify Functions.
+Deploy this repository on Netlify (or run 'netlify dev') to hit the live serverless sample API at:
+  • GET  /api/v1/items
+  • POST /cgi-bin/TraceOracle.asmx?op=LookupTrace
+  • POST /cgi-bin/TraceOracle.asmx?op=ListCatalog
+  • POST /cgi-bin/SudokuGate.asmx?op=NewPuzzle
+  • GET  /cgi-bin/GatewayServlet.asmx?WSDL`;
+        return;
+      }
+
+      liveStatus.textContent = `HTTP ${resp.status} OK (${body.length} bytes)`;
+      liveOut.textContent = `=== ${label} ===\nHTTP ${resp.status}\n${hdrLines}\n\n${body}`;
+    } catch (err) {
+      liveStatus.textContent = "NETWORK ERROR";
+      liveOut.textContent = `Live API call failed: ${err.message}`;
+    }
+  }
+
+  document.getElementById("liveBtnDirectRest").addEventListener("click", () => {
+    callLiveEndpoint("GET /api/v1/items (Direct REST — Forbidden!)", "/api/v1/items", { method: "GET" });
+  });
+  document.getElementById("liveBtnLookup").addEventListener("click", () => {
+    if (!lastLiveTraceId) {
+      liveOut.textContent = "Click '1. Call Direct GET /api/v1/items' first to generate a real live Trace ID!";
+      return;
+    }
+    callLiveEndpoint(
+      `POST /cgi-bin/TraceOracle.asmx?op=LookupTrace (${lastLiveTraceId})`,
+      "/cgi-bin/TraceOracle.asmx?op=LookupTrace",
+      {
+        method: "POST",
+        headers: { "X-Trace-Id": lastLiveTraceId, "X-Oracle-Format": "LEGACY-XML" },
+      }
+    );
+  });
+  document.getElementById("liveBtnSudoku").addEventListener("click", () => {
+    callLiveEndpoint(
+      "POST /cgi-bin/SudokuGate.asmx?op=NewPuzzle",
+      "/cgi-bin/SudokuGate.asmx?op=NewPuzzle",
+      { method: "POST", headers: { "X-Client-Identity": "NETLIFY-WEB-VISITOR" } }
+    );
+  });
+  document.getElementById("liveBtnWsdl").addEventListener("click", () => {
+    callLiveEndpoint("GET /cgi-bin/GatewayServlet.asmx?WSDL", "/cgi-bin/GatewayServlet.asmx?WSDL");
+  });
+  document.getElementById("liveBtnCatalog").addEventListener("click", () => {
+    callLiveEndpoint("POST /cgi-bin/TraceOracle.asmx?op=ListCatalog", "/cgi-bin/TraceOracle.asmx?op=ListCatalog", {
+      method: "POST",
+    });
+  });
+
   // CRT Scanline toggle
   document.getElementById("btnToggleCrt").addEventListener("click", () => {
     document.body.classList.toggle("crt-on");

@@ -65,18 +65,21 @@ cargo test
 
 ---
 
-## Netlify Website Deployment (`netlify.toml` + `web/`)
+## Netlify Website & Live Serverless Sample API (`netlify.toml` + `web/` + `netlify/functions/`)
 
-The repository includes a static, zero-build-step high-energy marketing & interactive playground website in [`web/`](web/index.html) configured via [`netlify.toml`](netlify.toml):
+The repository deploys BOTH the high-energy marketing/playground site (`web/`) AND a **live, zero-dependency serverless Sample API** (`netlify/functions/mystifier.mjs`) directly on Netlify via [`netlify.toml`](netlify.toml):
 - **Publish directory**: `web`
-- **Build command**: *(none required — deploys in seconds directly from your private Git repo!)*
-- **Interactive Browser Playgrounds**:
-  - Live **JSON → `JSN-99` + 12-Namespace SOAP + Stacked BOM Hex Dump** transcoder
-  - **Cruelty Level 1–5 ROI Calculator**
-  - Live **9×9 Sudoku Proof-of-Humanity Gate** generator & Penitent auto-solver
-  - Live **Opaque Trace Oracle Simulator** with 3-lookup magnetic-tape archival countdown & searchable Error/Warning Catalog
+- **Functions directory**: `netlify/functions` (zero `npm install` required!)
+- **Live Netlify Sample API Endpoints**:
+  - `GET  /cgi-bin/GatewayServlet.asmx?WSDL` — Live WSDL 1.1 contract
+  - `POST /cgi-bin/GatewayServlet.asmx` — 4-phase stateful handshake & inverted read calls
+  - `GET  /cgi-bin/GatewayServlet.asmx` — Inverted write calls (smuggle wire bytes in `X-Get-Write-Body-Base64` to work around Netlify Edge stripping raw `GET` bodies!)
+  - `POST /cgi-bin/SudokuGate.asmx?op=NewPuzzle` — Live randomized 9×9 Sudoku Proof-of-Humanity generator
+  - `POST /cgi-bin/TraceOracle.asmx?op=LookupTrace` & `?op=ListCatalog` — Live opaque Trace-ID lookup & catalog
+  - `ANY  /api/*` — Rejects direct REST access with an opaque Trace ID (`E-1003`)
 
-To preview locally without Netlify CLI:
+Run the automated Netlify sample API test suite locally:
 ```bash
-python3 -m http.server 3000 --directory web
+make web-check
+make netlify-test
 ```

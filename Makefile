@@ -17,7 +17,7 @@ TRACE_ID     ?=
 .PHONY: help build release check test fmt clippy clean \
         demo run-upstream run-proxy run-client \
         sudoku catalog lookup-trace sabotage \
-        web-serve web-check netlify-preview netlify-prod
+        web-serve web-check netlify-test netlify-dev netlify-preview netlify-prod
 
 help: ## Show this help message
 	@echo "API Mystifier v1.999.0 — Common Tasks"
@@ -112,12 +112,19 @@ sabotage: ## Send a sabotaged request (override SABOTAGE=bad-sudoku|standard-jso
 # Netlify Website Tasks
 # ---------------------------------------------------------------------------
 
-web-check: ## Validate Netlify config and JavaScript syntax in web/
+web-check: ## Validate Netlify config, website JS, and Netlify Function syntax
 	node --check web/app.js
+	node --check netlify/functions/mystifier.mjs
 	@test -f netlify.toml && test -f web/index.html && test -f web/styles.css
-	@echo "Netlify static site (web/) validated OK."
+	@echo "Netlify static site (web/) and serverless function validated OK."
 
-web-serve: ## Preview the Netlify site locally at http://127.0.0.1:WEB_PORT
+netlify-test: ## Run automated Node end-to-end tests for the Netlify serverless sample API
+	node --test netlify/functions/mystifier.test.mjs
+
+netlify-dev: ## Run Netlify site + live serverless sample API locally (requires netlify CLI)
+	netlify dev
+
+web-serve: ## Preview the static Netlify site locally at http://127.0.0.1:WEB_PORT
 	@echo "Serving web/ on http://127.0.0.1:$(WEB_PORT) (Ctrl+C to stop)"
 	python3 -m http.server $(WEB_PORT) --directory web
 

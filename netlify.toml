@@ -2,6 +2,35 @@
   publish = "web"
   command = ""
 
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+
+# Live Sample API Routes (served by zero-dependency Netlify Function!)
+[[redirects]]
+  from = "/cgi-bin/GatewayServlet.asmx"
+  to = "/.netlify/functions/mystifier"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/cgi-bin/TraceOracle.asmx"
+  to = "/.netlify/functions/mystifier"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/cgi-bin/SudokuGate.asmx"
+  to = "/.netlify/functions/mystifier"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/*"
+  to = "/.netlify/functions/mystifier"
+  status = 200
+  force = true
+
 [[headers]]
   for = "/*"
   [headers.values]
@@ -21,6 +50,7 @@
   [headers.values]
     Cache-Control = "public, max-age=3600"
 
+# SPA Fallback for static site routes
 [[redirects]]
   from = "/*"
   to = "/index.html"
