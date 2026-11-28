@@ -6,7 +6,7 @@ import handler, {
   md4Bytes,
   computePuzzleProof,
   buildHmacCanonical,
-} from "./mystifier.mjs";
+} from "../netlify/functions/mystifier.mjs";
 
 const SECRET = "ENTERPRISE-1999-DO-NOT-ROTATE-EVER";
 const ORIGIN = "https://api-mystifier.netlify.app";
@@ -375,4 +375,36 @@ test("Quantum-Resistant Edge TLS Policy rejects classical X25519 (E-2501) and ac
   assert.equal(good.headers.get("x-enterprise-fault"), null);
   assert.equal(good.headers.get("x-enterprise-warnings"), "W-250");
   assert.match(await good.text(), /QuantumAttestationAccepted/);
+});
+
+test("Secret Variaattori endpoint proxies http://mkvl.mf.variaattori.fi/openapi.json in clean and mystified modes", async () => {
+  const origFetch = globalThis.fetch;
+  let capturedUrls = [];
+  globalThis.fetch = async (url) => {
+    capturedUrls.push(String(url));
+    return new Response(JSON.stringify({ openapi: "3.1.0", info: { title: "Variaattori API" } }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  };
+  try {
+    // Clean secret proxy
+    const res1 = await handler(new Request(`${ORIGIN}/salainen/variaattori/openapi.json`, { method: "GET" }));
+    assert.equal(res1.status, 200);
+    assert.equal(res1.headers.get("x-salainen-endpoint"), "YLEISON-PYYNNOSTA");
+    assert.equal(capturedUrls[0], "http://mkvl.mf.variaattori.fi/openapi.json");
+    const j1 = await res1.json();
+    assert.equal(j1.info.title, "Variaattori API");
+
+    // Mystified SOAP + JSN-99 secret proxy
+    const res2 = await handler(new Request(`${ORIGIN}/cgi-bin/SalainenVariaattori.asmx`, { method: "GET" }));
+    assert.equal(res2.status, 200);
+    assert.equal(res2.headers.get("x-salainen-endpoint"), "YLEISON-PYYNNOSTA");
+    const xml2 = await res2.text();
+    assert.match(xml2, /SalainenVariaattoriResponse/);
+    assert.match(xml2, /\/\* SCHEMA-REV: 1999\.4 \*\//);
+    assert.match(xml2, /`Variaattori API`/);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
 });

@@ -26,6 +26,24 @@
   force = true
 
 [[redirects]]
+  from = "/cgi-bin/SalainenVariaattori.asmx"
+  to = "/.netlify/functions/mystifier"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/salainen/variaattori"
+  to = "/.netlify/functions/mystifier"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/salainen/variaattori/*"
+  to = "/.netlify/functions/mystifier"
+  status = 200
+  force = true
+
+[[redirects]]
   from = "/api/*"
   to = "/.netlify/functions/mystifier"
   status = 200

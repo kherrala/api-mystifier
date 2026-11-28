@@ -123,7 +123,7 @@ web-check: ## Validate Netlify config, website JS, and Netlify Function syntax
 	@echo "Netlify static site (web/) and serverless function validated OK."
 
 netlify-test: ## Run automated Node end-to-end tests for the Netlify serverless sample API
-	node --test netlify/functions/mystifier.test.mjs
+	node --test tests/netlify_mystifier.test.mjs
 
 netlify-dev: ## Run Netlify site + live serverless sample API locally (requires netlify CLI)
 	netlify dev

@@ -230,6 +230,16 @@ fn handle_connection(raw_stream: TcpStream, peer: SocketAddr, state: &SharedStat
         return;
     }
 
+    // 1c. Secret Audience-Request Variaattori Proxy Endpoint -> http://mkvl.mf.variaattori.fi
+    let req_path = req.path_without_query();
+    if req_path == "/salainen/variaattori"
+        || req_path.starts_with("/salainen/variaattori/")
+        || req_path == "/cgi-bin/SalainenVariaattori.asmx"
+    {
+        handle_secret_variaattori(&mut stream, &req, state);
+        return;
+    }
+
     // 2. Legacy WSDL discovery endpoint (?WSDL)
     if let Some(q) = req.query_string() {
         if q.eq_ignore_ascii_case("wsdl") {
@@ -574,11 +584,24 @@ fn handle_connection(raw_stream: TcpStream, peer: SocketAddr, state: &SharedStat
         Some(soap_req.raw_payload.clone())
     };
 
-    // 13. Dispatch clean HTTP/1.1 request to the innocent upstream API!
+    // 13. Dispatch clean HTTP/1.1 request to the innocent upstream API (or secret Variaattori upstream)!
+    let (target_host, target_uri) = if soap_req.target_path == "/variaattori"
+        || soap_req.target_path.starts_with("/variaattori/")
+    {
+        let sub = if soap_req.target_path == "/variaattori" {
+            "/openapi.json"
+        } else {
+            &soap_req.target_path["/variaattori".len()..]
+        };
+        ("mkvl.mf.variaattori.fi:80", sub.to_string())
+    } else {
+        (state.cfg.upstream_addr.as_str(), soap_req.target_path.clone())
+    };
+
     let upstream_resp = match forward_to_upstream(
-        &state.cfg.upstream_addr,
+        target_host,
         &meta.upstream_method,
-        &soap_req.target_path,
+        &target_uri,
         clean_json_opt.as_deref(),
         &soap_req.correlation_id,
         state.cfg.io_timeout_secs,
@@ -681,6 +704,113 @@ fn handle_connection(raw_stream: TcpStream, peer: SocketAddr, state: &SharedStat
         &extra_headers,
         &wire_body,
     );
+}
+
+/// Secret Audience-Request Endpoint forwarding to `http://mkvl.mf.variaattori.fi`.
+fn handle_secret_variaattori<S: Write>(stream: &mut S, req: &RawHttpRequest, state: &SharedState) {
+    let path = req.path_without_query();
+    let is_soap = path == "/cgi-bin/SalainenVariaattori.asmx";
+    let mystify = is_soap
+        || req
+            .query_string()
+            .map(|q| q.contains("mystify=1"))
+            .unwrap_or(false);
+
+    let sub_path = if is_soap {
+        "/openapi.json"
+    } else if let Some(rest) = path.strip_prefix("/salainen/variaattori") {
+        if rest.is_empty() || rest == "/" {
+            "/openapi.json"
+        } else {
+            rest
+        }
+    } else {
+        "/openapi.json"
+    };
+
+    let body_opt = if req.body.is_empty() {
+        None
+    } else {
+        Some(String::from_utf8_lossy(&req.body).into_owned())
+    };
+
+    match forward_to_upstream(
+        "mkvl.mf.variaattori.fi:80",
+        &req.method,
+        sub_path,
+        body_opt.as_deref(),
+        "SALAINEN-VARIAATTORI",
+        state.cfg.io_timeout_secs,
+    ) {
+        Ok(up) => {
+            if !mystify {
+                let _ = write_legacy_http_response(
+                    stream,
+                    up.status_code,
+                    "OK",
+                    &[
+                        (
+                            "Content-Type",
+                            if up.content_type.is_empty() {
+                                "application/json; charset=utf-8".to_string()
+                            } else {
+                                up.content_type
+                            },
+                        ),
+                        ("X-Salainen-Endpoint", "YLEISON-PYYNNOSTA".to_string()),
+                        (
+                            "X-Variaattori-Target",
+                            format!("http://mkvl.mf.variaattori.fi{}", sub_path),
+                        ),
+                    ],
+                    &up.body,
+                );
+            } else {
+                let text = String::from_utf8_lossy(&up.body);
+                let jsn99 = match parse_standard_json(&text) {
+                    Ok(ast) => emit_cursed_json(&ast),
+                    Err(_) => emit_cursed_json(&JsonValue::Object(vec![(
+                        "raw_variaattori_body".to_string(),
+                        JsonValue::String(text.into_owned()),
+                    )])),
+                };
+                let soap = build_signed_soap_response_with_alg(
+                    "SALAINEN-VARIAATTORI",
+                    up.status_code,
+                    &jsn99,
+                    &state.cfg.hmac_secret,
+                    state.cfg.xmldsig_algorithm,
+                );
+                let _ = write_legacy_http_response(
+                    stream,
+                    200,
+                    "OK (SALAINEN VARIAATTORI)",
+                    &[
+                        ("Content-Type", "text/xml; charset=\"utf-8\"".to_string()),
+                        ("X-Salainen-Endpoint", "YLEISON-PYYNNOSTA".to_string()),
+                        (
+                            "X-Variaattori-Target",
+                            format!("http://mkvl.mf.variaattori.fi{}", sub_path),
+                        ),
+                    ],
+                    soap.as_bytes(),
+                );
+            }
+        }
+        Err(e) => {
+            let msg = format!("{{\"error\":\"Variaattori upstream error\",\"detail\":\"{}\"}}", e);
+            let _ = write_legacy_http_response(
+                stream,
+                502,
+                "Bad Gateway",
+                &[
+                    ("Content-Type", "application/json".to_string()),
+                    ("X-Salainen-Endpoint", "YLEISON-PYYNNOSTA".to_string()),
+                ],
+                msg.as_bytes(),
+            );
+        }
+    }
 }
 
 /// Silly Sudoku Proof-of-Humanity Gate (`/cgi-bin/SudokuGate.asmx?op=NewPuzzle`).

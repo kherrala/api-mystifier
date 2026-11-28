@@ -13,6 +13,7 @@
 import crypto from "node:crypto";
 
 const SECRET = process.env.MYSTIFIER_HMAC_SECRET || "ENTERPRISE-1999-DO-NOT-ROTATE-EVER";
+const VARIAATTORI_UPSTREAM = process.env.VARIAATTORI_UPSTREAM || "http://mkvl.mf.variaattori.fi";
 const REQUIRED_SOAP_ACTION = '"urn:enterprise:mystifier:v1999#Invoke"';
 const REQUIRED_PLEDGE = "I-ACCEPT-ARBITRARY-EXPIRATION";
 const REQUIRED_CIPHER_SUITE = "COBOL-CFB-99";
@@ -815,6 +816,103 @@ function exclusiveC14n(xml) {
 }
 
 // ============================================================================
+// Secret Audience-Request Proxy -> http://mkvl.mf.variaattori.fi
+// ============================================================================
+
+async function proxyToVariaattori(method, upstreamPath, searchParams, reqBody, contentType, mystify) {
+  const cleanPath = upstreamPath && upstreamPath !== "/" ? upstreamPath : "/openapi.json";
+  const fwdParams = new URLSearchParams(searchParams);
+  fwdParams.delete("mystify");
+  fwdParams.delete("target");
+  const qs = fwdParams.toString();
+  const targetUrl = `${VARIAATTORI_UPSTREAM}${cleanPath.startsWith("/") ? cleanPath : "/" + cleanPath}${qs ? "?" + qs : ""}`;
+
+  const fetchOpts = {
+    method,
+    headers: {
+      Accept: "application/json, */*",
+      "User-Agent": "API-Mystifier-Salainen-Variaattori/1.999.0",
+    },
+    signal: AbortSignal.timeout(8000),
+  };
+  if (method !== "GET" && method !== "HEAD" && reqBody && reqBody.length > 0) {
+    fetchOpts.body = reqBody;
+    if (contentType) fetchOpts.headers["Content-Type"] = contentType;
+  }
+
+  let upstreamRes;
+  try {
+    upstreamRes = await fetch(targetUrl, fetchOpts);
+  } catch (err) {
+    return new Response(
+      JSON.stringify({
+        error: "Variaattori upstream unreachable",
+        target: targetUrl,
+        detail: err?.message || String(err),
+      }),
+      {
+        status: 502,
+        headers: {
+          "Content-Type": "application/json; charset=utf-8",
+          "X-Salainen-Endpoint": "YLEISON-PYYNNOSTA",
+          "X-Variaattori-Target": targetUrl,
+        },
+      }
+    );
+  }
+
+  const rawBuf = Buffer.from(await upstreamRes.arrayBuffer());
+  const upCt = upstreamRes.headers.get("content-type") || "application/json; charset=utf-8";
+
+  if (!mystify) {
+    return new Response(rawBuf, {
+      status: upstreamRes.status,
+      headers: {
+        "Content-Type": upCt,
+        "X-Salainen-Endpoint": "YLEISON-PYYNNOSTA",
+        "X-Variaattori-Target": targetUrl,
+        "X-Powered-By": "API-Mystifier-Salainen-Variaattori/1.999.0",
+        "Access-Control-Allow-Origin": "*",
+      },
+    });
+  }
+
+  // Mystified SOAP + JSN-99 mode!
+  let parsed = null;
+  try {
+    parsed = JSON.parse(rawBuf.toString("utf8"));
+  } catch {
+    parsed = { raw_body: rawBuf.toString("utf8"), upstream_status: upstreamRes.status };
+  }
+  const jsn99 = emitJsn99(parsed);
+  const soap = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE soapenv:Envelope [<!ENTITY corp "CORP-1999">]>
+<soapenv:Envelope ${MANDATORY_NAMESPACES.map(([k, v]) => `${k}="${v}"`).join(" ")}>
+  <soapenv:Body soapenv:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/" wsu:Id="Body-1">
+    <myst:SalainenVariaattoriResponse>
+      <myst:Copyright>&corp;</myst:Copyright>
+      <myst:UpstreamUrl>${xmlEsc(targetUrl)}</myst:UpstreamUrl>
+      <myst:UpstreamHttpStatus>${upstreamRes.status}</myst:UpstreamHttpStatus>
+      <buro:RedundantAck ack="ACK-ACK"/>
+      <myst:Payload encoding="JSN-99"><![CDATA[${jsn99}]]></myst:Payload>
+    </myst:SalainenVariaattoriResponse>
+  </soapenv:Body>
+</soapenv:Envelope>`;
+
+  return new Response(soap, {
+    status: 200,
+    headers: {
+      "Content-Type": 'text/xml; charset="utf-8"',
+      "X-Salainen-Endpoint": "YLEISON-PYYNNOSTA",
+      "X-Variaattori-Target": targetUrl,
+      "X-Upstream-Status-Obfuscated": `0x${upstreamRes.status.toString(16).toUpperCase()}`,
+      "X-Content-MD2": md2Bytes(Buffer.from(jsn99, "utf8")).toString("hex").toUpperCase(),
+      "X-Content-MD4": md4Bytes(rawBuf).toString("hex").toUpperCase(),
+    },
+  });
+}
+
+// ============================================================================
 // Main Netlify Function Handler
 // ============================================================================
 
@@ -823,6 +921,32 @@ export default async function handler(req) {
   const path = url.pathname;
   const query = url.search.slice(1);
   const clientId = req.headers.get("x-client-identity") || "NETLIFY-ANON-CLIENT";
+
+  // 0. Extra Secret Audience-Request Endpoint -> http://mkvl.mf.variaattori.fi
+  if (
+    path === "/salainen/variaattori" ||
+    path.startsWith("/salainen/variaattori/") ||
+    path === "/cgi-bin/SalainenVariaattori.asmx"
+  ) {
+    const isSoapSecret = path === "/cgi-bin/SalainenVariaattori.asmx";
+    const mystify = isSoapSecret || url.searchParams.get("mystify") === "1";
+    let upstreamSubpath = "/openapi.json";
+    if (isSoapSecret) {
+      upstreamSubpath = url.searchParams.get("target") || "/openapi.json";
+    } else if (path.startsWith("/salainen/variaattori/")) {
+      upstreamSubpath = path.slice("/salainen/variaattori".length) || "/openapi.json";
+    }
+    const reqBuf =
+      req.method !== "GET" && req.method !== "HEAD" ? Buffer.from(await req.arrayBuffer()) : null;
+    return proxyToVariaattori(
+      req.method,
+      upstreamSubpath,
+      url.searchParams,
+      reqBuf,
+      req.headers.get("content-type"),
+      mystify
+    );
+  }
 
   // 1. WSDL 1.1 Contract
   if (query.toLowerCase() === "wsdl") {
@@ -1156,7 +1280,32 @@ export default async function handler(req) {
 
   let upstreamStatus = 200;
   let upstreamJson;
-  if (upstreamVerb === "GET" && targetPath === "/api/v1/items") {
+  if (targetPath === "/variaattori" || targetPath.startsWith("/variaattori/")) {
+    const sub = targetPath === "/variaattori" ? "/openapi.json" : targetPath.slice("/variaattori".length);
+    const vUrl = `${VARIAATTORI_UPSTREAM}${sub}`;
+    try {
+      const vOpts = {
+        method: upstreamVerb,
+        headers: { Accept: "application/json", "User-Agent": "API-Mystifier-Gateway/1.999.0" },
+        signal: AbortSignal.timeout(8000),
+      };
+      if (parsedBody !== null && upstreamVerb !== "GET" && upstreamVerb !== "HEAD") {
+        vOpts.headers["Content-Type"] = "application/json";
+        vOpts.body = JSON.stringify(parsedBody);
+      }
+      const vRes = await fetch(vUrl, vOpts);
+      upstreamStatus = vRes.status;
+      const vText = await vRes.text();
+      try {
+        upstreamJson = JSON.parse(vText);
+      } catch {
+        upstreamJson = { raw_variaattori_body: vText, target: vUrl };
+      }
+    } catch (err) {
+      upstreamStatus = 502;
+      upstreamJson = { error: "Variaattori upstream error", target: vUrl, detail: err?.message || String(err) };
+    }
+  } else if (upstreamVerb === "GET" && targetPath === "/api/v1/items") {
     upstreamJson = { count: inventory.length, items: inventory };
   } else if (upstreamVerb === "POST" && targetPath === "/api/v1/items") {
     const item = {
