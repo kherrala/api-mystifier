@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600" role="img" aria-label="Portrait of Chadwick The Retainer Vance III">
+  <defs>
+    <linearGradient id="bgChad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1a36"/><stop offset="60%" stop-color="#1b2c4e"/><stop offset="100%" stop-color="#5c351e"/>
+    </linearGradient>
+    <linearGradient id="suitChad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#13294b"/><stop offset="100%" stop-color="#081326"/>
+    </linearGradient>
+    <linearGradient id="goldWatch" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fff2b2"/><stop offset="50%" stop-color="#f5c542"/><stop offset="100%" stop-color="#9e6d09"/>
+    </linearGradient>
+    <linearGradient id="skinChad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ebb48a"/><stop offset="100%" stop-color="#c9885b"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="600" fill="url(#bgChad)"/>
+  <!-- Penthouse Sunset Window & Yacht Mast Silhouette -->
+  <g opacity="0.22" stroke="#f5c542" stroke-width="2">
+    <line x1="60" y1="0" x2="60" y2="600"/><line x1="220" y1="0" x2="220" y2="600"/>
+    <line x1="580" y1="0" x2="580" y2="600"/><line x1="740" y1="0" x2="740" y2="600"/>
+    <line x1="0" y1="360" x2="800" y2="360"/>
+  </g>
+  <circle cx="670" cy="140" r="64" fill="#f59e0b" opacity="0.25"/>
+  <!-- Shoulders & Double-Breasted Pinstripe Blazer -->
+  <path d="M140 600 C165 445 245 385 400 385 C555 385 635 445 660 600 Z" fill="url(#suitChad)"/>
+  <g stroke="#3a5a8c" stroke-width="1.5" opacity="0.55">
+    <line x1="210" y1="425" x2="185" y2="600"/><line x1="250" y1="405" x2="235" y2="600"/>
+    <line x1="290" y1="395" x2="285" y2="600"/><line x1="510" y1="395" x2="515" y2="600"/>
+    <line x1="550" y1="405" x2="565" y2="600"/><line x1="590" y1="425" x2="615" y2="600"/>
+  </g>
+  <!-- Open Collar Silk Shirt & Gold Pocket Square -->
+  <polygon points="342,385 458,385 400,535" fill="#f8fafc"/>
+  <polygon points="376,385 424,385 400,478" fill="#d99b72"/>
+  <polygon points="342,385 376,385 388,460 326,450" fill="#e2e8f0"/>
+  <polygon points="458,385 424,385 412,460 474,450" fill="#e2e8f0"/>
+  <polygon points="498,465 548,452 538,480 492,478" fill="url(#goldWatch)"/>
+  <!-- Neck & Tan Jawline -->
+  <rect x="358" y="315" width="84" height="85" rx="22" fill="#c9885b"/>
+  <path d="M300 218 C300 132 500 132 500 218 C500 302 465 352 400 358 C335 352 300 302 300 218 Z" fill="url(#skinChad)"/>
+  <!-- Ears -->
+  <ellipse cx="297" cy="242" rx="16" ry="28" fill="#d69668"/>
+  <ellipse cx="503" cy="242" rx="16" ry="28" fill="#d69668"/>
+  <!-- Slicked-Back Silver-Streaked Executive Hair -->
+  <path d="M286 226 C278 135 325 84 405 84 C488 84 522 135 514 226 C506 168 478 140 400 138 C326 140 295 168 286 226 Z" fill="#2c3340"/>
+  <path d="M312 128 C360 100 442 100 488 128 C448 115 362 115 312 128 Z" fill="#cbd5e1" opacity="0.8"/>
+  <path d="M294 176 C305 142 332 130 356 126" fill="none" stroke="#e2e8f0" stroke-width="5" stroke-linecap="round" opacity="0.7"/>
+  <!-- Amber-Tinted Gold Aviator Glasses -->
+  <g>
+    <path d="M315 215 L388 215 C390 258 374 268 350 268 C326 268 313 255 315 215 Z" fill="#b45309" fill-opacity="0.48" stroke="url(#goldWatch)" stroke-width="4"/>
+    <path d="M412 215 L485 215 C487 255 474 268 450 268 C426 268 410 258 412 215 Z" fill="#b45309" fill-opacity="0.48" stroke="url(#goldWatch)" stroke-width="4"/>
+    <line x1="388" y1="222" x2="412" y2="222" stroke="url(#goldWatch)" stroke-width="4"/>
+    <line x1="386" y1="215" x2="414" y2="215" stroke="url(#goldWatch)" stroke-width="2.5"/>
+    <line x1="326" y1="228" x2="344" y2="246" stroke="#fff7d6" stroke-width="3" opacity="0.7"/>
+    <line x1="423" y1="228" x2="441" y2="246" stroke="#fff7d6" stroke-width="3" opacity="0.7"/>
+  </g>
+  <!-- Nose & Smug Veneered Grin With Sparkle -->
+  <path d="M398 232 L408 278 L390 282" fill="none" stroke="#a6683f" stroke-width="4" stroke-linecap="round"/>
+  <path d="M352 302 Q404 334 452 298 Q438 338 398 338 Q364 338 352 302 Z" fill="#ffffff" stroke="#8a4b2a" stroke-width="2.5"/>
+  <!-- Gleaming Sparkle on Veneer -->
+  <path d="M438 308 L442 296 L446 308 L458 312 L446 316 L442 328 L438 316 L426 312 Z" fill="#fffbeb"/>
+  <!-- Raised Hand Flashing Oversized Solid-Gold Rolex -->
+  <rect x="198" y="488" width="62" height="44" rx="8" fill="url(#goldWatch)" stroke="#7a5105" stroke-width="3"/>
+  <circle cx="229" cy="510" r="16" fill="#0a1f44" stroke="#fff2b2" stroke-width="2.5"/>
+  <line x1="229" y1="510" x2="229" y2="500" stroke="#f5c542" stroke-width="2.5"/>
+  <line x1="229" y1="510" x2="238" y2="510" stroke="#f5c542" stroke-width="2"/>
+  <path d="M210 470 C215 446 252 446 258 474 L256 492 L208 492 Z" fill="url(#skinChad)"/>
+  <!-- Gold Frame Stamp -->
+  <rect x="20" y="20" width="218" height="32" rx="4" fill="#0a1f44" fill-opacity="0.88" stroke="#f5c542" stroke-width="1.5"/>
+  <text x="129" y="41" text-anchor="middle" font-family="monospace" font-size="13" font-weight="700" fill="#fde07a">CPLFA-1999™ · $24,500/DAY</text>
+</svg>

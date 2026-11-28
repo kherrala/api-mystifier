@@ -491,6 +491,7 @@ test("Hardware Order Form 88-B (/submit-order) validates orders, computes totals
             { sku: "IDOC-PRT-1063", qty: 1 },
             { sku: "CTO-ROM-ESOTERIC", qty: 1 },
             { sku: "CARE-PLATINUM-247", qty: 1 },
+            { sku: "TRN-CHAD-VANCE", qty: 1 },
           ],
         }),
       })
@@ -500,8 +501,8 @@ test("Hardware Order Form 88-B (/submit-order) validates orders, computes totals
     assert.equal(data.ok, true);
     assert.match(data.orderId, /^ORD-1999-[0-9A-F]{8}$/);
     assert.equal(data.recipient, "kyosti.herrala@gmail.com");
-    assert.equal(data.itemCount, 8);
-    const expectedSub = 189000 + 2 * 1979 + 4995 + 2499 + 14800 + 16999 + 65000;
+    assert.equal(data.itemCount, 9);
+    const expectedSub = 189000 + 2 * 1979 + 4995 + 2499 + 14800 + 16999 + 65000 + 24500;
     assert.equal(data.subtotal, expectedSub);
     assert.equal(data.promoCode, "BLACKFRIDAY1999");
     assert.equal(data.discount, 1999);

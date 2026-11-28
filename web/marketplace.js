@@ -185,6 +185,48 @@
       price: 149000,
       img: "/images/cert-diploma-pack.svg",
     },
+    "TRN-CHAD-VANCE": {
+      sku: "TRN-CHAD-VANCE",
+      category: "trainer",
+      name: "Retainer: Chadwick 'The Retainer' Vance III (1 Day)",
+      price: 24500,
+      img: "/images/trainer-chadwick.svg",
+    },
+    "TRN-GUNTHER-ESB": {
+      sku: "TRN-GUNTHER-ESB",
+      category: "trainer",
+      name: "Retainer: Dr. Günther Von Synergien (1 Day)",
+      price: 19999,
+      img: "/images/trainer-gunther.svg",
+    },
+    "TRN-VERONICA-SDK": {
+      sku: "TRN-VERONICA-SDK",
+      category: "trainer",
+      name: "Retainer: Veronica 'Zero-PDF' Sterling (1 Day)",
+      price: 16800,
+      img: "/images/trainer-veronica.svg",
+    },
+    "TRN-WOLFGANG-SAP": {
+      sku: "TRN-WOLFGANG-SAP",
+      category: "trainer",
+      name: "Retainer: Herr Wolfgang 'MANDT 800' Transaktion (1 Day)",
+      price: 22400,
+      img: "/images/trainer-wolfgang.svg",
+    },
+    "TRN-THEODORA-OWL": {
+      sku: "TRN-THEODORA-OWL",
+      category: "trainer",
+      name: "Retainer: Prof. Theodora 'True Web 3.0' Ontology (1 Day)",
+      price: 18900,
+      img: "/images/trainer-theodora.svg",
+    },
+    "TRN-REX-APL": {
+      sku: "TRN-REX-APL",
+      category: "trainer",
+      name: "Retainer: Rex 'Glyph-God' Iverson-Kowalski (1 Day)",
+      price: 15500,
+      img: "/images/trainer-rex.svg",
+    },
   };
 
   let activePromoCode = "";

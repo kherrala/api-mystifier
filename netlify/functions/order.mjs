@@ -177,6 +177,43 @@ export const HARDWARE_CATALOG = {
     name: "MystifierCare+™ Sovereign Bunker SLA (Dedicated Kouvola Cage + 3:14 AM Crisis Memos)",
     price: 149000,
   },
+  // Certified Executive Trainers & Sleazy Advisory Retainers
+  "TRN-CHAD-VANCE": {
+    sku: "TRN-CHAD-VANCE",
+    category: "trainer",
+    name: "Executive Retainer: Chadwick 'The Retainer' Vance III (1-Day Alignment Immersion)",
+    price: 24500,
+  },
+  "TRN-GUNTHER-ESB": {
+    sku: "TRN-GUNTHER-ESB",
+    category: "trainer",
+    name: "Executive Retainer: Dr. Günther Von Synergien (1-Day EBCDIC & XML Chaplaincy)",
+    price: 19999,
+  },
+  "TRN-VERONICA-SDK": {
+    sku: "TRN-VERONICA-SDK",
+    category: "trainer",
+    name: "Executive Retainer: Veronica 'Zero-PDF' Sterling (1-Day Procurement & Sudoku Lab)",
+    price: 16800,
+  },
+  "TRN-WOLFGANG-SAP": {
+    sku: "TRN-WOLFGANG-SAP",
+    category: "trainer",
+    name: "Executive Retainer: Herr Wolfgang 'MANDT 800' Transaktion (1-Day SAP IDoc Extraction)",
+    price: 22400,
+  },
+  "TRN-THEODORA-OWL": {
+    sku: "TRN-THEODORA-OWL",
+    category: "trainer",
+    name: "Executive Retainer: Prof. Theodora 'True Web 3.0' Ontology (1-Day OWL 2 Seminar)",
+    price: 18900,
+  },
+  "TRN-REX-APL": {
+    sku: "TRN-REX-APL",
+    category: "trainer",
+    name: "Executive Retainer: Rex 'Glyph-God' Iverson-Kowalski (1-Day Unreadable APL Clinic)",
+    price: 15500,
+  },
 };
 
 export const PROMO_CODES = {

@@ -46,6 +46,16 @@
   status = 200
 
 [[redirects]]
+  from = "/trainers"
+  to = "/trainers.html"
+  status = 200
+
+[[redirects]]
+  from = "/faculty"
+  to = "/trainers.html"
+  status = 200
+
+[[redirects]]
   from = "/legal"
   to = "/legal.html"
   status = 200

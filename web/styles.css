@@ -3253,6 +3253,132 @@ body.high-contrast-print {
 }
 
 /* ============================================================================
+   Certified Executive Trainers & Sleazy Rainmaker Faculty Profiles
+   ============================================================================ */
+.trainer-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 26px;
+}
+
+.trainer-card {
+  background: var(--surface);
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--r-md);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.trainer-portrait-wrap {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  background: #0a1730;
+  overflow: hidden;
+  border-bottom: 2px solid #d4a72c;
+}
+
+.trainer-portrait-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.trainer-tier-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 18px;
+  background: #0a1f44;
+  color: #fde07a;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.trainer-body {
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: 10px;
+}
+
+.trainer-body h3 {
+  font-family: var(--display);
+  font-size: 21px;
+  font-weight: 800;
+  color: var(--navy);
+  margin: 0;
+  line-height: 1.2;
+}
+
+.trainer-role {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--corp-blue);
+}
+
+.trainer-creds {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink-muted);
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.trainer-quote {
+  margin: 0;
+  font-size: 14.5px;
+  font-style: italic;
+  color: var(--ink-body);
+  line-height: 1.55;
+}
+
+.trainer-perks {
+  margin: 4px 0 0;
+  padding: 10px 12px;
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  border-radius: var(--r-xs);
+  font-size: 13px;
+  color: var(--navy);
+  line-height: 1.5;
+}
+
+.trainer-foot {
+  margin-top: auto;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.trainer-rate {
+  font-family: var(--display);
+  font-size: 26px;
+  font-weight: 900;
+  color: var(--navy);
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+
+.trainer-rate-sub {
+  display: block;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: #b91c1c;
+  font-weight: 700;
+  margin-top: 3px;
+}
+
+/* ============================================================================
    Responsive Breakpoints
    ============================================================================ */
 @media (max-width: 1120px) {
@@ -3276,7 +3402,8 @@ body.high-contrast-print {
   .blog-grid,
   .services-grid,
   .pricing-grid,
-  .cert-grid {
+  .cert-grid,
+  .trainer-grid {
     grid-template-columns: repeat(2, 1fr);
   }
   .hw-featured {
@@ -3370,6 +3497,7 @@ body.high-contrast-print {
   .services-grid,
   .pricing-grid,
   .cert-grid,
+  .trainer-grid,
   .quantum-specs,
   .roi-metrics,
   .form-row-2,

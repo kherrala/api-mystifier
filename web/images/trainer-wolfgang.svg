@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600" role="img" aria-label="Portrait of Herr Wolfgang MANDT 800 Transaktion">
+  <defs>
+    <linearGradient id="bgWolf" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0d1e2a"/><stop offset="100%" stop-color="#1b3530"/>
+    </linearGradient>
+    <linearGradient id="skinWolf" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f0c7a4"/><stop offset="100%" stop-color="#d29c76"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="600" fill="url(#bgWolf)"/>
+  <!-- Subtle Greenbar Fanfold Lines -->
+  <g opacity="0.16" fill="#4ade80">
+    <rect x="0" y="70" width="800" height="28"/><rect x="0" y="130" width="800" height="28"/>
+    <rect x="0" y="190" width="800" height="28"/><rect x="0" y="250" width="800" height="28"/>
+    <rect x="0" y="310" width="800" height="28"/><rect x="0" y="370" width="800" height="28"/>
+  </g>
+  <text x="615" y="114" font-family="monospace" font-size="16" fill="#86efac" opacity="0.35">EDI_DC40 800</text>
+  <text x="585" y="174" font-family="monospace" font-size="16" fill="#86efac" opacity="0.35">EDI_DD40 1063B</text>
+  <!-- Charcoal Walldorf Double-Breasted Suit & Opulent Gold Silk Cravat -->
+  <path d="M142 600 C168 446 248 386 400 386 C552 386 632 446 658 600 Z" fill="#1f2937"/>
+  <polygon points="348,386 452,386 400,536" fill="#f8fafc"/>
+  <polygon points="378,386 422,386 432,482 400,524 368,482" fill="#d4a017"/>
+  <circle cx="400" cy="436" r="10" fill="#0a1f44" stroke="#fde07a" stroke-width="2.5"/>
+  <!-- Neck & Face -->
+  <rect x="358" y="316" width="84" height="80" rx="20" fill="#d29c76"/>
+  <path d="M304 214 C304 128 496 128 496 214 C496 298 462 350 400 356 C338 350 304 298 304 214 Z" fill="url(#skinWolf)"/>
+  <!-- Precise German Side-Part Hair -->
+  <path d="M292 216 C288 122 332 82 402 82 C474 82 514 126 508 216 C496 158 468 134 396 134 C338 134 308 160 292 216 Z" fill="#473c33"/>
+  <line x1="340" y1="106" x2="354" y2="144" stroke="#e2e8f0" stroke-width="3" opacity="0.55"/>
+  <!-- Hexagonal Gold Spectacles -->
+  <polygon points="322,216 340,206 376,206 388,220 378,248 334,248" fill="#ffffff" fill-opacity="0.16" stroke="#f5c542" stroke-width="3"/>
+  <polygon points="412,220 424,206 460,206 478,216 466,248 422,248" fill="#ffffff" fill-opacity="0.16" stroke="#f5c542" stroke-width="3"/>
+  <line x1="388" y1="222" x2="412" y2="222" stroke="#f5c542" stroke-width="3"/>
+  <circle cx="354" cy="228" r="6" fill="#0f172a"/><circle cx="446" cy="228" r="6" fill="#0f172a"/>
+  <!-- Mustache & Self-Satisfied Smirk -->
+  <path d="M362 292 Q400 278 438 292 Q420 298 400 296 Q380 298 362 292 Z" fill="#473c33"/>
+  <path d="M372 308 Q404 316 430 304" fill="none" stroke="#8a5436" stroke-width="3.5" stroke-linecap="round"/>
+  <rect x="20" y="20" width="248" height="32" rx="4" fill="#0a1f44" fill-opacity="0.9" stroke="#f5c542" stroke-width="1.5"/>
+  <text x="144" y="41" text-anchor="middle" font-family="monospace" font-size="13" font-weight="700" fill="#fde07a">SAP MANDT 800 · $22,400/DAY</text>
+</svg>
