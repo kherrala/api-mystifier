@@ -50,6 +50,21 @@
   to = "/legal.html#privacy-tape"
   status = 200
 
+[[redirects]]
+  from = "/trust"
+  to = "/trust.html"
+  status = 200
+
+[[redirects]]
+  from = "/security"
+  to = "/trust.html"
+  status = 200
+
+[[redirects]]
+  from = "/compliance"
+  to = "/trust.html"
+  status = 200
+
 [[headers]]
   for = "/styles.css"
   [headers.values]

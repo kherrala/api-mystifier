@@ -2794,6 +2794,143 @@ body.high-contrast-print {
   font-size: 0.88em;
 }
 
+/* ============================================================================
+   Enterprise Trust Center (/trust.html) — Uptime Bars, Certifications, Subprocessors
+   ============================================================================ */
+.uptime-board {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.uptime-row {
+  background: var(--surface);
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--r-md);
+  padding: 18px 22px;
+}
+
+.uptime-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.uptime-meta strong {
+  font-family: var(--display);
+  font-size: 16.5px;
+  font-weight: 800;
+  color: var(--navy);
+  display: block;
+}
+
+.uptime-sub {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  color: var(--ink-muted);
+}
+
+.uptime-bars {
+  display: grid;
+  grid-template-columns: repeat(30, 1fr);
+  gap: 4px;
+}
+
+.uptime-seg {
+  height: 22px;
+  background: var(--emerald);
+  border-radius: 2px;
+  display: block;
+}
+
+.uptime-seg:hover {
+  background: var(--corp-blue);
+}
+
+.cert-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px;
+}
+
+.cert-card {
+  background: var(--surface);
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--r-md);
+  padding: 24px;
+}
+
+.cert-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.cert-code {
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--navy);
+}
+
+.cert-card h3 {
+  font-family: var(--display);
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--navy);
+  margin: 0 0 8px;
+}
+
+.cert-card p {
+  margin: 0;
+  color: var(--ink-body);
+  font-size: 15px;
+  line-height: 1.58;
+}
+
+.subproc-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.subproc-row {
+  padding: 14px 16px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+}
+
+.subproc-row strong {
+  display: block;
+  font-family: var(--display);
+  font-size: 15.5px;
+  font-weight: 800;
+  color: var(--navy);
+  margin-bottom: 3px;
+}
+
+.subproc-row span {
+  font-size: 14px;
+  color: var(--ink-muted);
+}
+
+#controlSearch {
+  min-width: 310px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  padding: 10px 14px;
+  font-family: var(--mono);
+  font-size: 13.5px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -2826,7 +2963,8 @@ body.high-contrast-print {
   .hw-grid,
   .blog-grid,
   .services-grid,
-  .pricing-grid {
+  .pricing-grid,
+  .cert-grid {
     grid-template-columns: repeat(2, 1fr);
   }
   .hw-featured {
@@ -2917,6 +3055,7 @@ body.high-contrast-print {
   .blog-grid,
   .services-grid,
   .pricing-grid,
+  .cert-grid,
   .quantum-specs,
   .roi-metrics,
   .form-row-2,
@@ -2933,7 +3072,8 @@ body.high-contrast-print {
     padding: 20px;
   }
   #catalogFilter,
-  #blogSearch {
+  #blogSearch,
+  #controlSearch {
     min-width: 0;
     width: 100%;
   }
