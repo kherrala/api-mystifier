@@ -118,9 +118,11 @@ sabotage: ## Send a sabotaged request (override SABOTAGE=bad-sudoku|standard-jso
 
 web-check: ## Validate Netlify config, website JS, and Netlify Function syntax
 	node --check web/app.js
+	node --check web/blog-data.js
 	node --check netlify/functions/mystifier.mjs
 	@test -f netlify.toml && test -f web/index.html && test -f web/styles.css
-	@echo "Netlify static site (web/) and serverless function validated OK."
+	@test -f web/images/hw-rack-esb99.jpg && test -f web/images/hw-apl-keyboard.jpg && test -f web/images/hw-sudoku-hsm.jpg && test -f web/images/hw-quantum-tape.jpg && test -f web/images/hw-ebcdic-dongle.jpg
+	@echo "Netlify static site (web/), 5 hardware images, 22 blog posts, and serverless function validated OK."
 
 netlify-test: ## Run automated Node end-to-end tests for the Netlify serverless sample API
 	node --test tests/netlify_mystifier.test.mjs

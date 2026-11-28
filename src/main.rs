@@ -31,6 +31,7 @@ OPTIONS:
     --chunked-mode <MODE>           Chunked request policy: optional | mandatory-cics (default: optional)
     --pq-tls-mode <MODE>            Quantum-Resistant TLS: disabled | edge-policy | native-lattice | hybrid-dual
     --pq-suite <SUITE>              PQ-TLS suite: mlkem-rlwe-256 | hybrid-x25519-mlkem768 | mlkem1024-slhdsa
+    --apl-middleware <SCRIPT>       Inline APL request middleware script (e.g. "⎕TAG 'X-Rev' ⌽⎕VERB")
     --no-sudoku                     Disable 9x9 Sudoku proof-of-humanity gate
     --sudoku-blanks <1..52>         Number of blank squares in generated 9x9 Sudoku (default: 32)
     --secret <KEY>                  Shared secret for HMAC headers, XML-DSig, and 4-phase sessions
@@ -160,6 +161,11 @@ fn main() {
                     eprintln!("{}", e);
                     process::exit(2);
                 });
+                i += 2;
+            }
+            "--apl-middleware" => {
+                cfg.apl_middleware_script =
+                    Some(args.get(i + 1).expect("missing --apl-middleware script").clone());
                 i += 2;
             }
             "--no-sudoku" => {

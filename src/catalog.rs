@@ -153,6 +153,14 @@ pub const DIAGNOSTIC_CATALOG: &[CatalogEntry] = &[
         confusing_explanation: "The mandatory RFC 1319 MD2 or RFC 1320 MD4 digest header (X-Content-MD2 / X-Content-MD4) was missing or disagreed with the reassembled payload.",
         dubious_remediation: "Compute authentic 1989 MD2 (Pi S-box) and/or 1990 MD4 digests in uppercase hex over the designated payload layer.",
     },
+    CatalogEntry {
+        code: "E-1015",
+        severity: DiagnosticSeverity::Error,
+        subsystem: "APL-MIDDLEWARE",
+        bureaucratic_title: "Custom APL Middleware Array-Policy Rejection",
+        confusing_explanation: "A custom single-line APL middleware rule (using glyphs such as ⌽, ⍴, ⍳, ∊, ⍒, ⎕REJECT) evaluated to truthy against your incoming request.",
+        dubious_remediation: "Consult your enterprise APL wizard with a physical IBM 2741 APL keyboard to decipher the active middleware vector predicate.",
+    },
 
     // --- HMAC Header Signature Verification (E-2xxx) ---
     CatalogEntry {

@@ -345,6 +345,9 @@ pub struct ProxyConfig {
     pub pq_tls_mode: PqTlsMode,
     pub pq_suite: PqSuite,
 
+    // --- APL Request Middleware Script ---
+    pub apl_middleware_script: Option<String>,
+
     // --- Chunked Request Encoding & Antique MD2/MD4 Digests ---
     pub chunked_request_mode: ChunkedRequestMode,
     pub digest_integrity_mode: DigestIntegrityMode,
@@ -403,6 +406,7 @@ impl Default for ProxyConfig {
             hmac_header_skew_secs: 60,
             pq_tls_mode: PqTlsMode::Disabled,
             pq_suite: PqSuite::HybridX25519MlKem768,
+            apl_middleware_script: None,
             chunked_request_mode: ChunkedRequestMode::Optional,
             digest_integrity_mode: DigestIntegrityMode::HolyTrinity,
             xmldsig_algorithm: XmlDsigAlgorithm::Sha1,

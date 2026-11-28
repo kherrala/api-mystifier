@@ -17,6 +17,7 @@
 //! 13. Upstream JSON -> `JSN-99` -> Signed SOAP 1.1 -> Asymmetric Multi-BOM re-encoding + Contradictory Cache Headers
 //! 14. On ANY failure: records details in `TraceStore` and returns an opaque `TraceId` SOAP Fault (`HTTP/1.0 200 OK`)!
 
+use crate::apl_middleware::{run_apl_middleware, AplRequestContext};
 use crate::broken_json::{
     emit_cursed_json, emit_standard_json, parse_cursed_json, parse_standard_json, JsonValue,
 };
@@ -403,6 +404,52 @@ fn handle_connection(raw_stream: TcpStream, peer: SocketAddr, state: &SharedStat
         }
     }
 
+    // 6e. Optional Custom APL Request Middleware Layer
+    let mut apl_injected_headers: Vec<(String, String)> = Vec::new();
+    if let Some(ref apl_script) = state.cfg.apl_middleware_script {
+        let body_preview = String::from_utf8_lossy(&req.body);
+        let ctx = AplRequestContext {
+            verb: &req.method,
+            path: req.path_without_query(),
+            user_agent: req.header("User-Agent").unwrap_or(""),
+            body: &body_preview,
+            body_len: req.body.len(),
+        };
+        match run_apl_middleware(apl_script, &ctx) {
+            Ok(out) => {
+                if let Some(reason) = out.rejected_reason {
+                    emit_failure(
+                        &mut stream,
+                        state,
+                        &client_key,
+                        "E-1015",
+                        warnings,
+                        &reason,
+                        "Satisfy the enterprise APL middleware predicate.",
+                        None,
+                        &[],
+                    );
+                    return;
+                }
+                apl_injected_headers = out.injected_headers;
+            }
+            Err(err) => {
+                emit_failure(
+                    &mut stream,
+                    state,
+                    &client_key,
+                    "E-1015",
+                    warnings,
+                    &format!("APL middleware runtime error: {}", err),
+                    "Check APL glyph syntax in --apl-middleware.",
+                    None,
+                    &[],
+                );
+                return;
+            }
+        }
+    }
+
     // 7. Legacy HTTP/1.0, Inverted Method Polarity (GET=Write, POST=Read), Hostile Caching, Legacy UA
     let meta = match validate_legacy_headers(&req, &state.cfg) {
         Ok(mut m) => {
@@ -692,6 +739,14 @@ fn handle_connection(raw_stream: TcpStream, peer: SocketAddr, state: &SharedStat
     if !warnings.is_empty() {
         warnings.push("W-901".to_string());
         extra_headers.push(("X-Enterprise-Warnings", warnings.join(",")));
+    }
+    if !apl_injected_headers.is_empty() {
+        let summary = apl_injected_headers
+            .iter()
+            .map(|(k, v)| format!("{}={}", k, v))
+            .collect::<Vec<_>>()
+            .join("; ");
+        extra_headers.push(("X-APL-Middleware-Output", summary));
     }
 
     // Attach contradictory/hostile response caching headers

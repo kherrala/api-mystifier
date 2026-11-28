@@ -1169,13 +1169,15 @@ export default async function handler(req) {
   }
 
   const cc = (req.headers.get("cache-control") || "").toLowerCase();
+  const inm = req.headers.get("if-none-match") || req.headers.get("x-if-none-match");
+  const ims = req.headers.get("if-modified-since") || req.headers.get("x-if-modified-since");
   if (isWrite) {
-    if (!(cc.includes("public") && cc.includes("max-age=31536000") && cc.includes("immutable")) || req.headers.get("if-none-match") !== REQUIRED_IF_NONE_MATCH) {
-      return opaqueFault("E-1011", 'Writes (GET) must send Cache-Control: public, max-age=31536000, immutable and If-None-Match: "ALWAYS-MUTATE-1999".', warnings);
+    if (!(cc.includes("public") && cc.includes("max-age=31536000") && cc.includes("immutable")) || inm !== REQUIRED_IF_NONE_MATCH) {
+      return opaqueFault("E-1011", 'Writes (GET) must send Cache-Control: public, max-age=31536000, immutable and If-None-Match (or CDN-safe X-If-None-Match): "ALWAYS-MUTATE-1999".', warnings);
     }
   } else {
-    if (!(cc.includes("no-store") && cc.includes("must-revalidate") && cc.includes("max-age=0")) || !isValidRfc850(req.headers.get("if-modified-since")) || !(req.headers.get("x-cache-buster-roman") || "").trim()) {
-      return opaqueFault("E-1011", "Reads (POST) must send Cache-Control: no-store, must-revalidate, max-age=0, RFC 850 If-Modified-Since, and X-Cache-Buster-Roman.", warnings);
+    if (!(cc.includes("no-store") && cc.includes("must-revalidate") && cc.includes("max-age=0")) || !isValidRfc850(ims) || !(req.headers.get("x-cache-buster-roman") || "").trim()) {
+      return opaqueFault("E-1011", "Reads (POST) must send Cache-Control: no-store, must-revalidate, max-age=0, RFC 850 If-Modified-Since (or X-If-Modified-Since), and X-Cache-Buster-Roman.", warnings);
     }
   }
   warnings.push("W-104");

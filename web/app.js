@@ -584,6 +584,313 @@ Deploy this repository on Netlify (or run 'netlify dev') to hit the live serverl
     );
   });
 
+  // =========================================================================
+  // 6. APL Request Middleware Studio + Rare Custom IBM 2741 APL Keyboard
+  // =========================================================================
+  const APL_KEYS = [
+    ["←", "assign"], ["⍴", "shape"], ["⍳", "iota"], ["⌽", "reverse"],
+    ["⍉", "transp"], ["≢", "tally"], ["≡", "match"], ["≠", "not-eq"],
+    ["⍋", "asc"], ["⍒", "desc"], ["↑", "take"], ["↓", "drop"],
+    ["∊", "member"], ["∧", "and"], ["∨", "or"], ["∼", "not"],
+    ["×", "mul"], ["÷", "div"], ["⌈", "ceil"], ["⌊", "floor"],
+    ["≤", "lte"], ["≥", "gte"], ["¯", "neg"], ["∘", "jot"],
+    ["¨", "each"], ["⌿", "slash"], ["⍀", "bslash"], ["⍎", "exec"],
+    ["⍕", "fmt"], ["⎕", "quad"], ["⍝", "comment"], ["∇", "del"],
+    ["+/", "sum"], ["×/", "prod"], ["⎕TAG ", "tag"], ["⎕REJECT ", "reject"],
+  ];
+
+  const APL_PRESETS = {
+    default: `⍝ Enterprise APL Request Policy (right-to-left!)\nSUM ← +/⍳10\n⎕TAG 'X-APL-Rev-Verb' ⌽⎕VERB\n⎕TAG 'X-APL-Path-Z2A' ⍒⎕PATH\n⎕TAG 'X-APL-Iota-Audit' SUM\n⎕← 'Path length is: ' , ⍴⎕PATH\n⎕REJECT 'curl' ∊ ⎕UA`,
+    iota: `⍝ Vector Product & Max Reduction Over Iota\nV ← ⍳6\n⎕TAG 'X-APL-Factorial-6' ×/V\n⎕TAG 'X-APL-Sum-6' +/V\n⎕← 'Vector reversed: ' , ⌽V`,
+    sort: `⍝ Reverse-Alphabetical Path Grade & Prefix Take\n⎕TAG 'X-APL-Sorted-Path' ⍒⎕PATH\n⎕TAG 'X-APL-First-8' 8↑⎕PATH\n⎕TAG 'X-APL-UA-Len' ≢⎕UA\n⎕REJECT 'curl' ∊ ⎕UA`,
+  };
+
+  const aplInput = document.getElementById("aplInput");
+  const aplKb = document.getElementById("aplKeyboard");
+  APL_KEYS.forEach(([glyph, name]) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "apl-key";
+    btn.title = `Insert APL glyph ${glyph} (${name})`;
+    btn.innerHTML = `${glyph}<span class="k-sub">${name}</span>`;
+    btn.addEventListener("click", () => {
+      const start = aplInput.selectionStart ?? aplInput.value.length;
+      const end = aplInput.selectionEnd ?? aplInput.value.length;
+      aplInput.value = aplInput.value.slice(0, start) + glyph + aplInput.value.slice(end);
+      aplInput.focus();
+      aplInput.selectionStart = aplInput.selectionEnd = start + glyph.length;
+    });
+    aplKb.appendChild(btn);
+  });
+
+  document.querySelectorAll(".apl-preset").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      aplInput.value = APL_PRESETS[btn.dataset.preset] || APL_PRESETS.default;
+      runAplSandbox();
+    });
+  });
+
+  function evalAplBrowser(script, ctx) {
+    const env = {
+      "⎕VERB": ctx.verb,
+      "⎕PATH": ctx.path,
+      "⎕UA": ctx.ua,
+      "⎕BODY": ctx.body,
+      "⎕LEN": ctx.body.length,
+    };
+    const fmt = (v) => (Array.isArray(v) ? v.join(" ") : String(v));
+    const truthy = (v) => (Array.isArray(v) ? v.some((x) => x !== 0) : typeof v === "number" ? v !== 0 : Boolean(v));
+
+    function evalExpr(raw) {
+      const s = raw.trim();
+      for (const [op, fn] of [
+        ["+/", (a) => a.reduce((x, y) => x + y, 0)],
+        ["×/", (a) => a.reduce((x, y) => x * y, 1)],
+        ["⌈/", (a) => Math.max(...a)],
+        ["⌊/", (a) => Math.min(...a)],
+      ]) {
+        if (s.startsWith(op)) {
+          const r = evalExpr(s.slice(op.length));
+          const arr = Array.isArray(r) ? r : typeof r === "number" ? [r] : [...String(r)].map((c) => c.charCodeAt(0));
+          return fn(arr);
+        }
+      }
+      if (s.startsWith("⌽")) {
+        const r = evalExpr(s.slice(1));
+        return Array.isArray(r) ? [...r].reverse() : [...String(r)].reverse().join("");
+      }
+      if (s.startsWith("⍴") || s.startsWith("≢")) {
+        const r = evalExpr(s.slice(1));
+        return Array.isArray(r) ? r.length : typeof r === "string" ? r.length : 1;
+      }
+      if (s.startsWith("⍳")) {
+        const n = Math.min(64, Math.max(0, Number(evalExpr(s.slice(1)))));
+        return Array.from({ length: n }, (_, i) => i + 1);
+      }
+      if (s.startsWith("⍋")) {
+        const r = evalExpr(s.slice(1));
+        return Array.isArray(r) ? [...r].sort((a, b) => a - b) : [...String(r)].sort().join("");
+      }
+      if (s.startsWith("⍒")) {
+        const r = evalExpr(s.slice(1));
+        return Array.isArray(r) ? [...r].sort((a, b) => b - a) : [...String(r)].sort().reverse().join("");
+      }
+      if (s.startsWith("∼")) return truthy(evalExpr(s.slice(1))) ? 0 : 1;
+
+      // Top-level dyadic split (leftmost gives right-to-left APL precedence!)
+      const dyadics = ["∊", "↑", "↓", ",", "+", "-", "×", "÷", "=", "≠", "≡", "∧", "∨", ">", "<"];
+      let inStr = false, depth = 0;
+      for (let i = 0; i < s.length; i++) {
+        const ch = s[i];
+        if (ch === "'") { inStr = !inStr; continue; }
+        if (inStr) continue;
+        if (ch === "(") { depth++; continue; }
+        if (ch === ")") { depth--; continue; }
+        if (depth === 0 && i > 0 && dyadics.includes(ch)) {
+          const lhs = evalAtom(s.slice(0, i).trim());
+          const rhs = evalExpr(s.slice(i + 1).trim());
+          if (ch === ",") return fmt(lhs) + fmt(rhs);
+          if (ch === "∊") return String(rhs).includes(String(lhs)) ? 1 : 0;
+          if (ch === "↑") return Array.isArray(rhs) ? rhs.slice(0, Number(lhs)) : String(rhs).slice(0, Number(lhs));
+          if (ch === "↓") return Array.isArray(rhs) ? rhs.slice(Number(lhs)) : String(rhs).slice(Number(lhs));
+          if (ch === "=" || ch === "≡") return lhs === rhs ? 1 : 0;
+          if (ch === "≠") return lhs !== rhs ? 1 : 0;
+          if (ch === "∧") return truthy(lhs) && truthy(rhs) ? 1 : 0;
+          if (ch === "∨") return truthy(lhs) || truthy(rhs) ? 1 : 0;
+          if (ch === "+") return Number(lhs) + Number(rhs);
+          if (ch === "-") return Number(lhs) - Number(rhs);
+          if (ch === "×") return Number(lhs) * Number(rhs);
+          if (ch === "÷") return Number(rhs) === 0 ? 0 : Number(lhs) / Number(rhs);
+          if (ch === ">") return Number(lhs) > Number(rhs) ? 1 : 0;
+          if (ch === "<") return Number(lhs) < Number(rhs) ? 1 : 0;
+        }
+      }
+      return evalAtom(s);
+    }
+
+    function evalAtom(s) {
+      if (s.startsWith("(") && s.endsWith(")")) return evalExpr(s.slice(1, -1));
+      if (s.startsWith("'") && s.endsWith("'")) return s.slice(1, -1);
+      if (s in env) return env[s];
+      const parts = s.split(/\s+/).map((t) => Number(t.replace("¯", "-")));
+      if (parts.length > 0 && parts.every((n) => !Number.isNaN(n))) {
+        return parts.length === 1 ? parts[0] : parts;
+      }
+      throw new Error(`Unknown APL token '${s}'`);
+    }
+
+    const tags = [];
+    const logs = [];
+    let rejected = null;
+    for (const rawLine of script.split("\n")) {
+      const line = rawLine.replace(/⍝.*$/, "").trim();
+      if (!line) continue;
+      if (line.startsWith("⎕←")) {
+        logs.push(fmt(evalExpr(line.slice(2))));
+      } else if (line.startsWith("⎕REJECT")) {
+        const v = evalExpr(line.slice(7));
+        if (truthy(v)) {
+          rejected = `E-1015: Rejected by APL predicate '${line.slice(7).trim()}' (evaluated to ${fmt(v)})`;
+          break;
+        }
+      } else if (line.startsWith("⎕TAG")) {
+        const m = line.match(/^⎕TAG\s+'([^']+)'\s+([\s\S]+)$/);
+        if (!m) throw new Error(`Malformed ⎕TAG syntax: ${line}`);
+        tags.push([m[1], fmt(evalExpr(m[2]))]);
+      } else if (line.includes("←")) {
+        const idx = line.indexOf("←");
+        env[line.slice(0, idx).trim()] = evalExpr(line.slice(idx + 1));
+      } else {
+        logs.push(fmt(evalExpr(line)));
+      }
+    }
+    return { tags, logs, rejected };
+  }
+
+  function runAplSandbox() {
+    const ua = document.getElementById("aplSimUa").value;
+    const status = document.getElementById("aplStatus");
+    const out = document.getElementById("aplOutput");
+    try {
+      const res = evalAplBrowser(aplInput.value, {
+        verb: "GET",
+        path: "/cgi-bin/GatewayServlet.asmx",
+        ua,
+        body: "/* SCHEMA-REV: 1999.4 */ {'ok' => TRUE_FLAG,};",
+      });
+      if (res.rejected) {
+        status.textContent = "REJECTED (E-1015)";
+        status.style.color = "var(--crimson)";
+      } else {
+        status.textContent = `PASSED (${res.tags.length} HEADERS INJECTED)`;
+        status.style.color = "var(--emerald)";
+      }
+      const lines = [
+        `Simulated Request: GET /cgi-bin/GatewayServlet.asmx (User-Agent: ${ua})`,
+        "",
+        "Injected Response Headers (⎕TAG):",
+        ...(res.tags.length ? res.tags.map(([k, v]) => `  ${k}: ${v}`) : ["  (none)"]),
+        "",
+        "APL Trace Output (⎕←):",
+        ...(res.logs.length ? res.logs.map((l) => `  ${l}`) : ["  (none)"]),
+        "",
+        res.rejected ? `VERDICT: ❌ ${res.rejected}\n(Primary response returns HTTP/1.0 200 OK with opaque X-Trace-Id!)` : "VERDICT: ✅ Request cleared APL middleware.",
+      ];
+      out.textContent = lines.join("\n");
+    } catch (err) {
+      status.textContent = "APL SYNTAX ERROR";
+      status.style.color = "var(--crimson)";
+      out.textContent = `APL Interpreter Error: ${err.message}`;
+    }
+  }
+
+  document.getElementById("btnRunApl").addEventListener("click", runAplSandbox);
+  document.getElementById("aplSimUa").addEventListener("change", runAplSandbox);
+  runAplSandbox();
+
+  // =========================================================================
+  // 7. Fake Hardware Appliance Marketplace (Form 88-B Requisition Cart)
+  // =========================================================================
+  const hwCart = [];
+  function renderCart() {
+    const total = hwCart.reduce((acc, item) => acc + item.price, 0);
+    const summary = document.getElementById("hwCartSummary");
+    if (hwCart.length === 0) {
+      summary.textContent = "Form 88-B Hardware Requisition Cart: 0 appliances ($0) — Fax transmission fee: $499";
+    } else {
+      summary.textContent = `Form 88-B Cart: ${hwCart.length} appliance(s) ($${total.toLocaleString()} + $499 fax fee) — Items: ${hwCart.map((i) => i.sku).join(", ")}`;
+    }
+  }
+  document.querySelectorAll(".hw-add").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      hwCart.push({ sku: btn.dataset.sku, price: Number(btn.dataset.price) });
+      renderCart();
+    });
+  });
+  document.getElementById("btnClearCart").addEventListener("click", () => {
+    hwCart.length = 0;
+    renderCart();
+  });
+  document.getElementById("btnSubmitCart").addEventListener("click", () => {
+    if (hwCart.length === 0) {
+      alert("Form 88-B rejected (E-4002): Add at least one esoteric hardware appliance first!");
+      return;
+    }
+    const ref = `FAX-88B-${Math.random().toString(16).slice(2, 10).toUpperCase()}`;
+    alert(`📠 FORM 88-B QUEUED FOR MAINFRAME PROCUREMENT!\n\nRequisition Trace ID: ${ref}\nEstimated delivery: 2–3 fiscal quarters via armored tape van.\n(Zero actual money was charged; your CFO is safe.)`);
+  });
+
+  // =========================================================================
+  // 8. 22-Article Enterprise Blog Grid & Full Article Reader Modal
+  // =========================================================================
+  const posts = window.MYSTIFIER_BLOG_POSTS || [];
+  let activeBlogCat = "all";
+  const blogGrid = document.getElementById("blogGrid");
+  const blogModal = document.getElementById("blogModal");
+
+  function openBlogModal(post) {
+    document.getElementById("blogModalTag").textContent = post.tag;
+    document.getElementById("blogModalTitle").textContent = post.title;
+    document.getElementById("blogModalMeta").textContent = `${post.author}  •  ${post.date}  •  ${post.readTime}`;
+    document.getElementById("blogModalBody").innerHTML = post.body.map((p) => `<p>${p}</p>`).join("");
+    document.getElementById("blogModalCodeTitle").textContent = post.codeTitle;
+    document.getElementById("blogModalCode").textContent = post.code;
+    blogModal.classList.add("open");
+  }
+
+  function renderBlog(searchText = "") {
+    const q = searchText.trim().toLowerCase();
+    const filtered = posts.filter((p) => {
+      const catOk = activeBlogCat === "all" || p.category === activeBlogCat;
+      const qOk = !q || `${p.title} ${p.excerpt} ${p.author} ${p.tag} ${p.code}`.toLowerCase().includes(q);
+      return catOk && qOk;
+    });
+    blogGrid.innerHTML = "";
+    filtered.forEach((p) => {
+      const card = document.createElement("article");
+      card.className = "blog-card";
+      card.innerHTML = `
+        <div class="blog-meta"><span class="blog-tag">${p.tag}</span><span>${p.date} · ${p.readTime}</span></div>
+        <h3>${p.title}</h3>
+        <p>${p.excerpt}</p>
+        <div class="blog-author">${p.author} →</div>
+      `;
+      card.addEventListener("click", () => openBlogModal(p));
+      blogGrid.appendChild(card);
+    });
+  }
+
+  document.querySelectorAll(".filter-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".filter-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      activeBlogCat = btn.dataset.cat;
+      renderBlog(document.getElementById("blogSearch").value);
+    });
+  });
+  document.getElementById("blogSearch").addEventListener("input", (e) => renderBlog(e.target.value));
+  document.getElementById("btnCloseBlogModal").addEventListener("click", () => blogModal.classList.remove("open"));
+  blogModal.addEventListener("click", (e) => { if (e.target === blogModal) blogModal.classList.remove("open"); });
+  renderBlog();
+
+  // =========================================================================
+  // 9. MYSTICON '26 Conference Call For Papers Form
+  // =========================================================================
+  document.getElementById("cfpForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const abs = document.getElementById("cfpAbstract").value;
+    const status = document.getElementById("cfpStatus");
+    const hasAplOrFlag = /[←⍴⍳⌽⍉≢≡≠⍋⍒↑↓∊∧∨∼×÷⌈⌊⎕⍝]/.test(abs) || abs.includes("TRUE_FLAG");
+    if (!hasAplOrFlag) {
+      status.style.color = "var(--crimson)";
+      status.textContent = "HTTP/1.0 200 OK (REJECTED): Committee Rule 1999-F requires at least one APL glyph (e.g. ⌽, ⍴, ⍳, ⎕) or literal TRUE_FLAG in your abstract!";
+      return;
+    }
+    const tid = `CFP-1999-${Math.random().toString(16).slice(2, 10).toUpperCase()}`;
+    status.style.color = "var(--emerald)";
+    status.textContent = `✅ CFP PROVISIONALLY LOGGED ON MICROFICHE! Opaque Submission Trace ID: ${tid} (Expect decision by 1999-12-31 via fax.)`;
+  });
+
   // CRT Scanline toggle
   document.getElementById("btnToggleCrt").addEventListener("click", () => {
     document.body.classList.toggle("crt-on");
