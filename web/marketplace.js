@@ -108,7 +108,98 @@
       price: 1850,
       img: "/images/doc-binder-set.jpg",
     },
+    "CTO-CRYPTO-TRIPLE": {
+      sku: "CTO-CRYPTO-TRIPLE",
+      category: "config-upgrade",
+      name: "CTO Upgrade: Triple-Antique MD2+MD4+MD5 + SHA-1 ASIC",
+      price: 8500,
+      img: "/images/hw-rack-esb99.jpg",
+    },
+    "CTO-CRYPTO-RLWE": {
+      sku: "CTO-CRYPTO-RLWE",
+      category: "config-upgrade",
+      name: "CTO Upgrade: Ring-LWE q=3329 Lattice + 1989 MD2 Module",
+      price: 24000,
+      img: "/images/hw-quantum-tape.jpg",
+    },
+    "CTO-ROM-EBCDIC": {
+      sku: "CTO-ROM-EBCDIC",
+      category: "config-upgrade",
+      name: "CTO Upgrade: IBM EBCDIC-037 + UTF-7 Character ROM",
+      price: 4200,
+      img: "/images/hw-ebcdic-dongle.jpg",
+    },
+    "CTO-ROM-ESOTERIC": {
+      sku: "CTO-ROM-ESOTERIC",
+      category: "config-upgrade",
+      name: "CTO Upgrade: Full Esoteric Bridge ROM (5 Protocols)",
+      price: 16999,
+      img: "/images/hw-owl-reasoner.jpg",
+    },
+    "CTO-SILICON-SUDOKU": {
+      sku: "CTO-SILICON-SUDOKU",
+      category: "config-upgrade",
+      name: "CTO Upgrade: 44-Blank Despair Sudoku HSM Board",
+      price: 12500,
+      img: "/images/hw-sudoku-hsm.jpg",
+    },
+    "CTO-SILICON-APL": {
+      sku: "CTO-SILICON-APL",
+      category: "config-upgrade",
+      name: "CTO Upgrade: IBM 2741 APL Co-Processor + Keyboard",
+      price: 6800,
+      img: "/images/hw-apl-keyboard.jpg",
+    },
+    "CTO-ARCH-TAPE": {
+      sku: "CTO-ARCH-TAPE",
+      category: "config-upgrade",
+      name: "CTO Upgrade: Twin-Reel 1600 BPI 9-Track Tape Drive",
+      price: 19500,
+      img: "/images/hw-quantum-tape.jpg",
+    },
+    "CTO-ARCH-COURIER": {
+      sku: "CTO-ARCH-COURIER",
+      category: "config-upgrade",
+      name: "CTO Upgrade: Kouvola Armored Tape Courier SLA (Annual)",
+      price: 42000,
+      img: "/images/hw-quantum-tape.jpg",
+    },
+    "CARE-GOLD-3YR": {
+      sku: "CARE-GOLD-3YR",
+      category: "support",
+      name: "MystifierCare+™ Gold (3-Yr Tape & Fax Support)",
+      price: 18000,
+      img: "/images/cert-diploma-pack.svg",
+    },
+    "CARE-PLATINUM-247": {
+      sku: "CARE-PLATINUM-247",
+      category: "support",
+      name: "MystifierCare+™ Platinum (24/7 On-Site SOA Chaplain)",
+      price: 65000,
+      img: "/images/cert-diploma-pack.svg",
+    },
+    "CARE-SOVEREIGN-4B": {
+      sku: "CARE-SOVEREIGN-4B",
+      category: "support",
+      name: "MystifierCare+™ Sovereign Bunker SLA (Kouvola Cage)",
+      price: 149000,
+      img: "/images/cert-diploma-pack.svg",
+    },
   };
+
+  let activePromoCode = "";
+  const promoInputEl = document.getElementById("orderPromoCode");
+  const promoStatusEl = document.getElementById("promoStatus");
+  const discountRowEl = document.getElementById("cartDiscountRow");
+  const discountValEl = document.getElementById("cartDiscount");
+
+  function calcPromoDiscount(code, subtotal) {
+    if (subtotal <= 0) return 0;
+    if (code === "BLACKFRIDAY1999" || code === "CYBERMAINFRAME") {
+      return subtotal >= 10000 ? 1999 : Math.min(subtotal, 199);
+    }
+    return 0;
+  }
 
   // Map<sku, qty>
   const cart = new Map();
@@ -144,10 +235,19 @@
     const items = getCartItems();
     const totalCount = items.reduce((sum, i) => sum + i.qty, 0);
     const subtotal = items.reduce((sum, i) => sum + i.lineTotal, 0);
-    const grandTotal = items.length > 0 ? subtotal + FAX_FEE : 0;
+    const discount = calcPromoDiscount(activePromoCode, subtotal);
+    const grandTotal = items.length > 0 ? Math.max(0, subtotal - discount) + FAX_FEE : 0;
 
     if (heroCartCountEl) heroCartCountEl.textContent = String(totalCount);
     subtotalEl.textContent = `$${subtotal.toLocaleString("en-US")}`;
+    if (discountRowEl && discountValEl) {
+      if (discount > 0) {
+        discountRowEl.style.display = "flex";
+        discountValEl.textContent = `-$${discount.toLocaleString("en-US")}`;
+      } else {
+        discountRowEl.style.display = "none";
+      }
+    }
     grandTotalEl.textContent = `$${grandTotal.toLocaleString("en-US")}`;
 
     hiddenSummaryEl.value = items
@@ -257,13 +357,52 @@
     });
   }
 
-  // Support deep links like /marketplace.html?add=Q-TAPE-3329
-  const params = new URLSearchParams(window.location.search);
-  const preAdd = (params.get("add") || "").toUpperCase();
-  if (preAdd && CATALOG[preAdd]) {
-    addSku(preAdd);
-  } else {
+  // Promo code apply button
+  const applyPromoBtn = document.getElementById("btnApplyPromo");
+  function applyPromo(rawCode) {
+    const code = String(rawCode || "").trim().toUpperCase();
+    if (!code) {
+      activePromoCode = "";
+      if (promoStatusEl) promoStatusEl.innerHTML = "Use <code>BLACKFRIDAY1999</code> for -$1,999 ($10k+ POs) or -$199.";
+      renderCart();
+      return;
+    }
+    if (code === "BLACKFRIDAY1999" || code === "CYBERMAINFRAME") {
+      activePromoCode = code;
+      if (promoInputEl) promoInputEl.value = code;
+      if (promoStatusEl) {
+        promoStatusEl.innerHTML = `<strong style="color:#0f5132">Applied ${code}:</strong> Black Friday rebate active + FREE Y2K Readiness Foil Sticker.`;
+      }
+    } else {
+      activePromoCode = "";
+      if (promoStatusEl) {
+        promoStatusEl.innerHTML = `<strong style="color:#b91c1c">Rejected (E-4002):</strong> Unknown promo code '${code}'. Try <code>BLACKFRIDAY1999</code>.`;
+      }
+    }
     renderCart();
+  }
+  if (applyPromoBtn && promoInputEl) {
+    applyPromoBtn.addEventListener("click", () => applyPromo(promoInputEl.value));
+  }
+
+  // Support deep links like /marketplace.html?add=Q-TAPE-3329 or CTO /marketplace.html?build=SKU1,SKU2&promo=BLACKFRIDAY1999
+  const params = new URLSearchParams(window.location.search);
+  const preBuild = (params.get("build") || "").trim();
+  const prePromo = (params.get("promo") || "").trim();
+  const preAdd = (params.get("add") || "").toUpperCase();
+  if (preBuild) {
+    preBuild.split(",").forEach((s) => {
+      const sku = s.trim().toUpperCase();
+      if (CATALOG[sku]) cart.set(sku, Math.min(99, (cart.get(sku) || 0) + 1));
+    });
+    if (prePromo) applyPromo(prePromo);
+    else renderCart();
+  } else if (preAdd && CATALOG[preAdd]) {
+    addSku(preAdd);
+    if (prePromo) applyPromo(prePromo);
+  } else {
+    if (prePromo) applyPromo(prePromo);
+    else renderCart();
   }
 
   function buildClientMailto(orderPayload, orderId, subtotal, total) {
@@ -324,11 +463,13 @@
       crueltyLevel: Number(document.getElementById("orderCruelty").value || 5),
       shippingAddress: document.getElementById("orderAddress").value.trim(),
       notes: document.getElementById("orderNotes").value.trim(),
+      promoCode: activePromoCode,
       items: items.map(({ sku, name, price, qty, lineTotal }) => ({ sku, name, price, qty, lineTotal })),
     };
 
     const subtotal = items.reduce((sum, i) => sum + i.lineTotal, 0);
-    const total = subtotal + FAX_FEE;
+    const discount = calcPromoDiscount(activePromoCode, subtotal);
+    const total = Math.max(0, subtotal - discount) + FAX_FEE;
 
     submitBtn.disabled = true;
     const origBtnHtml = submitBtn.innerHTML;

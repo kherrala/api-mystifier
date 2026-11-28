@@ -36,6 +36,16 @@
   status = 200
 
 [[redirects]]
+  from = "/configure"
+  to = "/configure.html"
+  status = 200
+
+[[redirects]]
+  from = "/build"
+  to = "/configure.html"
+  status = 200
+
+[[redirects]]
   from = "/legal"
   to = "/legal.html"
   status = 200

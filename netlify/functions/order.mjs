@@ -110,6 +110,86 @@ export const HARDWARE_CATALOG = {
     name: "Complete Error Catalog & OWL 2 Ontology Microfiche Vault Kit",
     price: 1850,
   },
+  // Apple-Style Configure-To-Order (CTO) System & MystifierCare+™ Support SKUs
+  "CTO-CRYPTO-TRIPLE": {
+    sku: "CTO-CRYPTO-TRIPLE",
+    category: "config-upgrade",
+    name: "CTO Upgrade: Triple-Antique MD2+MD4+MD5 + SHA-1 ASIC",
+    price: 8500,
+  },
+  "CTO-CRYPTO-RLWE": {
+    sku: "CTO-CRYPTO-RLWE",
+    category: "config-upgrade",
+    name: "CTO Upgrade: Ring-LWE q=3329 Lattice + 1989 MD2 Dual-Century Module",
+    price: 24000,
+  },
+  "CTO-ROM-EBCDIC": {
+    sku: "CTO-ROM-EBCDIC",
+    category: "config-upgrade",
+    name: "CTO Upgrade: IBM EBCDIC-037 + RFC 2152 UTF-7 Character ROM",
+    price: 4200,
+  },
+  "CTO-ROM-ESOTERIC": {
+    sku: "CTO-ROM-ESOTERIC",
+    category: "config-upgrade",
+    name: "CTO Upgrade: Full Esoteric ROM (EDIFACT + HL7 v2.3 + ISO 8583 + W3C OWL 2 + SAP IDoc)",
+    price: 16999,
+  },
+  "CTO-SILICON-SUDOKU": {
+    sku: "CTO-SILICON-SUDOKU",
+    category: "config-upgrade",
+    name: "CTO Upgrade: 44-Blank Despair Sudoku HSM Board (240k grids/sec)",
+    price: 12500,
+  },
+  "CTO-SILICON-APL": {
+    sku: "CTO-SILICON-APL",
+    category: "config-upgrade",
+    name: "CTO Upgrade: Native IBM 2741 APL Co-Processor + TYPE-APL-1979™",
+    price: 6800,
+  },
+  "CTO-ARCH-TAPE": {
+    sku: "CTO-ARCH-TAPE",
+    category: "config-upgrade",
+    name: "CTO Upgrade: Twin-Reel 1600 BPI 9-Track Magnetic Tape Archival Drive",
+    price: 19500,
+  },
+  "CTO-ARCH-COURIER": {
+    sku: "CTO-ARCH-COURIER",
+    category: "config-upgrade",
+    name: "CTO Upgrade: Kouvola Sub-Basement Armored Tape Courier SLA (Annual)",
+    price: 42000,
+  },
+  "CARE-GOLD-3YR": {
+    sku: "CARE-GOLD-3YR",
+    category: "support",
+    name: "MystifierCare+™ Gold (3-Year Tape Replenishment & Group 3 Fax Support)",
+    price: 18000,
+  },
+  "CARE-PLATINUM-247": {
+    sku: "CARE-PLATINUM-247",
+    category: "support",
+    name: "MystifierCare+™ Platinum (24/7 On-Site SOA Chaplain & Quarterly CAB Retainer)",
+    price: 65000,
+  },
+  "CARE-SOVEREIGN-4B": {
+    sku: "CARE-SOVEREIGN-4B",
+    category: "support",
+    name: "MystifierCare+™ Sovereign Bunker SLA (Dedicated Kouvola Cage + 3:14 AM Crisis Memos)",
+    price: 149000,
+  },
+};
+
+export const PROMO_CODES = {
+  BLACKFRIDAY1999: {
+    code: "BLACKFRIDAY1999",
+    label: "Black Friday Cyber Mainframe Rebate (Includes Complimentary Y2K Foil Sticker)",
+    discountFor: (subtotal) => (subtotal >= 10000 ? 1999 : Math.min(subtotal, 199)),
+  },
+  CYBERMAINFRAME: {
+    code: "CYBERMAINFRAME",
+    label: "Cyber Mainframe Extended CAB Rebate",
+    discountFor: (subtotal) => (subtotal >= 10000 ? 1999 : Math.min(subtotal, 199)),
+  },
 };
 
 function jsonResponse(data, status = 200) {
@@ -191,7 +271,10 @@ export function buildOrderEmailContent(order) {
     itemLines,
     ``,
     `PRICING SUMMARY`,
-    `  Hardware Subtotal         : $${order.subtotal.toLocaleString("en-US")}`,
+    `  Catalog Subtotal          : $${order.subtotal.toLocaleString("en-US")}`,
+    ...(order.discount > 0
+      ? [`  Black Friday Promo (${order.promoCode}) : -$${order.discount.toLocaleString("en-US")}`]
+      : []),
     `  Form 88-B Fax & Van Fee   : $${order.faxFee.toLocaleString("en-US")}`,
     `  GRAND TOTAL               : $${order.total.toLocaleString("en-US")}`,
     ``,
@@ -377,6 +460,7 @@ export default async function handler(req) {
   const shippingAddress = sanitizeText(body.shippingAddress, 300);
   const crueltyLevel = Math.min(5, Math.max(1, Math.floor(Number(body.crueltyLevel ?? 5) || 5)));
   const notes = sanitizeText(body.notes, 1000);
+  const promoCodeRaw = sanitizeText(body.promoCode, 40).toUpperCase();
   const items = normalizeItems(body.items);
 
   if (!name || !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -401,8 +485,11 @@ export default async function handler(req) {
   const env = typeof process !== "undefined" && process.env ? process.env : {};
   const recipient = sanitizeText(env.ORDER_TO_EMAIL || ORDER_RECIPIENT, 160);
   const subtotal = items.reduce((sum, i) => sum + i.lineTotal, 0);
+  const promoDef = PROMO_CODES[promoCodeRaw] || null;
+  const discount = promoDef ? promoDef.discountFor(subtotal) : 0;
+  const promoCode = promoDef ? promoDef.code : "";
   const itemCount = items.reduce((sum, i) => sum + i.qty, 0);
-  const total = subtotal + FAX_HANDLING_FEE;
+  const total = Math.max(0, subtotal - discount) + FAX_HANDLING_FEE;
   const orderId = `ORD-1999-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
 
   const order = {
@@ -421,6 +508,8 @@ export default async function handler(req) {
     items,
     itemCount,
     subtotal,
+    promoCode,
+    discount,
     faxFee: FAX_HANDLING_FEE,
     total,
   };
@@ -435,6 +524,8 @@ export default async function handler(req) {
     recipient: order.recipient,
     itemCount: order.itemCount,
     subtotal: order.subtotal,
+    promoCode: order.promoCode,
+    discount: order.discount,
     faxFee: order.faxFee,
     total: order.total,
     items: order.items,

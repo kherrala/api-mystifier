@@ -8,9 +8,21 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@700;800;900&family=JetBrains+Mono:wght@400;600;700&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=20261128i" />
+  <link rel="stylesheet" href="/styles.css?v=20261128l" />
 </head>
 <body>
+  <!-- Black Friday Cyber Mainframe Sale Event Bar -->
+  <div class="bf-banner" role="region" aria-label="Black Friday Enterprise Event">
+    <div class="container bf-banner-inner">
+      <div class="bf-banner-copy">
+        <span class="bf-pill">BLACK FRIDAY MAINFRAME EVENT</span>
+        <span>Instant <strong>-$1,999</strong> enterprise rebate on $10,000+ POs (or -$199 under $10k) + FREE Y2K Readiness Foil Sticker.</span>
+        <span class="bf-code">CODE: BLACKFRIDAY1999</span>
+      </div>
+      <a href="/configure.html" class="btn btn-gold btn-sm">Configure Custom System →</a>
+    </div>
+  </div>
+
   <!-- Global Fortune-500 Corporate Utility Bar -->
   <div class="spec-topbar" role="region" aria-label="Enterprise Procurement Status">
     <div class="container spec-topbar-inner">
@@ -42,19 +54,17 @@
         <a href="/">Home</a>
         <a href="/trust.html">Trust Center</a>
         <a href="/marketplace.html" class="active" aria-current="page">Hardware Store</a>
+        <a href="/configure.html">Configure</a>
         <a href="/blog.html">Research (26)</a>
         <a href="/legal.html">Legal</a>
-        <a href="/#live-api" class="nav-cta">
-          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
-          Live Gateway
-        </a>
       </nav>
     </div>
     <nav class="mobile-subnav" aria-label="Mobile Navigation">
       <a href="/">Home</a>
-      <a href="/trust.html">Trust Center</a>
-      <a href="/marketplace.html" class="active" aria-current="page">Hardware Store</a>
-      <a href="/blog.html">Research (26)</a>
+      <a href="/trust.html">Trust</a>
+      <a href="/marketplace.html" class="active" aria-current="page">Store</a>
+      <a href="/configure.html">Configure</a>
+      <a href="/blog.html">Research</a>
       <a href="/legal.html">Legal</a>
     </nav>
   </header>
@@ -74,12 +84,12 @@
               compendiums—dispatched via <strong>Form 88-B</strong>.
             </p>
             <div class="subpage-actions">
-              <a href="#order-form" class="btn btn-gold">
+              <a href="/configure.html" class="btn btn-gold">Configure Custom System (CTO) →</a>
+              <a href="#order-form" class="btn btn-secondary">
                 <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
                 Form 88-B Manifest (<span id="heroCartCount">0</span>)
               </a>
               <a href="#spec-matrix" class="btn btn-secondary">Full 15-SKU Matrix</a>
-              <a href="/blog.html" class="btn btn-secondary">Analyst Research (26)</a>
             </div>
           </div>
 
@@ -172,13 +182,16 @@
 
             <div class="hw-foot">
               <div class="hw-price-block">
-                <span class="hw-price-label">Enterprise List Price (GSA Eligible)</span>
-                <span class="hw-price">$189,000</span>
+                <span class="hw-price-label">Black Friday Enterprise Price <span class="bf-save-tag">SAVE $1,999 W/ CODE</span></span>
+                <span class="hw-price"><span class="bf-msrp">$190,999</span>$189,000</span>
               </div>
-              <button class="btn btn-primary hw-add" data-sku="Q-TAPE-3329" type="button">
-                <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-                Add to Requisition
-              </button>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <a class="btn btn-secondary btn-sm" href="/configure.html">Configure</a>
+                <button class="btn btn-primary hw-add" data-sku="Q-TAPE-3329" type="button">
+                  <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                  Add to Requisition
+                </button>
+              </div>
             </div>
           </div>
         </article>
@@ -728,10 +741,23 @@
 
             <div id="cartList" class="cart-list" aria-live="polite"></div>
 
+            <div style="margin:14px 0;padding:12px;background:var(--bg);border:1px solid var(--border);border-radius:var(--r-xs)">
+              <label for="orderPromoCode" style="display:block;font-family:var(--mono);font-size:12px;font-weight:700;color:var(--navy);margin-bottom:6px">BLACK FRIDAY PROMO CODE</label>
+              <div style="display:flex;gap:8px">
+                <input id="orderPromoCode" name="promoCodeInput" type="text" placeholder="BLACKFRIDAY1999" style="flex:1;min-width:0;padding:8px 10px;border:1.5px solid var(--border-strong);border-radius:var(--r-xs);font-family:var(--mono);font-size:13px" />
+                <button id="btnApplyPromo" class="btn btn-secondary btn-sm" type="button">Apply</button>
+              </div>
+              <div id="promoStatus" style="margin-top:6px;font-size:12.5px;color:var(--ink-muted)">Use <code>BLACKFRIDAY1999</code> for -$1,999 ($10k+ POs) or -$199.</div>
+            </div>
+
             <div class="totals-box">
               <div class="totals-row">
-                <span>Hardware Subtotal</span>
+                <span>Catalog Subtotal</span>
                 <span id="cartSubtotal">$0</span>
+              </div>
+              <div id="cartDiscountRow" class="totals-row" style="display:none;color:#b91c1c;font-weight:700">
+                <span>Black Friday Rebate (BLACKFRIDAY1999)</span>
+                <span id="cartDiscount">-$0</span>
               </div>
               <div class="totals-row">
                 <span>Form 88-B Fax &amp; Armored Tape Van Fee</span>
@@ -897,6 +923,6 @@
     </div>
   </footer>
 
-  <script src="/marketplace.js?v=20261128k"></script>
+  <script src="/marketplace.js?v=20261128l"></script>
 </body>
 </html>

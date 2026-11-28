@@ -482,12 +482,15 @@ test("Hardware Order Form 88-B (/submit-order) validates orders, computes totals
           crueltyLevel: 5,
           shippingAddress: "Sub-Basement 4B, Kouvola",
           notes: "Include extra 9-track tape reels.",
+          promoCode: "BLACKFRIDAY1999",
           items: [
             { sku: "Q-TAPE-3329", qty: 1 },
             { sku: "TYPE-APL-1979", qty: 2 },
             { sku: "CERT-SOA-99", qty: 1 },
             { sku: "DOC-BIND-640", qty: 1 },
             { sku: "IDOC-PRT-1063", qty: 1 },
+            { sku: "CTO-ROM-ESOTERIC", qty: 1 },
+            { sku: "CARE-PLATINUM-247", qty: 1 },
           ],
         }),
       })
@@ -497,11 +500,13 @@ test("Hardware Order Form 88-B (/submit-order) validates orders, computes totals
     assert.equal(data.ok, true);
     assert.match(data.orderId, /^ORD-1999-[0-9A-F]{8}$/);
     assert.equal(data.recipient, "kyosti.herrala@gmail.com");
-    assert.equal(data.itemCount, 6);
-    const expectedSub = 189000 + 2 * 1979 + 4995 + 2499 + 14800;
+    assert.equal(data.itemCount, 8);
+    const expectedSub = 189000 + 2 * 1979 + 4995 + 2499 + 14800 + 16999 + 65000;
     assert.equal(data.subtotal, expectedSub);
+    assert.equal(data.promoCode, "BLACKFRIDAY1999");
+    assert.equal(data.discount, 1999);
     assert.equal(data.faxFee, 499);
-    assert.equal(data.total, expectedSub + 499);
+    assert.equal(data.total, expectedSub - 1999 + 499);
     assert.equal(data.emailDispatched, true);
     assert.equal(data.provider, "resend");
     assert.ok(data.mailtoUrl.startsWith("mailto:kyosti.herrala%40gmail.com?"));
@@ -512,6 +517,8 @@ test("Hardware Order Form 88-B (/submit-order) validates orders, computes totals
     assert.match(capturedEmailPayload.text, /CERT-SOA-99/);
     assert.match(capturedEmailPayload.text, /DOC-BIND-640/);
     assert.match(capturedEmailPayload.text, /IDOC-PRT-1063/);
+    assert.match(capturedEmailPayload.text, /CARE-PLATINUM-247/);
+    assert.match(capturedEmailPayload.text, /BLACKFRIDAY1999/);
   } finally {
     globalThis.fetch = origFetch;
     if (origResendKey === undefined) delete process.env.RESEND_API_KEY;
