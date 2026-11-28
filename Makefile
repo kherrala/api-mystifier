@@ -123,6 +123,8 @@ web-check: ## Validate Netlify config, website JS, and Netlify Function syntax
 	node --check web/marketplace.js
 	node --check web/configure.js
 	node --check web/dpia.js
+	node --check web/consultants-data.js
+	node --check web/consultant.js
 	node --check web/trust.js
 	node --check netlify/functions/mystifier.mjs
 	node --check netlify/functions/order.mjs

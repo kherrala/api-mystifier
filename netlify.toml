@@ -86,6 +86,26 @@
   status = 200
 
 [[redirects]]
+  from = "/consultants/*"
+  to = "/consultant.html"
+  status = 200
+
+[[redirects]]
+  from = "/consultant"
+  to = "/consultant.html"
+  status = 200
+
+[[redirects]]
+  from = "/services"
+  to = "/services.html"
+  status = 200
+
+[[redirects]]
+  from = "/lifecycle"
+  to = "/services.html"
+  status = 200
+
+[[redirects]]
   from = "/legal"
   to = "/legal.html"
   status = 200

@@ -3283,6 +3283,7 @@ body.high-contrast-print {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: center top;
   display: block;
 }
 
@@ -3379,6 +3380,244 @@ body.high-contrast-print {
 }
 
 /* ============================================================================
+   Consultant Full CV Dossier & 7-Phase Full Lifecycle Services Catalogue
+   ============================================================================ */
+.cv-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
+  gap: 32px;
+  align-items: start;
+}
+
+.cv-sidebar {
+  position: sticky;
+  top: 84px;
+  background: var(--surface);
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--r-md);
+  overflow: hidden;
+}
+
+.cv-photo-wrap {
+  aspect-ratio: 4 / 3;
+  background: #0a1730;
+  border-bottom: 2px solid #d4a72c;
+}
+
+.cv-photo-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+  display: block;
+}
+
+.cv-sidebar-body {
+  padding: 20px 22px 24px;
+}
+
+.cv-tier-tag {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 700;
+  color: #0a1f44;
+  background: #fef3c7;
+  border: 1px solid #e7d193;
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 3px;
+  margin-bottom: 10px;
+}
+
+.cv-creds-block {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  color: var(--ink-body);
+  line-height: 1.5;
+  margin-bottom: 10px;
+}
+
+.cv-rider-note {
+  font-size: 13px;
+  color: #b91c1c;
+  font-weight: 700;
+  padding: 10px 12px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: var(--r-xs);
+}
+
+.cv-main {
+  display: grid;
+  gap: 24px;
+  min-width: 0;
+}
+
+.cv-card {
+  background: var(--surface);
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--r-md);
+  padding: 26px 28px;
+}
+
+.cv-card h2 {
+  font-family: var(--display);
+  font-size: 21px;
+  font-weight: 800;
+  color: var(--navy);
+  margin: 0 0 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.cv-card p {
+  margin: 0;
+  color: var(--ink-body);
+  line-height: 1.65;
+  font-size: 15.5px;
+}
+
+.cv-timeline {
+  display: grid;
+  gap: 20px;
+}
+
+.cv-timeline-item {
+  padding-bottom: 18px;
+  border-bottom: 1px dashed var(--border-strong);
+}
+
+.cv-timeline-item:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.cv-timeline-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+
+.cv-timeline-head h3 {
+  font-family: var(--display);
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--navy);
+  margin: 0 0 2px;
+}
+
+.cv-org {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--corp-blue);
+}
+
+.cv-period {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  padding: 3px 9px;
+  border-radius: 3px;
+}
+
+.cv-timeline-item ul,
+.cv-list {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  color: var(--ink-body);
+  font-size: 15px;
+  line-height: 1.6;
+  display: grid;
+  gap: 6px;
+}
+
+.cv-switcher {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+}
+
+.cv-switch-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-xs);
+  text-decoration: none;
+  color: var(--navy);
+}
+
+.cv-switch-link:hover {
+  border-color: var(--corp-blue);
+  background: #eef4fc;
+}
+
+.cv-switch-link img {
+  width: 56px;
+  height: 42px;
+  object-fit: cover;
+  object-position: center top;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+
+.cv-switch-link strong {
+  display: block;
+  font-size: 14px;
+}
+
+.cv-switch-link small {
+  display: block;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--corp-blue);
+}
+
+.lifecycle-stack {
+  display: grid;
+  gap: 28px;
+}
+
+.phase-card {
+  background: var(--surface);
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--r-md);
+  padding: 24px 26px;
+}
+
+.phase-head {
+  margin-bottom: 16px;
+}
+
+.phase-tag {
+  display: inline-block;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 4px 10px;
+  background: #0a1f44;
+  color: #fde07a;
+  border-radius: 3px;
+  margin-bottom: 8px;
+}
+
+.phase-head h3 {
+  font-family: var(--display);
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--navy);
+  margin: 0;
+}
+
+/* ============================================================================
    Responsive Breakpoints
    ============================================================================ */
 @media (max-width: 1120px) {
@@ -3443,12 +3682,14 @@ body.high-contrast-print {
   .cfp-grid,
   .order-layout,
   .config-layout,
+  .cv-layout,
   .spec-ledger,
   .legal-layout {
     grid-template-columns: 1fr;
   }
   .legal-toc,
-  .config-sticky {
+  .config-sticky,
+  .cv-sidebar {
     position: static;
   }
   .spec-item:nth-child(even) {
@@ -3502,6 +3743,7 @@ body.high-contrast-print {
   .roi-metrics,
   .form-row-2,
   .legal-sig-grid,
+  .cv-switcher,
   .footer-grid {
     grid-template-columns: 1fr;
   }
