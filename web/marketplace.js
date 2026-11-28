@@ -227,6 +227,34 @@
       price: 15500,
       img: "/images/trainer-rex.svg",
     },
+    "RECERT-ANNUAL-1": {
+      sku: "RECERT-ANNUAL-1",
+      category: "certification",
+      name: "Yearly Re-Certification: CPLFA-1999™ / CAMA™ Renewal (48 CBUs)",
+      price: 1999,
+      img: "/images/cert-diploma-pack.svg",
+    },
+    "RECERT-SAP-OWL": {
+      sku: "RECERT-SAP-OWL",
+      category: "certification",
+      name: "Yearly Re-Certification: W3C OWL 2 & SAP IDoc Annual Audit",
+      price: 2450,
+      img: "/images/cert-diploma-pack.svg",
+    },
+    "RECERT-CORP-50": {
+      sku: "RECERT-CORP-50",
+      category: "certification",
+      name: "Enterprise Team Yearly Re-Certification Shield (50 Seats)",
+      price: 68000,
+      img: "/images/cert-diploma-pack.svg",
+    },
+    "DOC-DPIA-214": {
+      sku: "DOC-DPIA-214",
+      category: "documentation",
+      name: "Bound 214-Page EU GDPR Art. 35 DPIA & Schrems II Binder",
+      price: 3400,
+      img: "/images/doc-binder-set.jpg",
+    },
   };
 
   let activePromoCode = "";

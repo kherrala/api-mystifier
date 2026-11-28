@@ -214,6 +214,31 @@ export const HARDWARE_CATALOG = {
     name: "Executive Retainer: Rex 'Glyph-God' Iverson-Kowalski (1-Day Unreadable APL Clinic)",
     price: 15500,
   },
+  // Yearly Re-Certification Program & EU 214-Page DPIA Binder SKUs
+  "RECERT-ANNUAL-1": {
+    sku: "RECERT-ANNUAL-1",
+    category: "certification",
+    name: "Yearly Re-Certification: CPLFA-1999™ / CAMA™ Annual Renewal (48 CBUs)",
+    price: 1999,
+  },
+  "RECERT-SAP-OWL": {
+    sku: "RECERT-SAP-OWL",
+    category: "certification",
+    name: "Yearly Re-Certification: W3C Web 3.0 OWL 2 & SAP IDoc Annual Audit",
+    price: 2450,
+  },
+  "RECERT-CORP-50": {
+    sku: "RECERT-CORP-50",
+    category: "certification",
+    name: "Enterprise Team Yearly Re-Certification Shield (Up to 50 Architects)",
+    price: 68000,
+  },
+  "DOC-DPIA-214": {
+    sku: "DOC-DPIA-214",
+    category: "documentation",
+    name: "Bound 214-Page EU GDPR Art. 35 DPIA & Schrems II Compliance Binder (3.2 kg)",
+    price: 3400,
+  },
 };
 
 export const PROMO_CODES = {

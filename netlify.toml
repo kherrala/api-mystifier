@@ -56,6 +56,36 @@
   status = 200
 
 [[redirects]]
+  from = "/care"
+  to = "/support.html"
+  status = 200
+
+[[redirects]]
+  from = "/support"
+  to = "/support.html"
+  status = 200
+
+[[redirects]]
+  from = "/platinum"
+  to = "/support.html"
+  status = 200
+
+[[redirects]]
+  from = "/recertification"
+  to = "/support.html#recertification"
+  status = 200
+
+[[redirects]]
+  from = "/dpia"
+  to = "/dpia.html"
+  status = 200
+
+[[redirects]]
+  from = "/gdpr"
+  to = "/dpia.html"
+  status = 200
+
+[[redirects]]
   from = "/legal"
   to = "/legal.html"
   status = 200
