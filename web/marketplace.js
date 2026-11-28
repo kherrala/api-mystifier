@@ -3,30 +3,35 @@
   const RECIPIENT = "kyosti.herrala@gmail.com";
 
   const CATALOG = {
-    "ESB-9000-4U": {
-      sku: "ESB-9000-4U",
-      name: "MYSTIFIER-9000™ 4U Rackmount XML Appliance",
-      price: 49999,
-    },
     "Q-TAPE-3329": {
       sku: "Q-TAPE-3329",
       name: "Q-TAPE-3329™ Cryo Ring-LWE & 9-Track Archiver",
       price: 189000,
+      img: "/images/hw-quantum-tape.jpg",
     },
-    "TYPE-APL-1979": {
-      sku: "TYPE-APL-1979",
-      name: "TYPE-APL-1979™ Mechanical Middleware Keyboard",
-      price: 1979,
+    "ESB-9000-4U": {
+      sku: "ESB-9000-4U",
+      name: "MYSTIFIER-9000™ 4U Rackmount XML Appliance",
+      price: 49999,
+      img: "/images/hw-rack-esb99.jpg",
     },
     "SUDOKU-HSM-81": {
       sku: "SUDOKU-HSM-81",
       name: "SUDOKU-HSM-81™ Proof-of-Humanity Accelerator",
       price: 24500,
+      img: "/images/hw-sudoku-hsm.jpg",
+    },
+    "TYPE-APL-1979": {
+      sku: "TYPE-APL-1979",
+      name: "TYPE-APL-1979™ Mechanical Middleware Keyboard",
+      price: 1979,
+      img: "/images/hw-apl-keyboard.jpg",
     },
     "CP037-DB25": {
       sku: "CP037-DB25",
       name: "EBCDIC-037-PRO™ Parallel-Port BOM Injector",
       price: 899,
+      img: "/images/hw-ebcdic-dongle.jpg",
     },
   };
 
@@ -52,6 +57,7 @@
         sku: product.sku,
         name: product.name,
         price: product.price,
+        img: product.img,
         qty,
         lineTotal: product.price * qty,
       });
@@ -75,7 +81,21 @@
     hiddenTotalEl.value = `$${grandTotal.toLocaleString("en-US")}`;
 
     if (items.length === 0) {
-      cartListEl.innerHTML = `<div class="cart-empty">Your Form 88-B cart is empty.<br/>Click <strong>+ ADD TO ORDER</strong> on any hardware appliance above.</div>`;
+      cartListEl.innerHTML = `
+        <div class="cart-empty">
+          <div style="margin-bottom:10px">Your Form 88-B cart is currently empty.</div>
+          <button id="btnAddStarterBundle" type="button" class="btn btn-secondary btn-sm">
+            + Load Recommended Starter Kit (ESB-9000 + TYPE-APL)
+          </button>
+        </div>
+      `;
+      const bundleBtn = document.getElementById("btnAddStarterBundle");
+      if (bundleBtn) {
+        bundleBtn.addEventListener("click", () => {
+          addSku("ESB-9000-4U");
+          addSku("TYPE-APL-1979");
+        });
+      }
       return;
     }
 
@@ -84,14 +104,17 @@
       const row = document.createElement("div");
       row.className = "cart-row";
       row.innerHTML = `
-        <div class="cart-row-info">
-          <strong>${item.name}</strong>
-          <span>${item.sku} · $${item.price.toLocaleString("en-US")} each · Line: $${item.lineTotal.toLocaleString("en-US")}</span>
+        <div class="cart-row-left">
+          <img class="cart-thumb" src="${item.img}" width="56" height="34" alt="" aria-hidden="true" />
+          <div class="cart-row-info">
+            <strong title="${item.name}">${item.name}</strong>
+            <span>${item.sku} · $${item.lineTotal.toLocaleString("en-US")}</span>
+          </div>
         </div>
         <div class="qty-controls">
-          <button type="button" class="qty-btn" data-act="dec" data-sku="${item.sku}" aria-label="Decrease quantity">−</button>
+          <button type="button" class="qty-btn" data-act="dec" data-sku="${item.sku}" aria-label="Decrease quantity of ${item.name}">−</button>
           <span class="qty-val">${item.qty}</span>
-          <button type="button" class="qty-btn" data-act="inc" data-sku="${item.sku}" aria-label="Increase quantity">+</button>
+          <button type="button" class="qty-btn" data-act="inc" data-sku="${item.sku}" aria-label="Increase quantity of ${item.name}">+</button>
         </div>
       `;
       cartListEl.appendChild(row);
@@ -123,11 +146,13 @@
     btn.addEventListener("click", () => {
       const sku = btn.dataset.sku;
       addSku(sku);
-      const original = btn.textContent;
-      btn.textContent = "✓ ADDED TO FORM 88-B";
+      const originalHtml = btn.innerHTML;
+      btn.textContent = "Added to Form 88-B";
+      btn.classList.add("btn-emerald");
       setTimeout(() => {
-        btn.textContent = original;
-      }, 900);
+        btn.innerHTML = originalHtml;
+        btn.classList.remove("btn-emerald");
+      }, 950);
     });
   });
 
@@ -187,7 +212,7 @@
     const items = getCartItems();
     if (items.length === 0) {
       showReceipt(
-        `<strong>❌ FORM 88-B REJECTED (E-4002):</strong> Add at least one certified hardware appliance to your cart above before submitting.`,
+        `<strong>FORM 88-B REJECTED (E-4002):</strong> Add at least one certified hardware appliance to your cart before submitting.`,
         true
       );
       return;
@@ -201,15 +226,15 @@
       crueltyLevel: Number(document.getElementById("orderCruelty").value || 5),
       shippingAddress: document.getElementById("orderAddress").value.trim(),
       notes: document.getElementById("orderNotes").value.trim(),
-      items,
+      items: items.map(({ sku, name, price, qty, lineTotal }) => ({ sku, name, price, qty, lineTotal })),
     };
 
     const subtotal = items.reduce((sum, i) => sum + i.lineTotal, 0);
     const total = subtotal + FAX_FEE;
 
     submitBtn.disabled = true;
-    const origBtnLabel = submitBtn.textContent;
-    submitBtn.textContent = "⏳ TRANSMITTING FORM 88-B...";
+    const origBtnHtml = submitBtn.innerHTML;
+    submitBtn.textContent = "Transmitting Form 88-B...";
 
     // 1. Submit to Netlify Forms (for Netlify Form Email Notifications -> kyosti.herrala@gmail.com)
     let netlifyFormOk = false;
@@ -236,7 +261,7 @@
       netlifyFormOk = false;
     }
 
-    // 2. Submit to serverless order API (/submit-order) for direct email dispatch
+    // 2. Submit to serverless order API (/submit-order)
     try {
       const apiResp = await fetch("/submit-order", {
         method: "POST",
@@ -245,34 +270,33 @@
       });
       const contentType = (apiResp.headers.get("content-type") || "").toLowerCase();
       if (!contentType.includes("application/json")) {
-        // Local static preview fallback without Netlify Functions
         const localId = `ORD-1999-${Math.random().toString(16).slice(2, 10).toUpperCase()}`;
         const mailtoUrl = buildClientMailto(payload, localId, subtotal, total);
         showReceipt(
-          `<div><strong>✅ FORM 88-B PREPARED (LOCAL STATIC MODE)</strong></div>
-           <div>Order Trace ID: <strong>${localId}</strong> • Grand Total: <strong>$${total.toLocaleString("en-US")}</strong></div>
+          `<div><strong>FORM 88-B PREPARED (LOCAL STATIC PREVIEW)</strong></div>
+           <div>Order Trace ID: <strong>${localId}</strong> · Grand Total: <strong>$${total.toLocaleString("en-US")}</strong></div>
            <div>Recipient: <strong>${RECIPIENT}</strong></div>
            <div class="order-receipt-actions">
-             <a class="btn btn-primary btn-sm" href="${mailtoUrl}">✉️ SEND ORDER EMAIL TO ${RECIPIENT}</a>
+             <a class="btn btn-primary btn-sm" href="${mailtoUrl}">Open Pre-Filled Email to ${RECIPIENT}</a>
            </div>`
         );
       } else {
         const data = await apiResp.json();
         if (!apiResp.ok || !data.ok) {
-          showReceipt(`<strong>❌ ORDER VALIDATION FAILED:</strong> ${data.message || "Please check your order fields."}`, true);
+          showReceipt(`<strong>ORDER VALIDATION FAILED:</strong> ${data.message || "Please check your order fields."}`, true);
         } else {
           const dispatchLine = data.emailDispatched
-            ? `✅ Order email dispatched automatically to <strong>${data.recipient}</strong> via <strong>${data.provider}</strong>.`
+            ? `Order email dispatched automatically to <strong>${data.recipient}</strong> via <strong>${data.provider}</strong>.`
             : netlifyFormOk
-              ? `✅ Submitted to Netlify Forms (<code>hardware-order-form-88b</code>) for <strong>${data.recipient}</strong>. You can also send a direct copy via your mail client below:`
-              : `✅ Order <strong>${data.orderId}</strong> validated for <strong>${data.recipient}</strong>. Click below to send via your mail client:`;
+              ? `Captured by Netlify Forms (<code>hardware-order-form-88b</code>) for <strong>${data.recipient}</strong>. You may also open a direct copy in your mail client below.`
+              : `Order <strong>${data.orderId}</strong> validated for <strong>${data.recipient}</strong>. Open a pre-filled email copy below.`;
 
           showReceipt(
-            `<div><strong>✅ FORM 88-B HARDWARE ORDER CONFIRMED</strong></div>
-             <div>Order Trace ID: <strong>${data.orderId}</strong> • Items: <strong>${data.itemCount}</strong> • Total: <strong>$${Number(data.total).toLocaleString("en-US")}</strong></div>
-             <div style="margin-top:6px;color:#d6e0f5">${dispatchLine}</div>
+            `<div><strong>FORM 88-B HARDWARE ORDER CONFIRMED</strong></div>
+             <div>Order Trace ID: <strong>${data.orderId}</strong> · Items: <strong>${data.itemCount}</strong> · Total: <strong>$${Number(data.total).toLocaleString("en-US")}</strong></div>
+             <div style="margin-top:6px;color:#cbd5e1">${dispatchLine}</div>
              <div class="order-receipt-actions">
-               <a class="btn btn-primary btn-sm" href="${data.mailtoUrl}">✉️ OPEN PRE-FILLED EMAIL TO ${data.recipient}</a>
+               <a class="btn btn-primary btn-sm" href="${data.mailtoUrl}">Open Pre-Filled Email to ${data.recipient}</a>
              </div>`
           );
           cart.clear();
@@ -284,15 +308,15 @@
       const localId = `ORD-1999-${Math.random().toString(16).slice(2, 10).toUpperCase()}`;
       const mailtoUrl = buildClientMailto(payload, localId, subtotal, total);
       showReceipt(
-        `<div><strong>✅ FORM 88-B READY FOR EMAIL DISPATCH</strong></div>
-         <div>Order Trace ID: <strong>${localId}</strong> • Total: <strong>$${total.toLocaleString("en-US")}</strong></div>
+        `<div><strong>FORM 88-B READY FOR EMAIL DISPATCH</strong></div>
+         <div>Order Trace ID: <strong>${localId}</strong> · Total: <strong>$${total.toLocaleString("en-US")}</strong></div>
          <div class="order-receipt-actions">
-           <a class="btn btn-primary btn-sm" href="${mailtoUrl}">✉️ SEND ORDER EMAIL TO ${RECIPIENT}</a>
+           <a class="btn btn-primary btn-sm" href="${mailtoUrl}">Open Pre-Filled Email to ${RECIPIENT}</a>
          </div>`
       );
     } finally {
       submitBtn.disabled = false;
-      submitBtn.textContent = origBtnLabel;
+      submitBtn.innerHTML = origBtnHtml;
     }
   });
 

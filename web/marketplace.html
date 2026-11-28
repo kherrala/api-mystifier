@@ -3,30 +3,30 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Esoteric Hardware Appliance Marketplace &amp; Order Form — API MYSTIFIER™</title>
-  <meta name="description" content="Order certified API Mystifier hardware appliances: MYSTIFIER-9000 4U Rackmount XML Appliance, Q-TAPE-3329 Cryogenic Lattice Archiver, TYPE-APL-1979 Mechanical Keyboard, SUDOKU-HSM-81, and EBCDIC-037-PRO Dongle." />
+  <title>Hardware Appliance Marketplace &amp; Order Form — API MYSTIFIER™</title>
+  <meta name="description" content="Order certified API Mystifier hardware appliances: Q-TAPE-3329 Cryogenic Lattice Archiver, MYSTIFIER-9000 4U Rackmount XML Appliance, TYPE-APL-1979 Mechanical Keyboard, SUDOKU-HSM-81, and EBCDIC-037-PRO Dongle." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;800&family=Space+Grotesk:wght@500;700&family=Syne:wght@700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=20261128c" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css?v=20261128d" />
 </head>
 <body>
   <div class="crt-overlay" aria-hidden="true"></div>
 
-  <!-- Ticker -->
-  <div class="marquee-bar" role="region" aria-label="Hardware Procurement Announcements">
+  <!-- Dark HUD Telemetry Strip -->
+  <div class="marquee-bar" role="region" aria-label="Hardware Procurement Status">
     <div class="marquee-track">
-      <span>🧊 Q-TAPE-3329 CRYO RING-LWE ARCHIVER NOW SHIPPING ON PALLETS</span>
-      <span>•</span>
-      <span>⌨️ TYPE-APL-1979 BUCKLING-SPRING APL KEYBOARDS IN STOCK</span>
-      <span>•</span>
-      <span>🧩 SUDOKU-HSM-81 GENERATES 240,000 PUZZLES/SEC</span>
-      <span>•</span>
-      <span>📨 DIRECT FORM 88-B ORDER DISPATCH TO KYOSTI.HERRALA@GMAIL.COM</span>
-      <span>•</span>
-      <span>🧊 Q-TAPE-3329 CRYO RING-LWE ARCHIVER NOW SHIPPING ON PALLETS</span>
-      <span>•</span>
-      <span>⌨️ TYPE-APL-1979 BUCKLING-SPRING APL KEYBOARDS IN STOCK</span>
+      <span class="marquee-item"><span class="marquee-dot" aria-hidden="true"></span> Q-TAPE-3329 CRYO RING-LWE ARCHIVER — SHIPPING ON REINFORCED PALLETS</span>
+      <span class="marquee-sep" aria-hidden="true">/</span>
+      <span class="marquee-item">TYPE-APL-1979 BUCKLING-SPRING APL KEYBOARDS IN STOCK</span>
+      <span class="marquee-sep" aria-hidden="true">/</span>
+      <span class="marquee-item">SUDOKU-HSM-81 — 240,000 ISOMORPHIC PUZZLES/SEC</span>
+      <span class="marquee-sep" aria-hidden="true">/</span>
+      <span class="marquee-item">FORM 88-B ORDER DESK: KYOSTI.HERRALA@GMAIL.COM</span>
+      <span class="marquee-sep" aria-hidden="true">/</span>
+      <span class="marquee-item"><span class="marquee-dot" aria-hidden="true"></span> Q-TAPE-3329 CRYO RING-LWE ARCHIVER — SHIPPING ON REINFORCED PALLETS</span>
+      <span class="marquee-sep" aria-hidden="true">/</span>
+      <span class="marquee-item">TYPE-APL-1979 BUCKLING-SPRING APL KEYBOARDS IN STOCK</span>
     </div>
   </div>
 
@@ -39,17 +39,20 @@
       </a>
       <nav class="nav-links" aria-label="Primary Navigation">
         <a href="/">Home</a>
-        <a href="/#quantum">⚛️ Quantum TLS</a>
-        <a href="/#apl-middleware">APL Keyboard</a>
-        <a href="/marketplace.html" class="active">Hardware Store</a>
+        <a href="/#quantum">Quantum TLS</a>
+        <a href="/#apl-middleware">APL Middleware</a>
+        <a href="/marketplace.html" class="active" aria-current="page">Hardware Store</a>
         <a href="/blog.html">Blog (22)</a>
         <a href="/#services">Pro Services</a>
-        <a href="/#live-api" class="nav-cta">Live API</a>
+        <a href="/#live-api" class="nav-cta">
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+          Live API
+        </a>
       </nav>
     </div>
     <nav class="mobile-subnav" aria-label="Mobile Navigation">
       <a href="/">Home</a>
-      <a href="/marketplace.html" class="active">Hardware Store</a>
+      <a href="/marketplace.html" class="active" aria-current="page">Hardware Store</a>
       <a href="/blog.html">Blog (22)</a>
       <a href="/#quantum">Quantum TLS</a>
       <a href="/#live-api">Live API</a>
@@ -60,69 +63,111 @@
     <!-- Marketplace Subpage Hero -->
     <section class="subpage-hero">
       <div class="container">
-        <div class="section-tag">CERTIFIED ENTERPRISE SILICON, STEEL &amp; CRYOSTATICS</div>
-        <h1>Esoteric Hardware Appliance Marketplace</h1>
-        <p>
-          Why run API Mystifier on disposable cloud containers when you can bolt 42 kilograms of glowing Nixie tubes,
-          15 mK Ring-LWE lattice tape drives, and physical buckling-spring APL keyboards directly into your rack?
-          Add appliances below and submit <strong>Hardware Order Form 88-B</strong> directly to our procurement desk.
-        </p>
-        <div class="subpage-actions">
-          <a href="#order-form" class="btn btn-primary">📋 JUMP TO ORDER FORM (<span id="heroCartCount">0</span> ITEMS)</a>
-          <a href="/blog.html" class="btn btn-secondary">📰 READ 22 ENGINEERING ARTICLES</a>
-          <a href="/" class="btn btn-secondary">← BACK TO HOME</a>
+        <div class="subpage-hero-grid">
+          <div>
+            <div class="section-tag">Certified Enterprise Silicon, Steel &amp; Cryostatics</div>
+            <h1>Esoteric Hardware Appliance Marketplace</h1>
+            <p>
+              Bolt 42 kilograms of glowing Nixie cruelty gauges, 15 mK Ring-LWE lattice tape drives,
+              and physical buckling-spring APL keyboards straight into your datacenter rack. Add appliances
+              below and dispatch <strong>Form 88-B</strong> directly to our procurement desk.
+            </p>
+            <div class="subpage-actions">
+              <a href="#order-form" class="btn btn-primary">
+                <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
+                Order Form 88-B (<span id="heroCartCount">0</span>)
+              </a>
+              <a href="/blog.html" class="btn btn-secondary">
+                <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+                Read Engineering Blog (22)
+              </a>
+            </div>
+          </div>
+
+          <div class="trust-strip" aria-label="Hardware guarantees">
+            <div class="trust-pill">
+              <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+              <span><strong>q=3329</strong> Post-Quantum Certified</span>
+            </div>
+            <div class="trust-pill">
+              <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+              <span><strong>0</strong> Cloud Dependencies</span>
+            </div>
+            <div class="trust-pill">
+              <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+              <span>Direct Dispatch: <strong>kyosti.herrala@gmail.com</strong></span>
+            </div>
+          </div>
         </div>
       </div>
     </section>
 
-    <!-- Hardware Catalog Grid -->
+    <!-- Flagship Showcase + Symmetrical 2x2 Hardware Catalog -->
     <section id="catalog" class="section">
       <div class="container">
-        <div class="hw-grid">
+        <!-- Flagship Appliance (Full-Width 2-Column Split — eliminates 5-card grid orphan gap!) -->
+        <article class="hw-featured">
+          <div class="hw-featured-media">
+            <span class="hw-sku">FLAGSHIP • SKU: Q-TAPE-3329</span>
+            <span class="hw-stock-badge">BUILD TO ORDER • 15 mK</span>
+            <img src="/images/hw-quantum-tape.jpg" width="960" height="536" decoding="async" loading="eager" alt="Q-TAPE-3329 Cryogenic Ring-LWE Lattice and 9-Track Magnetic Tape Trace Archiver" />
+          </div>
+          <div class="hw-featured-body">
+            <div>
+              <div class="hw-featured-eyebrow">
+                <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                Flagship Cryogenic Appliance
+              </div>
+              <h2>Q-TAPE-3329™ Cryo Ring-LWE &amp; 9-Track Archiver</h2>
+              <p>
+                A gleaming golden post-quantum cryogenic chandelier bolted directly onto a vintage
+                1600 BPI 9-track magnetic tape drive. Executes zero-failure Ring-LWE lattice handshakes
+                over <code>Z_3329[X]/(X^256+1)</code> while physically spooling every Trace ID onto tape
+                after lookup #3.
+              </p>
+            </div>
+
+            <div class="hw-spec-pills">
+              <span class="hw-spec-pill">q=3329 Lattice Core</span>
+              <span class="hw-spec-pill">15 mK Dilution Cryostat</span>
+              <span class="hw-spec-pill">1600 BPI 9-Track Tape</span>
+              <span class="hw-spec-pill">Native MD2 Tunneling</span>
+            </div>
+
+            <div class="hw-foot">
+              <div class="hw-price-block">
+                <span class="hw-price-label">Enterprise List Price</span>
+                <span class="hw-price">$189,000</span>
+              </div>
+              <button class="btn btn-primary hw-add" data-sku="Q-TAPE-3329" type="button">
+                <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                Add to Order
+              </button>
+            </div>
+          </div>
+        </article>
+
+        <!-- Symmetrical 2x2 Hardware Grid -->
+        <div class="hw-grid hw-grid-2col">
           <article class="hw-card">
             <div class="hw-img-wrap">
               <span class="hw-sku">SKU: ESB-9000-4U</span>
+              <span class="hw-stock-badge">IN STOCK</span>
               <img src="/images/hw-rack-esb99.jpg" width="960" height="536" decoding="async" loading="eager" alt="MYSTIFIER-9000 4U Rackmount Quantum-EBCDIC XML Appliance" />
             </div>
             <div class="hw-body">
               <h3>MYSTIFIER-9000™ 4U Rackmount XML Appliance</h3>
-              <p>Dedicated hardware XML-DSig canonicalizer with glowing amber Nixie cruelty gauges, a brass keylock for Level 5, and an integrated front-panel twin-reel 9-track trace archiver.</p>
-              <div class="hw-specs">4U Steel • 1,999W PSU • 12-NS ASIC • Brass Keylock Included</div>
+              <p>Dedicated hardware XML-DSig canonicalizer with glowing amber Nixie cruelty gauges, a physical brass keylock for Cruelty Level 5, and an integrated twin-reel front-panel archiver.</p>
+              <div class="hw-specs">4U Steel Chassis • 1,999W Dual PSU • 12-NS ASIC • Brass Keylock</div>
               <div class="hw-foot">
-                <span class="hw-price">$49,999</span>
-                <button class="btn btn-primary btn-sm hw-add" data-sku="ESB-9000-4U" type="button">+ ADD TO ORDER</button>
-              </div>
-            </div>
-          </article>
-
-          <article class="hw-card">
-            <div class="hw-img-wrap">
-              <span class="hw-sku">SKU: Q-TAPE-3329</span>
-              <img src="/images/hw-quantum-tape.jpg" width="960" height="536" decoding="async" loading="eager" alt="Q-TAPE-3329 Cryogenic Lattice and 9-Track Trace Archiver" />
-            </div>
-            <div class="hw-body">
-              <h3>Q-TAPE-3329™ Cryo Ring-LWE &amp; 9-Track Archiver</h3>
-              <p>A gleaming golden quantum-grade cryogenic chandelier bolted directly onto a vintage 9-track magnetic tape drive. Auto-archives every Trace ID after lookup #3 at 15 millikelvin.</p>
-              <div class="hw-specs">q=3329 Lattice Core • 15 mK Cryostat • 1600 BPI Magnetic Tape</div>
-              <div class="hw-foot">
-                <span class="hw-price">$189,000</span>
-                <button class="btn btn-primary btn-sm hw-add" data-sku="Q-TAPE-3329" type="button">+ ADD TO ORDER</button>
-              </div>
-            </div>
-          </article>
-
-          <article class="hw-card">
-            <div class="hw-img-wrap">
-              <span class="hw-sku">SKU: TYPE-APL-1979</span>
-              <img src="/images/hw-apl-keyboard.jpg" width="960" height="536" decoding="async" loading="lazy" alt="TYPE-APL-1979 Enterprise Mechanical APL Keyboard" />
-            </div>
-            <div class="hw-body">
-              <h3>TYPE-APL-1979™ Mechanical Middleware Keyboard</h3>
-              <p>4.2 kg buckling-spring keyboard featuring luminous amber APL glyphs (<code>⍴ ⍳ ⌽ ⍒ ⎕</code>) and a giant glossy crimson "200 OK FAULT" slam key for executive middleware authoring.</p>
-              <div class="hw-specs">Buckling Spring • PS/2 + AT Din-5 • Native APL2 Layout</div>
-              <div class="hw-foot">
-                <span class="hw-price">$1,979</span>
-                <button class="btn btn-primary btn-sm hw-add" data-sku="TYPE-APL-1979" type="button">+ ADD TO ORDER</button>
+                <div class="hw-price-block">
+                  <span class="hw-price-label">Rackmount Appliance</span>
+                  <span class="hw-price">$49,999</span>
+                </div>
+                <button class="btn btn-primary btn-sm hw-add" data-sku="ESB-9000-4U" type="button">
+                  <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                  Add to Order
+                </button>
               </div>
             </div>
           </article>
@@ -130,15 +175,45 @@
           <article class="hw-card">
             <div class="hw-img-wrap">
               <span class="hw-sku">SKU: SUDOKU-HSM-81</span>
+              <span class="hw-stock-badge">IN STOCK</span>
               <img src="/images/hw-sudoku-hsm.jpg" width="960" height="536" decoding="async" loading="lazy" alt="SUDOKU-HSM-81 Proof-of-Humanity Hardware Accelerator" />
             </div>
             <div class="hw-body">
               <h3>SUDOKU-HSM-81™ Proof-of-Humanity Accelerator</h3>
-              <p>FIPS-adjacent tamper-evident aluminum HSM with a live 9×9 mechanical LED Sudoku display on the bezel. Generates 240,000 isomorphic puzzles/sec while glaring judgmentally at bots.</p>
-              <div class="hw-specs">Dual 10G SFP+ • 9×9 LED Matrix • Tamper Hex Bolts</div>
+              <p>FIPS-adjacent tamper-evident aluminum HSM featuring a live 9×9 mechanical LED Sudoku matrix on the bezel. Generates 240,000 isomorphic puzzles/sec while rejecting unpiped rows with E-6502.</p>
+              <div class="hw-specs">Dual 10G SFP+ • 9×9 Amber LED Matrix • Tamper Hex Security Bolts</div>
               <div class="hw-foot">
-                <span class="hw-price">$24,500</span>
-                <button class="btn btn-primary btn-sm hw-add" data-sku="SUDOKU-HSM-81" type="button">+ ADD TO ORDER</button>
+                <div class="hw-price-block">
+                  <span class="hw-price-label">Hardware Security Module</span>
+                  <span class="hw-price">$24,500</span>
+                </div>
+                <button class="btn btn-primary btn-sm hw-add" data-sku="SUDOKU-HSM-81" type="button">
+                  <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                  Add to Order
+                </button>
+              </div>
+            </div>
+          </article>
+
+          <article class="hw-card">
+            <div class="hw-img-wrap">
+              <span class="hw-sku">SKU: TYPE-APL-1979</span>
+              <span class="hw-stock-badge">LIMITED RUN</span>
+              <img src="/images/hw-apl-keyboard.jpg" width="960" height="536" decoding="async" loading="lazy" alt="TYPE-APL-1979 Enterprise Mechanical APL Keyboard" />
+            </div>
+            <div class="hw-body">
+              <h3>TYPE-APL-1979™ Mechanical Middleware Keyboard</h3>
+              <p>4.2 kg buckling-spring workstation keyboard featuring luminous amber APL2 glyphs (<code>⍴ ⍳ ⌽ ⍒ ⎕</code>) and a giant crimson "200 OK FAULT" slam key for executive middleware authoring.</p>
+              <div class="hw-specs">4.2 kg Buckling Spring • PS/2 + AT DIN-5 • Native APL2 Legend Set</div>
+              <div class="hw-foot">
+                <div class="hw-price-block">
+                  <span class="hw-price-label">Middleware Peripheral</span>
+                  <span class="hw-price">$1,979</span>
+                </div>
+                <button class="btn btn-primary btn-sm hw-add" data-sku="TYPE-APL-1979" type="button">
+                  <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                  Add to Order
+                </button>
               </div>
             </div>
           </article>
@@ -146,15 +221,22 @@
           <article class="hw-card">
             <div class="hw-img-wrap">
               <span class="hw-sku">SKU: CP037-DB25</span>
+              <span class="hw-stock-badge">IN STOCK</span>
               <img src="/images/hw-ebcdic-dongle.jpg" width="960" height="536" decoding="async" loading="lazy" alt="EBCDIC-037-PRO Parallel-Port BOM Injector" />
             </div>
             <div class="hw-body">
               <h3>EBCDIC-037-PRO™ Parallel-Port BOM Injector</h3>
-              <p>Smoked-amber DB-25 Centronics hardware dongle that physically injects <code>EF BB BF</code> + <code>0E 0F</code> Shift-Out/Shift-In bytes into every outbound TCP socket. Warranty void upon valid JSON.</p>
-              <div class="hw-specs">Gold DB-25 Parallel • Zero USB Support • 3 Emerald LEDs</div>
+              <p>Smoked-amber DB-25 Centronics hardware dongle that physically injects <code>EF BB BF</code> + <code>0E 0F</code> Shift-Out/Shift-In bytes into every outbound TCP stream. Warranty void upon valid JSON.</p>
+              <div class="hw-specs">Gold-Plated DB-25 Parallel • Zero USB Support • 3 Emerald Status LEDs</div>
               <div class="hw-foot">
-                <span class="hw-price">$899</span>
-                <button class="btn btn-primary btn-sm hw-add" data-sku="CP037-DB25" type="button">+ ADD TO ORDER</button>
+                <div class="hw-price-block">
+                  <span class="hw-price-label">Inline Encoding Key</span>
+                  <span class="hw-price">$899</span>
+                </div>
+                <button class="btn btn-primary btn-sm hw-add" data-sku="CP037-DB25" type="button">
+                  <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                  Add to Order
+                </button>
               </div>
             </div>
           </article>
@@ -166,26 +248,29 @@
     <section id="order-form" class="section alt-bg">
       <div class="container">
         <div class="section-head">
-          <div class="section-tag">FORM 88-B PROCUREMENT &amp; DIRECT ORDER DISPATCH</div>
+          <div class="section-tag">Form 88-B Procurement &amp; Direct Dispatch</div>
           <h2>Submit Your Hardware Appliance Order</h2>
           <p>
-            Select your appliances above, review your requisition cart, and complete Form 88-B below.
-            Orders are dispatched to <code>kyosti.herrala@gmail.com</code> via Netlify Forms &amp; our serverless order API.
+            Review your selected appliances and complete Form 88-B below. Orders are validated server-side
+            and routed directly to <code>kyosti.herrala@gmail.com</code>.
           </p>
         </div>
 
         <div class="order-layout">
-          <!-- Left: Live Requisition Cart -->
-          <div class="order-summary-card">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
-              <h3>Requisition Cart</h3>
-              <button id="btnClearCart" class="mini-btn" type="button">Clear Cart</button>
+          <!-- Left: Sticky Live Requisition Cart -->
+          <aside class="order-summary-card" aria-label="Requisition Cart Summary">
+            <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px">
+              <div>
+                <div class="step-badge">Step 01 · Hardware Selection</div>
+                <h3>Requisition Cart</h3>
+              </div>
+              <button id="btnClearCart" class="mini-btn" type="button">Clear</button>
             </div>
             <p style="margin:0;font-size:13px;color:var(--muted)">
-              Adjust quantities or click "+ ADD TO ORDER" on any appliance above.
+              Use "+ Add to Order" above or adjust item quantities below.
             </p>
 
-            <div id="cartList" class="cart-list"></div>
+            <div id="cartList" class="cart-list" aria-live="polite"></div>
 
             <div class="totals-box">
               <div class="totals-row">
@@ -201,13 +286,16 @@
                 <span id="cartGrandTotal">$0</span>
               </div>
             </div>
-          </div>
+          </aside>
 
-          <!-- Right: Order Form (Netlify Forms + Serverless Email Function) -->
+          <!-- Right: Form 88-B Customer & Delivery Details -->
           <div class="order-form-card">
-            <h3>Form 88-B Customer &amp; Delivery Details</h3>
-            <div class="recipient-pill" style="margin-bottom:14px">
-              📨 Procurement Recipient: <strong>kyosti.herrala@gmail.com</strong>
+            <div class="step-badge">Step 02 · Procurement &amp; Delivery Details</div>
+            <h3>Form 88-B Order Dispatch</h3>
+
+            <div class="recipient-pill">
+              <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+              <span>Order Recipient: <strong>kyosti.herrala@gmail.com</strong></span>
             </div>
 
             <form
@@ -229,18 +317,18 @@
               <div class="form-row-2">
                 <div class="field-group">
                   <label for="orderName">Full Name &amp; Title *</label>
-                  <input id="orderName" name="name" type="text" required placeholder="e.g. Dr. Pat Synergy, Chief ESB Officer" />
+                  <input id="orderName" name="name" type="text" required autocomplete="name" placeholder="Dr. Pat Synergy, Chief ESB Officer" />
                 </div>
                 <div class="field-group">
                   <label for="orderEmail">Work Email *</label>
-                  <input id="orderEmail" name="email" type="email" required placeholder="you@enterprise.example" />
+                  <input id="orderEmail" name="email" type="email" required autocomplete="email" placeholder="pat@enterprise.example" />
                 </div>
               </div>
 
               <div class="form-row-2">
                 <div class="field-group">
                   <label for="orderCompany">Organization / Department *</label>
-                  <input id="orderCompany" name="company" type="text" required placeholder="Global Conglomerate Holdings" />
+                  <input id="orderCompany" name="company" type="text" required autocomplete="organization" placeholder="Global Conglomerate Holdings" />
                 </div>
                 <div class="field-group">
                   <label for="orderFax">Datacenter Fax Number (Optional)</label>
@@ -250,7 +338,7 @@
 
               <div class="form-row-2">
                 <div class="field-group">
-                  <label for="orderCruelty">Pre-Installed Cruelty Level</label>
+                  <label for="orderCruelty">Pre-Installed Cruelty Preset</label>
                   <select id="orderCruelty" name="crueltyLevel">
                     <option value="5" selected>Level 5 — Mainframe Despair (Recommended)</option>
                     <option value="4">Level 4 — CICS Mainframe (EBCDIC-037)</option>
@@ -261,21 +349,22 @@
                 </div>
                 <div class="field-group">
                   <label for="orderAddress">Shipping / Rack Cage Address *</label>
-                  <input id="orderAddress" name="shippingAddress" type="text" required placeholder="Bunker 4B, Cage 12, Kouvola, Finland" />
+                  <input id="orderAddress" name="shippingAddress" type="text" required autocomplete="street-address" placeholder="Bunker 4B, Cage 12, Kouvola, Finland" />
                 </div>
               </div>
 
               <div class="field-group">
-                <label for="orderNotes">Special ESB / APL / Cryogenic Notes</label>
-                <textarea id="orderNotes" name="notes" rows="3" placeholder="e.g. Please pre-load 12 Z-to-A XML namespaces and include spare 1600 BPI magnetic tape reels..."></textarea>
+                <label for="orderNotes">Special ESB / APL / Cryogenic Instructions</label>
+                <textarea id="orderNotes" name="notes" rows="3" placeholder="e.g. Pre-load 12 Z-to-A XML namespaces and include spare 1600 BPI magnetic tape reels..."></textarea>
               </div>
 
               <button id="btnSubmitOrder" type="submit" class="btn btn-primary">
-                📨 SUBMIT HARDWARE ORDER TO KYOSTI.HERRALA@GMAIL.COM
+                <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+                Submit Hardware Order Form 88-B
               </button>
             </form>
 
-            <div id="orderReceipt" class="order-receipt" style="display:none"></div>
+            <div id="orderReceipt" class="order-receipt" role="status" aria-live="polite" style="display:none"></div>
           </div>
         </div>
       </div>
@@ -286,7 +375,7 @@
     <div class="container footer-inner">
       <div>
         <strong>API MYSTIFIER™ v1.999.0</strong> — Certified Esoteric Hardware Appliance Marketplace.
-        <div class="footnote">Zero actual credit cards are charged on this form; Form 88-B dispatches an order inquiry email to kyosti.herrala@gmail.com.</div>
+        <div class="footnote">Zero credit cards are charged on this form; Form 88-B dispatches an order inquiry email to kyosti.herrala@gmail.com.</div>
       </div>
       <div class="footer-right">
         <button id="btnToggleCrt" class="mini-btn" type="button">Toggle CRT Scanlines</button>
@@ -294,6 +383,6 @@
     </div>
   </footer>
 
-  <script src="/marketplace.js?v=20261128c"></script>
+  <script src="/marketplace.js?v=20261128d"></script>
 </body>
 </html>
