@@ -824,6 +824,7 @@ async function proxyToVariaattori(method, upstreamPath, searchParams, reqBody, c
   const fwdParams = new URLSearchParams(searchParams);
   fwdParams.delete("mystify");
   fwdParams.delete("target");
+  fwdParams.delete("path");
   const qs = fwdParams.toString();
   const targetUrl = `${VARIAATTORI_UPSTREAM}${cleanPath.startsWith("/") ? cleanPath : "/" + cleanPath}${qs ? "?" + qs : ""}`;
 
@@ -916,9 +917,22 @@ async function proxyToVariaattori(method, upstreamPath, searchParams, reqBody, c
 // Main Netlify Function Handler
 // ============================================================================
 
+export const config = {
+  path: [
+    "/cgi-bin/*",
+    "/salainen/variaattori",
+    "/salainen/variaattori/*",
+    "/api/*",
+  ],
+};
+
 export default async function handler(req) {
   const url = new URL(req.url);
-  const path = url.pathname;
+  let path = url.pathname;
+  // Support direct /.netlify/functions/mystifier calls as well (with optional ?path=/...)
+  if (path === "/.netlify/functions/mystifier") {
+    path = url.searchParams.get("path") || "/cgi-bin/GatewayServlet.asmx";
+  }
   const query = url.search.slice(1);
   const clientId = req.headers.get("x-client-identity") || "NETLIFY-ANON-CLIENT";
 

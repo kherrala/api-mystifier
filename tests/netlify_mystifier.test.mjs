@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import handler, {
+  config as fnConfig,
   md2Bytes,
   md4Bytes,
   computePuzzleProof,
@@ -404,6 +405,18 @@ test("Secret Variaattori endpoint proxies http://mkvl.mf.variaattori.fi/openapi.
     assert.match(xml2, /SalainenVariaattoriResponse/);
     assert.match(xml2, /\/\* SCHEMA-REV: 1999\.4 \*\//);
     assert.match(xml2, /`Variaattori API`/);
+    // Verify native Netlify Functions v2 config.path binds all custom routes
+    assert.ok(Array.isArray(fnConfig.path));
+    assert.ok(fnConfig.path.includes("/cgi-bin/*"));
+    assert.ok(fnConfig.path.includes("/salainen/variaattori/*"));
+    assert.ok(fnConfig.path.includes("/api/*"));
+
+    // Also verify direct /.netlify/functions/mystifier?path=... works
+    const res3 = await handler(
+      new Request(`${ORIGIN}/.netlify/functions/mystifier?path=/salainen/variaattori/openapi.json`, { method: "GET" })
+    );
+    assert.equal(res3.status, 200);
+    assert.equal((await res3.json()).info.title, "Variaattori API");
   } finally {
     globalThis.fetch = origFetch;
   }
