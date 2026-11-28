@@ -1,0 +1,32 @@
+[package]
+name = "api-mystifier"
+version = "1.999.0"
+edition = "2021"
+description = "High-performance enterprise API hostility proxy featuring inverted HTTP methods, transport HMAC headers, 4-phase randomly expiring sessions, stacked multi-BOM/EBCDIC/UTF-7 encodings, broken JSON (JSN-99), MD2/MD4/MD5, mandatory CICS chunked requests, 12-namespace SOAP 1.1 + XML-DSig, 9x9 Sudoku gate, and opaque Trace Oracle diagnostics."
+license = "MIT"
+
+[lib]
+name = "api_mystifier"
+path = "src/lib.rs"
+
+[[bin]]
+name = "api-mystifier"
+path = "src/main.rs"
+
+[[bin]]
+name = "mystifier-client"
+path = "src/bin/mystifier_client.rs"
+
+[[bin]]
+name = "reference-server"
+path = "src/bin/reference_server.rs"
+
+[[bin]]
+name = "reference-client"
+path = "src/bin/reference_client.rs"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"

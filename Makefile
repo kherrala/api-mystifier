@@ -1,0 +1,128 @@
+.DEFAULT_GOAL := help
+
+# Configurable defaults (override via `make run-proxy CRUELTY=5 ENCODING=ebcdic-037`)
+LISTEN_ADDR  ?= 127.0.0.1:8080
+UPSTREAM_ADDR ?= 127.0.0.1:9000
+WEB_PORT     ?= 3000
+CRUELTY      ?= 4
+ENCODING     ?= ebcdic-037
+HMAC_MODE    ?= legacy-double-mac
+HMAC_ALG     ?= hmac-md4
+DIGEST_MODE  ?= holy-trinity
+XMLDSIG_ALG  ?= md4
+CHUNKED_MODE ?= mandatory-cics
+SABOTAGE     ?= wrong-method-polarity
+TRACE_ID     ?=
+
+.PHONY: help build release check test fmt clippy clean \
+        demo run-upstream run-proxy run-client \
+        sudoku catalog lookup-trace sabotage \
+        web-serve web-check netlify-preview netlify-prod
+
+help: ## Show this help message
+	@echo "API Mystifier v1.999.0 — Common Tasks"
+	@echo ""
+	@echo "Usage: make <target> [VAR=value ...]"
+	@echo ""
+	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
+		awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[33m%-18s\033[0m %s\n", $$1, $$2}'
+	@echo ""
+	@echo "Common variables:"
+	@echo "  LISTEN_ADDR=$(LISTEN_ADDR)  UPSTREAM_ADDR=$(UPSTREAM_ADDR)  WEB_PORT=$(WEB_PORT)"
+	@echo "  CRUELTY=$(CRUELTY)  ENCODING=$(ENCODING)  HMAC_MODE=$(HMAC_MODE)  CHUNKED_MODE=$(CHUNKED_MODE)"
+
+# ---------------------------------------------------------------------------
+# Rust Build, Test & Lint
+# ---------------------------------------------------------------------------
+
+build: ## Build all debug binaries
+	cargo build
+
+release: ## Build optimized LTO release binaries
+	cargo build --release
+
+check: ## Type-check crate, binaries, and integration tests
+	cargo check --all-targets
+
+test: ## Run all unit and end-to-end integration tests
+	cargo test
+
+fmt: ## Format all Rust source files with rustfmt
+	cargo fmt --all
+
+clippy: ## Run Clippy lints across all targets
+	cargo clippy --all-targets
+
+clean: ## Remove Cargo build artifacts
+	cargo clean
+
+# ---------------------------------------------------------------------------
+# Local Reference Demo & Runtime
+# ---------------------------------------------------------------------------
+
+demo: ## Run self-contained 5-act reference walkthrough (upstream + proxy + client)
+	./scripts/run-local-demo.sh
+
+run-upstream: ## Start clean REST/JSON reference upstream server on UPSTREAM_ADDR
+	cargo run --release --bin reference-server -- --listen $(UPSTREAM_ADDR)
+
+run-proxy: ## Start API Mystifier proxy (override CRUELTY, ENCODING, HMAC_MODE, etc.)
+	cargo run --release --bin api-mystifier -- \
+		--cruelty $(CRUELTY) \
+		--listen $(LISTEN_ADDR) \
+		--upstream $(UPSTREAM_ADDR) \
+		--encoding $(ENCODING) \
+		--hmac-header-mode $(HMAC_MODE) \
+		--hmac-algorithm $(HMAC_ALG) \
+		--digest-mode $(DIGEST_MODE) \
+		--xmldsig-alg $(XMLDSIG_ALG) \
+		--chunked-mode $(CHUNKED_MODE)
+
+run-client: ## Run narrated reference-client against running proxy at LISTEN_ADDR
+	cargo run --release --bin reference-client -- --proxy $(LISTEN_ADDR)
+
+# ---------------------------------------------------------------------------
+# Live Diagnostics, Sudoku & Sabotage Helpers
+# ---------------------------------------------------------------------------
+
+sudoku: ## Fetch and print a live 9x9 Sudoku puzzle from running proxy
+	cargo run --quiet --bin mystifier-client -- new-sudoku --proxy $(LISTEN_ADDR)
+
+catalog: ## Dump the full Error & Warning Code Catalog from running proxy
+	cargo run --quiet --bin mystifier-client -- catalog --proxy $(LISTEN_ADDR)
+
+lookup-trace: ## Query Trace Oracle (usage: make lookup-trace TRACE_ID=TRC-1999-...)
+	@if [ -z "$(TRACE_ID)" ]; then \
+		echo "Error: specify TRACE_ID, e.g. make lookup-trace TRACE_ID=TRC-1999-000001-..."; \
+		exit 2; \
+	fi
+	cargo run --quiet --bin mystifier-client -- lookup-trace --proxy $(LISTEN_ADDR) --trace-id $(TRACE_ID)
+
+sabotage: ## Send a sabotaged request (override SABOTAGE=bad-sudoku|standard-json|...)
+	cargo run --quiet --bin mystifier-client -- send \
+		--proxy $(LISTEN_ADDR) \
+		--encoding $(ENCODING) \
+		--hmac-header-mode $(HMAC_MODE) \
+		--hmac-algorithm $(HMAC_ALG) \
+		--digest-mode $(DIGEST_MODE) \
+		--xmldsig-alg $(XMLDSIG_ALG) \
+		--sabotage $(SABOTAGE)
+
+# ---------------------------------------------------------------------------
+# Netlify Website Tasks
+# ---------------------------------------------------------------------------
+
+web-check: ## Validate Netlify config and JavaScript syntax in web/
+	node --check web/app.js
+	@test -f netlify.toml && test -f web/index.html && test -f web/styles.css
+	@echo "Netlify static site (web/) validated OK."
+
+web-serve: ## Preview the Netlify site locally at http://127.0.0.1:WEB_PORT
+	@echo "Serving web/ on http://127.0.0.1:$(WEB_PORT) (Ctrl+C to stop)"
+	python3 -m http.server $(WEB_PORT) --directory web
+
+netlify-preview: web-check ## Deploy a draft preview to Netlify (requires netlify CLI)
+	netlify deploy --dir=web
+
+netlify-prod: web-check ## Deploy production site to Netlify (requires netlify CLI)
+	netlify deploy --prod --dir=web

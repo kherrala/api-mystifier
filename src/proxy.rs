@@ -1,0 +1,1099 @@
+//! High-Performance Multithreaded API Mystifier Proxy Server.
+//!
+//! Full hostile processing pipeline over a bounded worker thread pool:
+//! 1. Raw TCP accept & legacy HTTP/1.0 wire parsing (permitting request bodies on `GET`!)
+//! 2. Separate Diagnostic Trace Oracle API (`/cgi-bin/TraceOracle.asmx?op=LookupTrace` & `?op=ListCatalog`)
+//! 3. Optional WSDL 1.1 serving (`?WSDL`)
+//! 4. 4-Phase Stateful Session Handshake (`HELLO_INIT` -> `CHALLENGE_SOLVE` -> `BIND_CONTEXT` -> `ACTIVATE_LEASE`)
+//!    + Legacy 2-phase rate-limit lease (`SYN-SESSION` -> `ACK-SESSION`)
+//! 5. Stateful Session validation with rolling `X-Session-Step-Token` & random/spontaneous expiration
+//! 6. Hostile Rate Limiter (Fibonacci lockouts, Goldilocks cadence, Politeness Tax, Luhn batch total)
+//! 7. Legacy HTTP/1.0, Inverted Method Polarity (`GET` for writes, `POST` for reads), Hostile Caching, & User-Agent checks
+//! 8. Transport-level HTTP HMAC Signature Header verification (`LegacyDoubleMac`, `SplitHeaderMac`, `CustomHeaderHmac`)
+//! 9. Multi-Encoding & Stacked BOM decoding (UTF-16LE/BE, UTF-7, EBCDIC-037, UTF-32BE, Alternating)
+//! 10. RFC-1864-violating `Content-MD5` check over *decoded* UTF-8 XML
+//! 11. SOAP 1.1 + DTD + Reverse-Attribute-Order + WS-Security + Replay Nonce + XML-DSig verification
+//! 12. Broken JSON (`JSN-99`) parsing -> Clean RFC 8259 JSON emission -> Upstream HTTP/1.1 forwarding
+//! 13. Upstream JSON -> `JSN-99` -> Signed SOAP 1.1 -> Asymmetric Multi-BOM re-encoding + Contradictory Cache Headers
+//! 14. On ANY failure: records details in `TraceStore` and returns an opaque `TraceId` SOAP Fault (`HTTP/1.0 200 OK`)!
+
+use crate::broken_json::{
+    emit_cursed_json, emit_standard_json, parse_cursed_json, parse_standard_json, JsonValue,
+};
+use crate::catalog::{
+    build_opaque_trace_fault, format_full_catalog_xml, format_trace_lookup_xml, TraceStore,
+};
+use crate::config::{EncodingMode, ProxyConfig};
+use crate::crypto::{base64_encode, hex_encode_upper, md2, md4, md5};
+use crate::encoding::{decode_cursed_request, encode_cursed_response, resolve_active_mode};
+use crate::protocol::{
+    build_hostile_response_cache_headers, read_raw_http_request, validate_chunked_request_policy,
+    validate_legacy_headers, verify_antique_digests, verify_hmac_headers,
+    verify_mangled_content_md5, write_legacy_http_response, RawHttpRequest,
+};
+use crate::ratelimit::HostileRateLimiter;
+use crate::session::StatefulSessionManager;
+use crate::soap_xmldsig::{
+    build_signed_soap_response_with_alg, build_soap_fault, generate_legacy_wsdl,
+    parse_and_verify_soap_request, NonceCache,
+};
+use crate::sudoku::SudokuGate;
+use crate::upstream::forward_to_upstream;
+use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{mpsc, Arc, Mutex};
+use std::thread;
+use std::time::Duration;
+
+struct SharedState {
+    cfg: ProxyConfig,
+    rate_limiter: HostileRateLimiter,
+    nonce_cache: NonceCache,
+    session_mgr: StatefulSessionManager,
+    trace_store: TraceStore,
+    sudoku_gate: SudokuGate,
+}
+
+/// Running API Mystifier server handle (supports graceful shutdown for tests & CLI).
+pub struct MystifierServer {
+    pub local_addr: SocketAddr,
+    shutdown: Arc<AtomicBool>,
+    accept_thread: Option<thread::JoinHandle<()>>,
+}
+
+impl MystifierServer {
+    /// Bind and launch the multithreaded API Mystifier proxy server.
+    pub fn start(mut cfg: ProxyConfig) -> std::io::Result<Self> {
+        let listener = TcpListener::bind(cfg.listen_addr)?;
+        let local_addr = listener.local_addr()?;
+        cfg.listen_addr = local_addr;
+        listener.set_nonblocking(true)?;
+
+        let workers = cfg.workers.max(2);
+        let shared = Arc::new(SharedState {
+            rate_limiter: HostileRateLimiter::new(cfg.clone()),
+            nonce_cache: NonceCache::new(cfg.wsse_clock_skew_secs.saturating_mul(5).max(300)),
+            session_mgr: StatefulSessionManager::new(
+                cfg.hmac_secret.clone(),
+                cfg.session_min_ttl_secs,
+                cfg.session_max_ttl_secs,
+                cfg.session_random_expire_pct,
+            ),
+            trace_store: TraceStore::new(cfg.max_trace_lookups),
+            sudoku_gate: SudokuGate::new(cfg.sudoku_blanks, cfg.sudoku_ttl_secs),
+            cfg,
+        });
+
+        let (tx, rx) = mpsc::sync_channel::<(TcpStream, SocketAddr)>(workers * 64);
+        let rx = Arc::new(Mutex::new(rx));
+        let shutdown = Arc::new(AtomicBool::new(false));
+
+        for worker_id in 0..workers {
+            let rx_clone = Arc::clone(&rx);
+            let state_clone = Arc::clone(&shared);
+            let _ = thread::Builder::new()
+                .name(format!("mystifier-worker-{}", worker_id))
+                .spawn(move || loop {
+                    let job = {
+                        let guard = rx_clone.lock().unwrap();
+                        guard.recv()
+                    };
+                    match job {
+                        Ok((stream, peer)) => handle_connection(stream, peer, &state_clone),
+                        Err(_) => break,
+                    }
+                });
+        }
+
+        let shutdown_clone = Arc::clone(&shutdown);
+        let accept_thread = thread::Builder::new()
+            .name("mystifier-acceptor".to_string())
+            .spawn(move || {
+                while !shutdown_clone.load(Ordering::Relaxed) {
+                    match listener.accept() {
+                        Ok((stream, peer)) => {
+                            let _ = stream.set_nonblocking(false);
+                            if tx.try_send((stream, peer)).is_err() {
+                                // Drop when bounded queue is saturated
+                            }
+                        }
+                        Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                            thread::sleep(Duration::from_millis(5));
+                        }
+                        Err(_) => {
+                            thread::sleep(Duration::from_millis(10));
+                        }
+                    }
+                }
+            })?;
+
+        Ok(Self {
+            local_addr,
+            shutdown,
+            accept_thread: Some(accept_thread),
+        })
+    }
+
+    pub fn stop(mut self) {
+        self.shutdown.store(true, Ordering::Relaxed);
+        if let Some(handle) = self.accept_thread.take() {
+            let _ = handle.join();
+        }
+    }
+}
+
+impl Drop for MystifierServer {
+    fn drop(&mut self) {
+        self.shutdown.store(true, Ordering::Relaxed);
+    }
+}
+
+fn handle_connection(mut stream: TcpStream, peer: SocketAddr, state: &SharedState) {
+    let timeout = Some(Duration::from_secs(state.cfg.io_timeout_secs));
+    let _ = stream.set_read_timeout(timeout);
+    let _ = stream.set_write_timeout(timeout);
+
+    let req = match read_raw_http_request(&mut stream, state.cfg.max_body_bytes) {
+        Ok(r) => r,
+        Err(e) => {
+            emit_failure(
+                &mut stream,
+                state,
+                &peer.ip().to_string(),
+                "E-1000",
+                Vec::new(),
+                &format!("Wire HTTP framing error: {}", e),
+                "Transmit valid HTTP/1.0 framing with Content-Length.",
+                None,
+                &[],
+            );
+            return;
+        }
+    };
+
+    let client_key = req
+        .header("X-Client-Identity")
+        .map(str::to_string)
+        .unwrap_or_else(|| peer.ip().to_string());
+
+    // 1. Separate Diagnostic Trace-ID Lookup & Catalog Oracle API
+    if req.path_without_query() == state.cfg.trace_oracle_path {
+        handle_trace_oracle(&mut stream, &req, state);
+        return;
+    }
+
+    // 1b. Silly Sudoku Proof-of-Humanity Puzzle Gate API
+    if req.path_without_query() == state.cfg.sudoku_gate_path {
+        handle_sudoku_gate(&mut stream, &req, &client_key, state);
+        return;
+    }
+
+    // 2. Legacy WSDL discovery endpoint (?WSDL)
+    if let Some(q) = req.query_string() {
+        if q.eq_ignore_ascii_case("wsdl") {
+            let wsdl = generate_legacy_wsdl(
+                &state.cfg.gateway_path,
+                &state.cfg.listen_addr.to_string(),
+            );
+            let _ = write_legacy_http_response(
+                &mut stream,
+                200,
+                "OK",
+                &[("Content-Type", "text/xml; charset=\"utf-8\"".to_string())],
+                wsdl.as_bytes(),
+            );
+            return;
+        }
+    }
+
+    // 3. 4-Phase Stateful Session Handshake (`X-Session-Phase`)
+    if let Some(phase) = req.header("X-Session-Phase") {
+        handle_stateful_handshake(&mut stream, &req, &client_key, phase, state);
+        return;
+    }
+
+    // 4. Legacy 2-Phase Rate-Limit Handshake (`X-Mainframe-Handshake`)
+    if let Some(handshake) = req.header("X-Mainframe-Handshake") {
+        handle_legacy_lease_handshake(&mut stream, &req, &client_key, handshake, state);
+        return;
+    }
+
+    let mut warnings: Vec<String> = Vec::new();
+
+    // 5. Stateful Session Enforcement (Rolling Step Token + Hidden Random Expiration)
+    let next_step_token: Option<String> = if state.cfg.enable_stateful_sessions {
+        match state.session_mgr.validate_and_advance(
+            &client_key,
+            req.header("X-Session-Token"),
+            req.header("X-Session-Step-Token"),
+        ) {
+            Ok((next_step, mut sess_warns)) => {
+                warnings.append(&mut sess_warns);
+                Some(next_step)
+            }
+            Err(se) => {
+                emit_failure(
+                    &mut stream,
+                    state,
+                    &client_key,
+                    se.error_code,
+                    warnings,
+                    &se.detail,
+                    "Execute the 4-phase stateful session handshake (HELLO_INIT -> CHALLENGE_SOLVE -> BIND_CONTEXT -> ACTIVATE_LEASE) and echo X-Next-Session-Step-Token.",
+                    None,
+                    &[("X-Session-State", "EVICTED-OR-INVALID".to_string())],
+                );
+                return;
+            }
+        }
+    } else {
+        None
+    };
+
+    // 6. Hostile Rate Limiting & Optional Legacy Lease Check
+    let seq = match state.rate_limiter.check_and_consume(
+        &client_key,
+        req.header("X-Session-Lease"),
+        req.header("X-Batch-Control-Total"),
+    ) {
+        Ok(seq) => seq,
+        Err(rej) => {
+            let cat_code = match rej.enterprise_code {
+                "ESB-RATE-4290" | "ESB-RATE-4292" => "E-7001",
+                "ESB-RATE-4291" => "E-7002",
+                "ESB-BATCH-4295" => "E-7003",
+                _ => "E-6001",
+            };
+            emit_failure(
+                &mut stream,
+                state,
+                &client_key,
+                cat_code,
+                warnings,
+                &rej.message,
+                rej.remediation,
+                Some(rej.real_retry_ms),
+                &[
+                    ("Retry-After", rej.lying_retry_after),
+                    ("X-Quota-Status", "DISPLEASED".to_string()),
+                ],
+            );
+            return;
+        }
+    };
+
+    // 6b. Silly 9x9 Sudoku Aptitude Challenge Verification
+    if state.cfg.require_sudoku_challenge {
+        match state.sudoku_gate.verify_and_consume(
+            &client_key,
+            req.header("X-Sudoku-Challenge-Id"),
+            req.header("X-Sudoku-Solution"),
+        ) {
+            Ok(()) => warnings.push("W-650".to_string()),
+            Err(se) => {
+                state.rate_limiter.charge_politeness_tax(&client_key);
+                warnings.push("W-207".to_string());
+                emit_failure(
+                    &mut stream,
+                    state,
+                    &client_key,
+                    se.catalog_code,
+                    warnings,
+                    &se.detail,
+                    "Fetch a 9x9 Sudoku from POST /cgi-bin/SudokuGate.asmx?op=NewPuzzle and submit pipe-delimited X-Sudoku-Solution.",
+                    None,
+                    &[(
+                        "X-Sudoku-Challenge-Endpoint",
+                        format!("POST {}?op=NewPuzzle", state.cfg.sudoku_gate_path),
+                    )],
+                );
+                return;
+            }
+        }
+    }
+
+    // 6c. Mandatory Chunked HTTP Request Body Policy (when enabled)
+    if let Err(e) = validate_chunked_request_policy(&req, &state.cfg) {
+        state.rate_limiter.charge_politeness_tax(&client_key);
+        warnings.push("W-207".to_string());
+        emit_failure(
+            &mut stream,
+            state,
+            &client_key,
+            e.catalog_code,
+            warnings,
+            &e.message,
+            e.remediation,
+            None,
+            &[],
+        );
+        return;
+    }
+
+    // 7. Legacy HTTP/1.0, Inverted Method Polarity (GET=Write, POST=Read), Hostile Caching, Legacy UA
+    let meta = match validate_legacy_headers(&req, &state.cfg) {
+        Ok(mut m) => {
+            warnings.append(&mut m.warnings);
+            m
+        }
+        Err(e) => {
+            state.rate_limiter.charge_politeness_tax(&client_key);
+            warnings.push("W-207".to_string());
+            emit_failure(
+                &mut stream,
+                state,
+                &client_key,
+                e.catalog_code,
+                warnings,
+                &e.message,
+                e.remediation,
+                None,
+                &[],
+            );
+            return;
+        }
+    };
+
+    // 8. Transport-Layer HTTP HMAC Signature Header Verification
+    match verify_hmac_headers(&req, &state.cfg) {
+        Ok(mut hmac_warns) => warnings.append(&mut hmac_warns),
+        Err(e) => {
+            state.rate_limiter.charge_politeness_tax(&client_key);
+            warnings.push("W-207".to_string());
+            emit_failure(
+                &mut stream,
+                state,
+                &client_key,
+                e.catalog_code,
+                warnings,
+                &e.message,
+                e.remediation,
+                None,
+                &[],
+            );
+            return;
+        }
+    }
+
+    // 9. Stacked BOM & Multi-Character Encoding Decoding
+    let decoded_xml = match decode_cursed_request(&req.body, state.cfg.encoding_mode) {
+        Ok(s) => {
+            if resolve_active_mode(state.cfg.encoding_mode) == EncodingMode::StackedUtf16 {
+                warnings.push("W-303".to_string());
+            }
+            s
+        }
+        Err(e) => {
+            state.rate_limiter.charge_politeness_tax(&client_key);
+            warnings.push("W-207".to_string());
+            let cat_code = match e.code {
+                "ERR_MISSING_SACRED_OUTER_BOM" | "ERR_EMPTY_WIRE_PAYLOAD" => "E-3001",
+                "ERR_INVALID_ENC_ENVELOPE" => "E-3002",
+                "ERR_WRONG_ENDIAN_BOM"
+                | "ERR_MISSING_INNER_UTF16LE_BOM"
+                | "ERR_MISSING_UTF7_BOM"
+                | "ERR_MISSING_EBCDIC_SO_SI"
+                | "ERR_MISSING_UTF32BE_BOM" => "E-3003",
+                _ => "E-3004",
+            };
+            emit_failure(
+                &mut stream,
+                state,
+                &client_key,
+                cat_code,
+                warnings,
+                &e.to_string(),
+                "Verify outer UTF-8 BOM, ENC-ENVELOPE preamble, inner BOM, and character encoding.",
+                None,
+                &[],
+            );
+            return;
+        }
+    };
+
+    // 10. Mangled Content-MD5 check over DECODED UTF-8 XML
+    if let Err(e) = verify_mangled_content_md5(&decoded_xml, &meta.content_md5_b64) {
+        state.rate_limiter.charge_politeness_tax(&client_key);
+        warnings.push("W-207".to_string());
+        emit_failure(
+            &mut stream,
+            state,
+            &client_key,
+            e.catalog_code,
+            warnings,
+            &e.message,
+            e.remediation,
+            None,
+            &[],
+        );
+        return;
+    }
+
+    // 11. SOAP 1.1 + DTD + Reverse-Attr-Order + WS-Security + Replay Nonce + XML-DSig Verification
+    let soap_req = match parse_and_verify_soap_request(&decoded_xml, &state.cfg, &state.nonce_cache)
+    {
+        Ok(r) => r,
+        Err(e) => {
+            state.rate_limiter.charge_politeness_tax(&client_key);
+            warnings.push("W-207".to_string());
+            let cat_code = map_soap_error_to_catalog(e.enterprise_code);
+            emit_failure(
+                &mut stream,
+                state,
+                &client_key,
+                cat_code,
+                warnings,
+                &format!("[{}] {}", e.enterprise_code, e.message),
+                e.remediation,
+                None,
+                &[],
+            );
+            return;
+        }
+    };
+
+    // 11b. Antique MD2 / MD4 / Holy Trinity Integrity Digest Verification
+    match verify_antique_digests(&req, &decoded_xml, &soap_req.raw_payload, &state.cfg) {
+        Ok(mut dig_warns) => warnings.append(&mut dig_warns),
+        Err(e) => {
+            state.rate_limiter.charge_politeness_tax(&client_key);
+            warnings.push("W-207".to_string());
+            emit_failure(
+                &mut stream,
+                state,
+                &client_key,
+                e.catalog_code,
+                warnings,
+                &e.message,
+                e.remediation,
+                None,
+                &[],
+            );
+            return;
+        }
+    }
+
+    // 12. Broken JSON (`JSN-99`) Parsing -> Clean RFC 8259 JSON Translation
+    let clean_json_opt = if soap_req.raw_payload.trim().is_empty() {
+        None
+    } else if state.cfg.enforce_broken_json {
+        match parse_cursed_json(&soap_req.raw_payload) {
+            Ok(ast) => Some(emit_standard_json(&ast)),
+            Err(e) => {
+                state.rate_limiter.charge_politeness_tax(&client_key);
+                warnings.push("W-207".to_string());
+                let cat_code = if e.code == "ERR_STANDARD_JSON_REJECTED"
+                    || e.code == "ERR_FORBIDDEN_DOUBLE_QUOTED_KEY"
+                    || e.code == "ERR_FORBIDDEN_STANDARD_ARRAY"
+                    || e.code == "ERR_FORBIDDEN_DOUBLE_QUOTED_STRING"
+                    || e.code == "ERR_FORBIDDEN_STANDARD_BOOL"
+                    || e.code == "ERR_FORBIDDEN_STANDARD_NULL"
+                {
+                    "E-4001"
+                } else {
+                    "E-4002"
+                };
+                emit_failure(
+                    &mut stream,
+                    state,
+                    &client_key,
+                    cat_code,
+                    warnings,
+                    &e.to_string(),
+                    "Standard RFC 8259 JSON is prohibited. Convert payload to JSN-99.",
+                    None,
+                    &[],
+                );
+                return;
+            }
+        }
+    } else {
+        Some(soap_req.raw_payload.clone())
+    };
+
+    // 13. Dispatch clean HTTP/1.1 request to the innocent upstream API!
+    let upstream_resp = match forward_to_upstream(
+        &state.cfg.upstream_addr,
+        &meta.upstream_method,
+        &soap_req.target_path,
+        clean_json_opt.as_deref(),
+        &soap_req.correlation_id,
+        state.cfg.io_timeout_secs,
+    ) {
+        Ok(r) => r,
+        Err(e) => {
+            emit_failure(
+                &mut stream,
+                state,
+                &client_key,
+                "E-8001",
+                warnings,
+                &format!("Upstream mainframe bridge failure: {}", e),
+                "Verify upstream service availability.",
+                None,
+                &[],
+            );
+            return;
+        }
+    };
+
+    // 14. Translate upstream's clean JSON back into horrifying JSN-99!
+    let upstream_text = String::from_utf8_lossy(&upstream_resp.body);
+    let response_jsn99 = match parse_standard_json(&upstream_text) {
+        Ok(ast) => emit_cursed_json(&ast),
+        Err(_) => {
+            let wrapped = JsonValue::Object(vec![
+                (
+                    "raw_upstream_body".to_string(),
+                    JsonValue::String(upstream_text.into_owned()),
+                ),
+                (
+                    "upstream_content_type".to_string(),
+                    JsonValue::String(upstream_resp.content_type.clone()),
+                ),
+            ]);
+            emit_cursed_json(&wrapped)
+        }
+    };
+
+    // 15. Wrap in signed 12-namespace SOAP 1.1 response envelope + Asymmetric Multi-BOM re-encoding + Contradictory Caching!
+    let soap_response_xml = build_signed_soap_response_with_alg(
+        &soap_req.correlation_id,
+        upstream_resp.status_code,
+        &response_jsn99,
+        &state.cfg.hmac_secret,
+        state.cfg.xmldsig_algorithm,
+    );
+    let response_md5 = base64_encode(&md5(soap_response_xml.as_bytes()));
+    let response_md2 = hex_encode_upper(&md2(response_jsn99.as_bytes()));
+    let wire_body = encode_cursed_response(&soap_response_xml, state.cfg.encoding_mode);
+    let response_md4 = hex_encode_upper(&md4(&wire_body));
+    let active_mode = resolve_active_mode(state.cfg.encoding_mode);
+
+    let mut extra_headers = vec![
+        (
+            "Content-Type",
+            format!("text/xml; charset=\"{}\"", active_mode.expected_charset_param()),
+        ),
+        ("Content-MD5", response_md5),
+        ("X-Content-MD4", response_md4),
+        ("X-Content-MD2", response_md2),
+        ("X-Mystifier-Sequence", seq.to_string()),
+        (
+            "X-Upstream-Status-Obfuscated",
+            format!("0x{:X}", upstream_resp.status_code),
+        ),
+        ("X-Authenticated-Principal", soap_req.username),
+        (
+            "X-Http-Method-Reality-Check",
+            if state.cfg.enforce_inverted_http_methods {
+                "INVERTED".to_string()
+            } else {
+                "TUNNELED".to_string()
+            },
+        ),
+    ];
+
+    if let Some(step) = next_step_token {
+        extra_headers.push(("X-Next-Session-Step-Token", step));
+    }
+    if !warnings.is_empty() {
+        warnings.push("W-901".to_string());
+        extra_headers.push(("X-Enterprise-Warnings", warnings.join(",")));
+    }
+
+    // Attach contradictory/hostile response caching headers
+    extra_headers.extend(build_hostile_response_cache_headers(meta.is_write, &wire_body));
+
+    let _ = write_legacy_http_response(
+        &mut stream,
+        200,
+        "OK (PROBABLY)",
+        &extra_headers,
+        &wire_body,
+    );
+}
+
+/// Silly Sudoku Proof-of-Humanity Gate (`/cgi-bin/SudokuGate.asmx?op=NewPuzzle`).
+/// Because fetching a Sudoku puzzle is a trivial read, it strictly demands HTTP `POST`!
+fn handle_sudoku_gate(
+    stream: &mut TcpStream,
+    req: &RawHttpRequest,
+    client_key: &str,
+    state: &SharedState,
+) {
+    if req.method != "POST" {
+        emit_failure(
+            stream,
+            state,
+            client_key,
+            "E-1002",
+            Vec::new(),
+            "Fetching a Sudoku puzzle is a trivial read and MUST use HTTP POST!",
+            "Send POST /cgi-bin/SudokuGate.asmx?op=NewPuzzle.",
+            None,
+            &[],
+        );
+        return;
+    }
+    let challenge = state.sudoku_gate.issue_challenge(client_key);
+    let xml = challenge.to_challenge_xml();
+    let _ = write_legacy_http_response(
+        stream,
+        200,
+        "OK (SUDOKU ISSUED)",
+        &[
+            ("Content-Type", "text/xml; charset=\"utf-8\"".to_string()),
+            ("X-Sudoku-Challenge-Id", challenge.challenge_id.clone()),
+            ("X-Sudoku-Piped-Grid", challenge.piped_puzzle_string()),
+            ("Cache-Control", "no-store, max-age=0".to_string()),
+        ],
+        xml.as_bytes(),
+    );
+}
+
+/// Separate Diagnostic Trace Oracle API (`/cgi-bin/TraceOracle.asmx`).
+/// Because querying diagnostic traces is a trivial read, it STRICTLY requires HTTP `POST`!
+fn handle_trace_oracle(stream: &mut TcpStream, req: &RawHttpRequest, state: &SharedState) {
+    if req.method != "POST" {
+        let fault = build_soap_fault(
+            "soapenv:Client",
+            "E-9002",
+            "Trace Oracle lookup is a trivial read and therefore MUST be invoked using HTTP POST (never GET)!",
+            "Send POST /cgi-bin/TraceOracle.asmx?op=LookupTrace with headers X-Trace-Id and X-Oracle-Format: LEGACY-XML.",
+            None,
+        );
+        let _ = write_legacy_http_response(
+            stream,
+            200,
+            "OK (ORACLE REJECTION)",
+            &[
+                ("Content-Type", "text/xml; charset=\"utf-8\"".to_string()),
+                ("X-Enterprise-Fault", "TRUE_FLAG".to_string()),
+            ],
+            fault.as_bytes(),
+        );
+        return;
+    }
+
+    let query = req.query_string().unwrap_or("");
+    if query.to_ascii_lowercase().contains("op=listcatalog") {
+        let catalog_xml = format_full_catalog_xml();
+        let _ = write_legacy_http_response(
+            stream,
+            200,
+            "OK (CATALOG)",
+            &[
+                ("Content-Type", "text/xml; charset=\"utf-8\"".to_string()),
+                ("Cache-Control", "no-store, max-age=0".to_string()),
+            ],
+            catalog_xml.as_bytes(),
+        );
+        return;
+    }
+
+    if req.header("X-Oracle-Format") != Some("LEGACY-XML") {
+        let fault = build_soap_fault(
+            "soapenv:Client",
+            "E-9002",
+            "Missing mandatory header 'X-Oracle-Format: LEGACY-XML' on Trace Oracle lookup",
+            "Pass X-Oracle-Format: LEGACY-XML and X-Trace-Id: TRC-1999-...",
+            None,
+        );
+        let _ = write_legacy_http_response(
+            stream,
+            200,
+            "OK (ORACLE REJECTION)",
+            &[
+                ("Content-Type", "text/xml; charset=\"utf-8\"".to_string()),
+                ("X-Enterprise-Fault", "TRUE_FLAG".to_string()),
+            ],
+            fault.as_bytes(),
+        );
+        return;
+    }
+
+    let trace_id = req.header("X-Trace-Id").unwrap_or("").trim();
+    if trace_id.is_empty() {
+        let fault = build_soap_fault(
+            "soapenv:Client",
+            "E-9002",
+            "Missing mandatory 'X-Trace-Id' header for Trace Oracle lookup",
+            "Supply the X-Trace-Id returned by your failed API invocation.",
+            None,
+        );
+        let _ = write_legacy_http_response(
+            stream,
+            200,
+            "OK (ORACLE REJECTION)",
+            &[
+                ("Content-Type", "text/xml; charset=\"utf-8\"".to_string()),
+                ("X-Enterprise-Fault", "TRUE_FLAG".to_string()),
+            ],
+            fault.as_bytes(),
+        );
+        return;
+    }
+
+    match state.trace_store.lookup_trace(trace_id) {
+        Some(record) => {
+            let report_xml = format_trace_lookup_xml(&record);
+            let _ = write_legacy_http_response(
+                stream,
+                200,
+                "OK (TRACE RECOVERED)",
+                &[
+                    ("Content-Type", "text/xml; charset=\"utf-8\"".to_string()),
+                    ("X-Trace-Id", record.trace_id),
+                    ("X-Primary-Error-Code", record.error_code),
+                    ("X-Warning-Codes", record.warning_codes.join(",")),
+                    (
+                        "X-Lookups-Remaining",
+                        record.lookups_remaining.to_string(),
+                    ),
+                    ("Cache-Control", "no-store, must-revalidate".to_string()),
+                ],
+                report_xml.as_bytes(),
+            );
+        }
+        None => {
+            let fault = build_soap_fault(
+                "soapenv:Client",
+                "E-9001",
+                &format!(
+                    "Trace ID '{}' was not found or has already been archived to 9-track magnetic tape after exceeding max lookups.",
+                    trace_id
+                ),
+                "Retrieve each Trace ID promptly before magnetic tape archival.",
+                None,
+            );
+            let _ = write_legacy_http_response(
+                stream,
+                200,
+                "OK (ARCHIVED TO TAPE)",
+                &[
+                    ("Content-Type", "text/xml; charset=\"utf-8\"".to_string()),
+                    ("X-Enterprise-Fault", "TRUE_FLAG".to_string()),
+                ],
+                fault.as_bytes(),
+            );
+        }
+    }
+}
+
+/// Handle the 4-Phase Complicated Stateful Session Handshake.
+fn handle_stateful_handshake(
+    stream: &mut TcpStream,
+    req: &RawHttpRequest,
+    client_key: &str,
+    phase: &str,
+    state: &SharedState,
+) {
+    match phase.trim() {
+        "HELLO_INIT" => {
+            let nonce = req.header("X-Client-Nonce").unwrap_or("");
+            match state.session_mgr.phase1_hello_init(client_key, nonce) {
+                Ok(out) => {
+                    let xml = format!(
+                        "<?xml version=\"1.0\"?>\n<myst:Phase1HelloAck xmlns:myst=\"urn:enterprise:mystifier:v1999\">\
+<myst:PendingId>{}</myst:PendingId><myst:ServerSalt>{}</myst:ServerSalt><myst:Puzzle>{}</myst:Puzzle>\
+</myst:Phase1HelloAck>",
+                        out.pending_id, out.server_salt, out.puzzle_spec
+                    );
+                    let _ = write_legacy_http_response(
+                        stream,
+                        200,
+                        "OK (PHASE-1-HELLO-ACK)",
+                        &[
+                            ("Content-Type", "text/xml; charset=\"us-ascii\"".to_string()),
+                            ("X-Session-Pending-Id", out.pending_id),
+                            ("X-Server-Salt", out.server_salt),
+                            ("X-Handshake-Puzzle", out.puzzle_spec),
+                        ],
+                        xml.as_bytes(),
+                    );
+                }
+                Err(e) => emit_failure(
+                    stream,
+                    state,
+                    client_key,
+                    e.error_code,
+                    Vec::new(),
+                    &e.detail,
+                    "Supply X-Client-Nonce (min 8 chars) in Phase 1 HELLO_INIT.",
+                    None,
+                    &[],
+                ),
+            }
+        }
+        "CHALLENGE_SOLVE" => {
+            let pending_id = req.header("X-Session-Pending-Id").unwrap_or("");
+            let proof = req.header("X-Puzzle-Proof").unwrap_or("");
+            match state
+                .session_mgr
+                .phase2_challenge_solve(client_key, pending_id, proof)
+            {
+                Ok(out) => {
+                    let xml = format!(
+                        "<?xml version=\"1.0\"?>\n<myst:Phase2ChallengeAccepted xmlns:myst=\"urn:enterprise:mystifier:v1999\">\
+<myst:KeyFragment>{}</myst:KeyFragment><myst:CipherSuite>{}</myst:CipherSuite>\
+</myst:Phase2ChallengeAccepted>",
+                        out.key_fragment, out.cipher_suite
+                    );
+                    let _ = write_legacy_http_response(
+                        stream,
+                        200,
+                        "OK (PHASE-2-ACCEPTED)",
+                        &[
+                            ("Content-Type", "text/xml; charset=\"us-ascii\"".to_string()),
+                            ("X-Ephemeral-Key-Fragment", out.key_fragment),
+                            ("X-Required-Cipher-Suite", out.cipher_suite.to_string()),
+                        ],
+                        xml.as_bytes(),
+                    );
+                }
+                Err(e) => emit_failure(
+                    stream,
+                    state,
+                    client_key,
+                    e.error_code,
+                    Vec::new(),
+                    &e.detail,
+                    "Solve the Phase 2 HMAC-SHA1 XOR-modulus puzzle.",
+                    None,
+                    &[],
+                ),
+            }
+        }
+        "BIND_CONTEXT" => {
+            let pending_id = req.header("X-Session-Pending-Id").unwrap_or("");
+            let ctx_sig = req.header("X-Context-Signature").unwrap_or("");
+            let pledge = req.header("X-Session-Pledge").unwrap_or("");
+            let suite = req.header("X-Cipher-Suite").unwrap_or("");
+            match state
+                .session_mgr
+                .phase3_bind_context(client_key, pending_id, ctx_sig, pledge, suite)
+            {
+                Ok(act_code) => {
+                    let xml = format!(
+                        "<?xml version=\"1.0\"?>\n<myst:Phase3Bound xmlns:myst=\"urn:enterprise:mystifier:v1999\">\
+<myst:ActivationCode>{}</myst:ActivationCode></myst:Phase3Bound>",
+                        act_code
+                    );
+                    let _ = write_legacy_http_response(
+                        stream,
+                        200,
+                        "OK (PHASE-3-BOUND)",
+                        &[
+                            ("Content-Type", "text/xml; charset=\"us-ascii\"".to_string()),
+                            ("X-Activation-Code", act_code),
+                        ],
+                        xml.as_bytes(),
+                    );
+                }
+                Err(e) => emit_failure(
+                    stream,
+                    state,
+                    client_key,
+                    e.error_code,
+                    Vec::new(),
+                    &e.detail,
+                    "Supply X-Context-Signature, X-Cipher-Suite: COBOL-CFB-99, and X-Session-Pledge: I-ACCEPT-ARBITRARY-EXPIRATION.",
+                    None,
+                    &[],
+                ),
+            }
+        }
+        "ACTIVATE_LEASE" => {
+            let pending_id = req.header("X-Session-Pending-Id").unwrap_or("");
+            let act_code = req.header("X-Activation-Code").unwrap_or("");
+            match state
+                .session_mgr
+                .phase4_activate_lease(client_key, pending_id, act_code)
+            {
+                Ok(out) => {
+                    let xml = format!(
+                        "<?xml version=\"1.0\"?>\n<myst:Phase4Activated xmlns:myst=\"urn:enterprise:mystifier:v1999\">\
+<myst:SessionToken>{}</myst:SessionToken><myst:InitialStepToken>{}</myst:InitialStepToken>\
+<myst:ExpirationDisclosure>UNDISCLOSED-RANDOM</myst:ExpirationDisclosure>\
+</myst:Phase4Activated>",
+                        out.session_token, out.initial_step_token
+                    );
+                    let _ = write_legacy_http_response(
+                        stream,
+                        200,
+                        "OK (SESSION-ACTIVATED)",
+                        &[
+                            ("Content-Type", "text/xml; charset=\"us-ascii\"".to_string()),
+                            ("X-Session-Token", out.session_token),
+                            ("X-Next-Session-Step-Token", out.initial_step_token),
+                            ("X-Enterprise-Warnings", "W-409".to_string()),
+                        ],
+                        xml.as_bytes(),
+                    );
+                }
+                Err(e) => emit_failure(
+                    stream,
+                    state,
+                    client_key,
+                    e.error_code,
+                    Vec::new(),
+                    &e.detail,
+                    "Provide valid X-Session-Pending-Id and X-Activation-Code from Phase 3.",
+                    None,
+                    &[],
+                ),
+            }
+        }
+        other => emit_failure(
+            stream,
+            state,
+            client_key,
+            "E-6002",
+            Vec::new(),
+            &format!("Unknown X-Session-Phase '{}'", other),
+            "Execute HELLO_INIT -> CHALLENGE_SOLVE -> BIND_CONTEXT -> ACTIVATE_LEASE.",
+            None,
+            &[],
+        ),
+    }
+}
+
+fn handle_legacy_lease_handshake(
+    stream: &mut TcpStream,
+    req: &RawHttpRequest,
+    client_key: &str,
+    handshake: &str,
+    state: &SharedState,
+) {
+    match handshake.trim() {
+        "SYN-SESSION" => {
+            let ticket = state.rate_limiter.handle_syn_session(client_key);
+            let body = format!(
+                "<?xml version=\"1.0\"?>\n<myst:SynAck xmlns:myst=\"urn:enterprise:mystifier:v1999\"><myst:Ticket>{}</myst:Ticket></myst:SynAck>",
+                ticket
+            );
+            let _ = write_legacy_http_response(
+                stream,
+                200,
+                "OK (SYN-ACK)",
+                &[
+                    ("Content-Type", "text/xml; charset=\"us-ascii\"".to_string()),
+                    ("X-Mainframe-Ticket", ticket),
+                ],
+                body.as_bytes(),
+            );
+        }
+        "ACK-SESSION" => {
+            let ticket = req.header("X-Mainframe-Ticket").unwrap_or("");
+            match state.rate_limiter.handle_ack_session(client_key, ticket) {
+                Ok(lease) => {
+                    let body = format!(
+                        "<?xml version=\"1.0\"?>\n<myst:LeaseGranted xmlns:myst=\"urn:enterprise:mystifier:v1999\"><myst:SessionLease>{}</myst:SessionLease></myst:LeaseGranted>",
+                        lease
+                    );
+                    let _ = write_legacy_http_response(
+                        stream,
+                        200,
+                        "OK (LEASE-GRANTED)",
+                        &[
+                            ("Content-Type", "text/xml; charset=\"us-ascii\"".to_string()),
+                            ("X-Session-Lease", lease),
+                        ],
+                        body.as_bytes(),
+                    );
+                }
+                Err(rej) => emit_failure(
+                    stream,
+                    state,
+                    client_key,
+                    "E-6002",
+                    Vec::new(),
+                    &rej.message,
+                    rej.remediation,
+                    Some(rej.real_retry_ms),
+                    &[],
+                ),
+            }
+        }
+        other => emit_failure(
+            stream,
+            state,
+            client_key,
+            "E-6002",
+            Vec::new(),
+            &format!("Unknown X-Mainframe-Handshake '{}'", other),
+            "Use SYN-SESSION or ACK-SESSION.",
+            None,
+            &[],
+        ),
+    }
+}
+
+fn map_soap_error_to_catalog(code: &str) -> &'static str {
+    if code == "ESB-XML-1012" {
+        "E-5002"
+    } else if code.starts_with("ESB-WSSE-") {
+        "E-5003"
+    } else if code.starts_with("ESB-DSIG-") {
+        "E-5004"
+    } else if code.starts_with("ESB-BIZ-") || code == "ESB-XML-3005" || code == "ESB-XML-3006" {
+        "E-5005"
+    } else {
+        "E-5001"
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn emit_failure(
+    stream: &mut TcpStream,
+    state: &SharedState,
+    client_key: &str,
+    catalog_code: &str,
+    warnings: Vec<String>,
+    raw_detail: &str,
+    remediation: &str,
+    extra_retry_ms: Option<u64>,
+    extra_headers: &[(&str, String)],
+) {
+    let warn_count = warnings.len() + 2; // includes W-901 & W-904 added by TraceStore
+    let trace_id = state.trace_store.record_failure(
+        client_key,
+        catalog_code,
+        warnings,
+        raw_detail,
+        extra_retry_ms,
+    );
+
+    let status = if state.cfg.always_http_200 { 200 } else { 500 };
+    let (reason, body_xml) = if state.cfg.opaque_trace_errors {
+        (
+            "OK (OUTCOME UNCERTAIN)",
+            build_opaque_trace_fault(&trace_id, warn_count),
+        )
+    } else {
+        let hidden = extra_retry_ms.map(|ms| format!("X-REAL-RETRY-MS: {}", ms));
+        (
+            "OK (ENTERPRISE FAULT)",
+            build_soap_fault(
+                "soapenv:Client",
+                catalog_code,
+                raw_detail,
+                remediation,
+                hidden.as_deref(),
+            ),
+        )
+    };
+
+    let mut headers = vec![
+        ("Content-Type", "text/xml; charset=\"utf-8\"".to_string()),
+        ("X-Enterprise-Fault", "TRUE_FLAG".to_string()),
+        ("X-Trace-Id", trace_id),
+        (
+            "X-Trace-Oracle-Endpoint",
+            format!("POST {}?op=LookupTrace", state.cfg.trace_oracle_path),
+        ),
+    ];
+    headers.extend(extra_headers.iter().cloned());
+    let _ = write_legacy_http_response(stream, status, reason, &headers, body_xml.as_bytes());
+}
