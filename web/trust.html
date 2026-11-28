@@ -259,14 +259,14 @@
               <tr>
                 <td><strong>UN/EDIFACT D.96A Positional EDI</strong></td>
                 <td>United Nations (1988)</td>
-                <td><code>UNA:+.?'UNB+UNOA:1...</code> apostrophe-terminated nameless segments</td>
-                <td><span class="pill pill-warn">ROADMAP Q1 2000</span></td>
+                <td><code>UNA:+.?'UNB+UNOA:1...</code> + <code>UNT</code> count check at <code>/cgi-bin/EsotericBridge.asmx</code> (<code>E-4501</code>)</td>
+                <td><span class="badge-pass">SHIPPING TODAY</span></td>
               </tr>
               <tr>
-                <td><strong>ISO 8583 Packed BCD Financial Frames</strong></td>
+                <td><strong>ISO 8583 Financial Bitmap Frames</strong></td>
                 <td>ISO Card Clearing (1987)</td>
-                <td>MTI <code>0100</code> + 64/128-bit hex presence bitmaps + LLVAR/LLLVAR BCD</td>
-                <td><span class="pill pill-warn">ROADMAP Q2 2000</span></td>
+                <td>MTI <code>0100</code> + 64-bit hex bitmap <code>7020000000810000</code> + LLVAR/LLLVAR (<code>E-4503</code>)</td>
+                <td><span class="badge-pass">SHIPPING TODAY</span></td>
               </tr>
               <tr>
                 <td><strong>ASN.1 BER Indefinite-Length TLV</strong></td>
@@ -283,8 +283,8 @@
               <tr>
                 <td><strong>HL7 v2.3 MLLP Pipe-Hat-Tilde</strong></td>
                 <td>Healthcare IT (1994)</td>
-                <td><code>0x0B</code> MSH<code>|^~\&amp;|</code> five-delimiter clinical segments + <code>0x1C 0x0D</code></td>
-                <td><span class="pill pill-warn">ROADMAP Q3 2000</span></td>
+                <td><code>0x0B</code> <code>MSH|^~\&amp;|</code> 5-delimiter clinical segments + <code>0x1C 0x0D</code> (<code>E-4502</code>)</td>
+                <td><span class="badge-pass">SHIPPING TODAY</span></td>
               </tr>
               <tr>
                 <td><strong>IBM SNA LU 6.2 (APPC) &amp; 3270 BMS</strong></td>

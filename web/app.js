@@ -78,7 +78,88 @@
 }`;
 
   let activeTab = "jsn99";
-  let lastRendered = { jsn99: "", soap: "", hex: "", meta: "" };
+  let lastRendered = { jsn99: "", soap: "", hex: "", edifact: "", hl7: "", iso8583: "", meta: "" };
+
+  function toEdifact(val) {
+    const esc = (s) => String(s).replace(/([?'+:])/g, "?$1");
+    const segs = [
+      "UNA:+.?'",
+      "UNB+UNOA:1+MYSTIFIER+CLIENT+261128:1805+1999'",
+      "UNH+1+INVOIC:D:96A:UN'",
+    ];
+    let ftx = 0;
+    if (val !== null && typeof val === "object" && !Array.isArray(val)) {
+      for (const [k, v] of Object.entries(val)) {
+        segs.push(`FTX+AAA+++${esc(k)}:${esc(JSON.stringify(v))}'`);
+        ftx++;
+      }
+    } else {
+      segs.push(`FTX+AAA+++__root__:${esc(JSON.stringify(val))}'`);
+      ftx++;
+    }
+    segs.push(`UNT+${2 + ftx}+1'`);
+    segs.push("UNZ+1+1999'");
+    return segs.join("\n");
+  }
+
+  function toHl7MllpDisplay(val) {
+    const esc = (s) =>
+      String(s)
+        .replace(/\\/g, "\\E\\")
+        .replace(/\|/g, "\\F\\")
+        .replace(/\^/g, "\\S\\")
+        .replace(/&/g, "\\T\\")
+        .replace(/~/g, "\\R\\");
+    const tag = (v) =>
+      v === null ? "NULL" : typeof v === "boolean" ? "BOOL" : typeof v === "number" ? (Number.isInteger(v) ? "INT" : "FLOAT") : typeof v === "string" ? "STR" : "JSON";
+    const lines = ["<VT 0x0B>MSH|^~\\&|MYSTIFIER|KOUVOLA_4B|UPSTREAM|REST|202611281805||ADT^A01|1999|P|2.3<CR>"];
+    if (val !== null && typeof val === "object" && !Array.isArray(val)) {
+      let i = 1;
+      for (const [k, v] of Object.entries(val)) {
+        lines.push(`ZMY|${i++}|${esc(k)}^${tag(v)}^${esc(JSON.stringify(v))}<CR>`);
+      }
+    } else {
+      lines.push(`ZMY|1|__root__^JSON^${esc(JSON.stringify(val))}<CR>`);
+    }
+    lines.push("<FS 0x1C><CR 0x0D>");
+    return lines.join("\n");
+  }
+
+  function toIso8583Display(val) {
+    const payload = JSON.stringify(val);
+    const enc = new TextEncoder();
+    const byteLen = enc.encode(payload).length;
+    if (byteLen > 999) {
+      return `E-4503: ISO 8583 Field 48 LLLVAR max length is 999 bytes (payload is ${byteLen} bytes).`;
+    }
+    let amt = 1999;
+    if (val && typeof val === "object" && !Array.isArray(val)) {
+      for (const k of ["total", "amount", "price"]) {
+        if (typeof val[k] === "number" && Number.isFinite(val[k]) && val[k] >= 0) {
+          amt = Math.round(val[k] * 100);
+          break;
+        }
+      }
+    }
+    const pan = "4999199919991999";
+    const amtStr = String(amt).padStart(12, "0");
+    const lenStr = String(byteLen).padStart(3, "0");
+    const raw = `0100702000000081000016${pan}000000${amtStr}001999ESB90001${lenStr}${payload}`;
+    return [
+      "RAW ISO 8583-1987 WIRE FRAME:",
+      raw,
+      "",
+      "FIELD BREAKDOWN (64-BIT PRIMARY BITMAP 0x7020000000810000):",
+      "  MTI        : 0100 (Authorization Request)",
+      "  Bitmap     : 7020000000810000 (Active bits: 2, 3, 4, 11, 41, 48)",
+      `  Field 2    : [LLVAR 16] ${pan}`,
+      "  Field 3    : 000000 (Processing Code)",
+      `  Field 4    : ${amtStr} (Minor-unit Amount)`,
+      "  Field 11   : 001999 (STAN)",
+      "  Field 41   : ESB90001 (Card Acceptor Terminal ID)",
+      `  Field 48   : [LLLVAR ${lenStr}] ${payload}`,
+    ].join("\n");
+  }
 
   function toJsn99Value(val, indent = 0) {
     const pad = " ".repeat(indent);
@@ -218,6 +299,9 @@
         jsn99,
         soap,
         hex: toHexDump(wireBytes),
+        edifact: toEdifact(parsed),
+        hl7: toHl7MllpDisplay(parsed),
+        iso8583: toIso8583Display(parsed),
         meta: `Clean JSON: ${raw.length}B  →  Cursed Wire Payload: ${wireBytes.length}B (${ratio}× enterprise bloat!)`,
       };
       renderTab();
@@ -226,6 +310,9 @@
         jsn99: `ERR_INPUT_NOT_JSON: ${e.message}`,
         soap: `Fix input JSON first: ${e.message}`,
         hex: `Fix input JSON first: ${e.message}`,
+        edifact: `Fix input JSON first: ${e.message}`,
+        hl7: `Fix input JSON first: ${e.message}`,
+        iso8583: `Fix input JSON first: ${e.message}`,
         meta: "Input parse error",
       };
       renderTab();
@@ -363,6 +450,9 @@
     ["E-3001", "ERROR", "ENCODING-BOM", "Sacred Outer UTF-8 BOM Absence", "Payload MUST start with EF BB BF + ENC-ENVELOPE header + codec inner BOM."],
     ["E-3003", "ERROR", "ENCODING-BOM", "Asymmetric Endianness Or Inner BOM Transgression", "Requests use UTF-16LE (FF FE) while responses flip to UTF-16BE (FE FF); EBCDIC requires 0x0E 0x0F."],
     ["E-4001", "ERROR", "JSN-99-PARSER", "Illicit Standard RFC 8259 JSON Detected", "Valid standard JSON is rejected! Convert to /* SCHEMA-REV: 1999.4 */ {'k' => `v`,};."],
+    ["E-4501", "ERROR", "UN-EDIFACT-D96A", "UN/EDIFACT D.96A Interchange Or UNT Segment Count Fracture", "Start with UNA:+.?'UNB+UNOA:1+..., escape + : ' ? with '?', match exact UNT count (UNH..UNT inclusive), and close with UNZ."],
+    ["E-4502", "ERROR", "HL7-V23-MLLP", "HL7 v2.3 MLLP Delimiter Or Control-Byte Framing Collapse", "Wrap MSH|^~\\&|...|2.3\\r and ZMY|^ segments strictly between 0x0B (<VT>) and 0x1C 0x0D (<FS><CR>)."],
+    ["E-4503", "ERROR", "ISO-8583-BITMAP", "ISO 8583 Financial MTI Or 64-Bit Primary Bitmap Desynchronization", "Transmit 4-digit MTI (0100) + Primary Bitmap 7020000000810000 (bits 2,3,4,11,41,48) + exact LLVAR/LLLVAR prefixes."],
     ["E-5002", "ERROR", "SOAP-XML", "Alphabetical Or Non-Reverse Envelope Attribute Ordering", "All 12 xmlns:* attributes on <soapenv:Envelope> must be sorted strictly Z-to-A."],
     ["E-5004", "ERROR", "XML-DSIG", "XML-DSig Canonicalization, Algorithm, Or Signature Failure", "Use Exc-C14N + SHA-1/MD4/MD2 (SHA-256 rejected!) and wrap Base64 SignatureValue every 16 chars with CRLF."],
     ["E-6001", "ERROR", "STATEFUL-SESSION", "Absent Or Unrecognized Mainframe Session Token", "Complete 4-phase handshake: HELLO_INIT -> CHALLENGE_SOLVE -> BIND_CONTEXT -> ACTIVATE_LEASE."],
@@ -379,6 +469,7 @@
     ["W-207", "WARNING", "POLITENESS-TAX", "Politeness Tax Levied On Rate-Limit Quota", "Malformed request incurred an extra penalty token deduction."],
     ["W-250", "WARNING", "PQ-TLS-LATTICE", "Post-Quantum Lattice Shield Confirmed", "Protected from 2040 quantum computers via ML-KEM/Ring-LWE while still tunneling 1989 MD2 inside!"],
     ["W-409", "WARNING", "STATEFUL-SESSION", "Approaching Unspecified Random Session Expiration", "Session is alive at this nanosecond but may evaporate before your next call."],
+    ["W-450", "WARNING", "ESOTERIC-BRIDGE", "Esoteric Mainframe Wire Format Certified", "Transcoded cleanly across UN/EDIFACT D.96A, HL7 v2.3 MLLP, or ISO 8583 64-bit Primary Bitmap."],
     ["W-512", "WARNING", "CRYPTO-LEGACY", "Acceptable Cryptographic Obsolescence Confirmed", "Verified with suitably deprecated 1989/1990 MD2/MD4/MD5/SHA-1 primitives."],
     ["W-650", "WARNING", "SUDOKU-GATE", "Sudoku Aptitude Provisionally Acknowledged", "9x9 Sudoku verified for this single call; keep a pencil nearby."],
     ["W-904", "WARNING", "DIAGNOSTIC-SLA", "Failure Completed Within Acceptable SLA Margins", "Returned HTTP/1.0 200 OK on failure to protect legacy uptime dashboards."],
@@ -488,6 +579,10 @@ X-Lookups-Remaining: ${rec.remaining}
         "x-trace-id",
         "x-primary-error-code",
         "x-warning-codes",
+        "x-enterprise-warnings",
+        "x-esoteric-protocol",
+        "x-esoteric-operation",
+        "x-content-md4",
         "x-lookups-remaining",
         "x-sudoku-challenge-id",
         "x-powered-by",
@@ -581,6 +676,39 @@ Deploy this repository on Netlify (or run 'netlify dev') to hit the live serverl
           "X-Quantum-Readiness-Pledge": "HARVEST-NOW-DECRYPT-NEVER-1999",
         },
       }
+    );
+  });
+
+  function currentWorkbenchJson() {
+    const raw = document.getElementById("jsonInput")?.value?.trim();
+    if (!raw) return DEFAULT_JSON;
+    try {
+      JSON.parse(raw);
+      return raw;
+    } catch {
+      return DEFAULT_JSON;
+    }
+  }
+
+  document.getElementById("liveBtnEdifact").addEventListener("click", () => {
+    callLiveEndpoint(
+      "POST /cgi-bin/EsotericBridge.asmx?proto=edifact&op=encode (UN/EDIFACT D.96A)",
+      "/cgi-bin/EsotericBridge.asmx?proto=edifact&op=encode",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: currentWorkbenchJson() }
+    );
+  });
+  document.getElementById("liveBtnHl7").addEventListener("click", () => {
+    callLiveEndpoint(
+      "POST /cgi-bin/EsotericBridge.asmx?proto=hl7&op=encode (HL7 v2.3 MLLP)",
+      "/cgi-bin/EsotericBridge.asmx?proto=hl7&op=encode",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: currentWorkbenchJson() }
+    );
+  });
+  document.getElementById("liveBtnIso8583").addEventListener("click", () => {
+    callLiveEndpoint(
+      "POST /cgi-bin/EsotericBridge.asmx?proto=iso8583&op=encode (ISO 8583 Bitmap)",
+      "/cgi-bin/EsotericBridge.asmx?proto=iso8583&op=encode",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: currentWorkbenchJson() }
     );
   });
 

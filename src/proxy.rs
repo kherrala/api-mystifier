@@ -27,6 +27,10 @@ use crate::catalog::{
 use crate::config::{EncodingMode, PqTlsMode, ProxyConfig};
 use crate::crypto::{base64_encode, hex_encode_upper, md2, md4, md5};
 use crate::encoding::{decode_cursed_request, encode_cursed_response, resolve_active_mode};
+use crate::esoteric_wire::{
+    decode_edifact, decode_hl7_mllp, decode_iso8583, encode_edifact, encode_hl7_mllp,
+    encode_iso8583, EsotericProtocol,
+};
 use crate::pqtls::{validate_edge_pqc_policy, PqTlsStream};
 use crate::protocol::{
     build_hostile_response_cache_headers, read_raw_http_request, validate_chunked_request_policy,
@@ -238,6 +242,12 @@ fn handle_connection(raw_stream: TcpStream, peer: SocketAddr, state: &SharedStat
         || req_path == "/cgi-bin/SalainenVariaattori.asmx"
     {
         handle_secret_variaattori(&mut stream, &req, state);
+        return;
+    }
+
+    // 1d. Esoteric Enterprise Wire Bridge (UN/EDIFACT D.96A, HL7 v2.3 MLLP, ISO 8583)
+    if req_path == "/cgi-bin/EsotericBridge.asmx" {
+        handle_esoteric_bridge(&mut stream, &req, &client_key, state);
         return;
     }
 
@@ -1281,6 +1291,205 @@ fn handle_legacy_lease_handshake<S: Write>(
             None,
             &[],
         ),
+    }
+}
+
+fn handle_esoteric_bridge<S: Write>(
+    stream: &mut S,
+    req: &RawHttpRequest,
+    client_key: &str,
+    state: &SharedState,
+) {
+    if !req.method.eq_ignore_ascii_case("POST") {
+        emit_failure(
+            stream,
+            state,
+            client_key,
+            "E-1002",
+            Vec::new(),
+            "EsotericBridge transcoding invocations MUST use HTTP POST.",
+            "Invoke POST /cgi-bin/EsotericBridge.asmx?proto=edifact|hl7|iso8583&op=encode|decode.",
+            None,
+            &[],
+        );
+        return;
+    }
+
+    let mut proto_param = "edifact";
+    let mut op_param = "encode";
+    if let Some(q) = req.query_string() {
+        for pair in q.split('&') {
+            if let Some((k, v)) = pair.split_once('=') {
+                if k.eq_ignore_ascii_case("proto") {
+                    proto_param = v;
+                } else if k.eq_ignore_ascii_case("op") {
+                    op_param = v;
+                }
+            }
+        }
+    }
+
+    let proto = match EsotericProtocol::from_str_param(proto_param) {
+        Some(p) => p,
+        None => {
+            emit_failure(
+                stream,
+                state,
+                client_key,
+                "E-4501",
+                Vec::new(),
+                &format!(
+                    "Unsupported esoteric protocol '{}'. Supported: edifact, hl7, iso8583.",
+                    proto_param
+                ),
+                "Specify ?proto=edifact, ?proto=hl7, or ?proto=iso8583.",
+                None,
+                &[],
+            );
+            return;
+        }
+    };
+
+    if op_param.eq_ignore_ascii_case("encode") {
+        let raw_str = match std::str::from_utf8(&req.body) {
+            Ok(s) if !s.trim().is_empty() => s,
+            Ok(_) => "{\"order_id\":1999,\"customer\":\"Acme Corp\",\"total\":42.95,\"priority\":true}",
+            Err(_) => {
+                emit_failure(
+                    stream,
+                    state,
+                    client_key,
+                    "E-4002",
+                    Vec::new(),
+                    "EsotericBridge encode input must be valid UTF-8 JSON.",
+                    "Submit UTF-8 JSON body to ?op=encode.",
+                    None,
+                    &[],
+                );
+                return;
+            }
+        };
+
+        let val = match parse_standard_json(raw_str) {
+            Ok(v) => v,
+            Err(e) => {
+                emit_failure(
+                    stream,
+                    state,
+                    client_key,
+                    "E-4002",
+                    Vec::new(),
+                    &format!("EsotericBridge encode JSON parse error: {}", e),
+                    "Provide valid JSON in request body for ?op=encode.",
+                    None,
+                    &[],
+                );
+                return;
+            }
+        };
+
+        let wire_bytes: Vec<u8> = match proto {
+            EsotericProtocol::Edifact => encode_edifact(&val).into_bytes(),
+            EsotericProtocol::Hl7Mllp => encode_hl7_mllp(&val),
+            EsotericProtocol::Iso8583 => match encode_iso8583(&val) {
+                Ok(frame) => frame.into_bytes(),
+                Err((code, msg)) => {
+                    emit_failure(
+                        stream,
+                        state,
+                        client_key,
+                        code,
+                        Vec::new(),
+                        &msg,
+                        "Keep ISO 8583 Field 48 JSON payload under 999 bytes.",
+                        None,
+                        &[],
+                    );
+                    return;
+                }
+            },
+        };
+
+        let md4_hex = hex_encode_upper(&md4(&wire_bytes));
+        let _ = write_legacy_http_response(
+            stream,
+            200,
+            "OK (ESOTERIC-ENCODED)",
+            &[
+                ("Content-Type", proto.content_type().to_string()),
+                ("X-Esoteric-Protocol", proto.canonical_name().to_string()),
+                ("X-Esoteric-Operation", "ENCODE".to_string()),
+                ("X-Enterprise-Warnings", "W-450".to_string()),
+                ("X-Content-MD4", md4_hex),
+            ],
+            &wire_bytes,
+        );
+    } else if op_param.eq_ignore_ascii_case("decode") {
+        let decoded: Result<JsonValue, (&'static str, String)> = match proto {
+            EsotericProtocol::Edifact => match std::str::from_utf8(&req.body) {
+                Ok(s) => decode_edifact(s),
+                Err(_) => Err((
+                    "E-4501",
+                    "UN/EDIFACT payload is not valid UTF-8/ASCII.".to_string(),
+                )),
+            },
+            EsotericProtocol::Hl7Mllp => decode_hl7_mllp(&req.body),
+            EsotericProtocol::Iso8583 => match std::str::from_utf8(&req.body) {
+                Ok(s) => decode_iso8583(s),
+                Err(_) => Err((
+                    "E-4503",
+                    "ISO 8583 payload is not valid ASCII/UTF-8.".to_string(),
+                )),
+            },
+        };
+
+        match decoded {
+            Ok(val) => {
+                let json_out = emit_standard_json(&val);
+                let md4_hex = hex_encode_upper(&md4(json_out.as_bytes()));
+                let _ = write_legacy_http_response(
+                    stream,
+                    200,
+                    "OK (ESOTERIC-DECODED)",
+                    &[
+                        (
+                            "Content-Type",
+                            "application/json; charset=\"utf-8\"".to_string(),
+                        ),
+                        ("X-Esoteric-Protocol", proto.canonical_name().to_string()),
+                        ("X-Esoteric-Operation", "DECODE".to_string()),
+                        ("X-Enterprise-Warnings", "W-450".to_string()),
+                        ("X-Content-MD4", md4_hex),
+                    ],
+                    json_out.as_bytes(),
+                );
+            }
+            Err((code, msg)) => {
+                emit_failure(
+                    stream,
+                    state,
+                    client_key,
+                    code,
+                    Vec::new(),
+                    &msg,
+                    "Verify strict UN/EDIFACT UNA/UNT framing, HL7 0x0B..0x1C 0x0D MLLP framing, or ISO 8583 Primary Bitmap bit 48.",
+                    None,
+                    &[("X-Esoteric-Protocol", proto.canonical_name().to_string())],
+                );
+            }
+        }
+    } else {
+        emit_failure(
+            stream,
+            state,
+            client_key,
+            "E-4501",
+            Vec::new(),
+            &format!("Unknown EsotericBridge op '{}'. Use op=encode or op=decode.", op_param),
+            "Pass ?op=encode or ?op=decode.",
+            None,
+            &[],
+        );
     }
 }
 

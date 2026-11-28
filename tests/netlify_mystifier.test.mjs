@@ -7,6 +7,12 @@ import handler, {
   md4Bytes,
   computePuzzleProof,
   buildHmacCanonical,
+  encodeEdifact,
+  decodeEdifact,
+  encodeHl7Mllp,
+  decodeHl7Mllp,
+  encodeIso8583,
+  decodeIso8583,
 } from "../netlify/functions/mystifier.mjs";
 import orderHandler, {
   config as orderConfig,
@@ -500,5 +506,86 @@ test("Hardware Order Form 88-B (/submit-order) validates orders, computes totals
     globalThis.fetch = origFetch;
     if (origResendKey === undefined) delete process.env.RESEND_API_KEY;
     else process.env.RESEND_API_KEY = origResendKey;
+  }
+});
+
+test("EsotericBridge (/cgi-bin/EsotericBridge.asmx) round-trips UN/EDIFACT D.96A, HL7 v2.3 MLLP, and ISO 8583 & emits E-4501/4502/4503", async () => {
+  const sample = {
+    order_id: 1999,
+    customer: "Acme: +Corp?'",
+    total: 42.95,
+    priority: true,
+    tags: ["soa", "hl7|pipe^hat~tilde"],
+  };
+
+  // Direct unit round-trips
+  const ediWire = encodeEdifact(sample);
+  assert.ok(ediWire.startsWith("UNA:+.?'"));
+  assert.ok(ediWire.includes("UNT+7+1'"));
+  assert.deepEqual(decodeEdifact(ediWire).value, sample);
+
+  const hl7Wire = encodeHl7Mllp(sample);
+  assert.equal(hl7Wire[0], 0x0b);
+  assert.equal(hl7Wire[hl7Wire.length - 2], 0x1c);
+  assert.equal(hl7Wire[hl7Wire.length - 1], 0x0d);
+  assert.deepEqual(decodeHl7Mllp(hl7Wire).value, sample);
+
+  const isoRes = encodeIso8583(sample);
+  assert.ok(isoRes.frame.startsWith("01007020000000810000"));
+  assert.ok(isoRes.frame.includes("000000004295"));
+  assert.deepEqual(decodeIso8583(isoRes.frame).value, sample);
+
+  // HTTP endpoint round-trips + W-450 warning for all 3 protocols
+  for (const [proto, expectedHeader] of [
+    ["edifact", "UN/EDIFACT-D.96A"],
+    ["hl7", "HL7-v2.3-MLLP"],
+    ["iso8583", "ISO-8583-1987-BITMAP"],
+  ]) {
+    const encRes = await handler(
+      new Request(`${ORIGIN}/cgi-bin/EsotericBridge.asmx?proto=${proto}&op=encode`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(sample),
+      })
+    );
+    assert.equal(encRes.status, 200);
+    assert.equal(encRes.headers.get("x-esoteric-protocol"), expectedHeader);
+    assert.equal(encRes.headers.get("x-enterprise-warnings"), "W-450");
+    const wireBuf = Buffer.from(await encRes.arrayBuffer());
+
+    const decRes = await handler(
+      new Request(`${ORIGIN}/cgi-bin/EsotericBridge.asmx?proto=${proto}&op=decode`, {
+        method: "POST",
+        body: wireBuf,
+      })
+    );
+    assert.equal(decRes.status, 200);
+    assert.equal(decRes.headers.get("x-esoteric-operation"), "DECODE");
+    assert.equal(decRes.headers.get("x-enterprise-warnings"), "W-450");
+    assert.deepEqual(await decRes.json(), sample);
+  }
+
+  // Malformed frames must produce opaque faults that resolve via TraceOracle to E-4501, E-4502, E-4503
+  for (const [proto, badBody, expectedCode] of [
+    ["edifact", ediWire.replace("UNT+7+1'", "UNT+99+1'"), "E-4501"],
+    ["hl7", "MSH|^~\\&|NO-MLLP-START-BYTE|2.3\r", "E-4502"],
+    ["iso8583", isoRes.frame.replace("7020000000810000", "7020000000800000"), "E-4503"],
+  ]) {
+    const badRes = await handler(
+      new Request(`${ORIGIN}/cgi-bin/EsotericBridge.asmx?proto=${proto}&op=decode`, {
+        method: "POST",
+        body: badBody,
+      })
+    );
+    assert.equal(badRes.status, 200);
+    assert.equal(badRes.headers.get("x-enterprise-fault"), "TRUE_FLAG");
+    const tid = badRes.headers.get("x-trace-id");
+    const lk = await handler(
+      new Request(`${ORIGIN}/cgi-bin/TraceOracle.asmx?op=LookupTrace`, {
+        method: "POST",
+        headers: { "X-Trace-Id": tid, "X-Oracle-Format": "LEGACY-XML" },
+      })
+    );
+    assert.equal(lk.headers.get("x-primary-error-code"), expectedCode);
   }
 });

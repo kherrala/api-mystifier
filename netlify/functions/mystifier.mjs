@@ -574,6 +574,9 @@ const CATALOG = {
   "E-3004": ["ENCODING-CODEC", "Character Stream Transcoding Collapse", "Provide valid even-length UTF-16LE code units."],
   "E-4001": ["JSN-99-PARSER", "Illicit Standard RFC 8259 JSON Detected", "Standard JSON is banned! Convert to /* SCHEMA-REV: 1999.4 */ {'k' => `v`,};."],
   "E-4002": ["JSN-99-PARSER", "JSN-99 Syntax Or Polarity Defect", "Check +signed ints, dec(+a,b) floats, trailing commas, and terminating ';'."],
+  "E-4501": ["UN-EDIFACT-D96A", "UN/EDIFACT D.96A Interchange Or UNT Segment Count Fracture", "Start with UNA:+.?'UNB+UNOA:1+..., escape + : ' ? with '?', match exact UNT segment count (UNH..UNT inclusive), and close with UNZ+1+1999'."],
+  "E-4502": ["HL7-V23-MLLP", "HL7 v2.3 MLLP Delimiter Or Control-Byte Framing Collapse", "Wrap MSH|^~\\&|...|2.3\\r and ZMY|^ segments strictly between 0x0B (<VT>) and 0x1C 0x0D (<FS><CR>)."],
+  "E-4503": ["ISO-8583-BITMAP", "ISO 8583 Financial MTI Or 64-Bit Primary Bitmap Desynchronization", "Send 4-digit MTI (0100) + 16-hex Primary Bitmap 7020000000810000 (bits 2,3,4,11,41,48) + exact LLVAR/LLLVAR prefixes."],
   "E-5001": ["SOAP-XML", "XML Prolog, DTD Ritual, Or 12-Namespace Non-Conformity", "Include <?xml version=\"1.0\"?>, <!DOCTYPE ... &corp;>, all 12 custom namespaces, WS-Addressing, ebXML 2.0, ESB RoutingSlip, Governance, Legacy, Audit, and RedundantAck."],
   "E-5002": ["SOAP-XML", "Alphabetical Or Non-Reverse Envelope Attribute Ordering", "Sort all 12 xmlns:* attributes on <soapenv:Envelope> strictly Z-to-A."],
   "E-5003": ["WS-SECURITY", "WS-Security Timestamp, Nonce Replay, Or Principal Fault", "Provide fresh Base64 wsse:Nonce, strict .000Z timestamps, and soapenv:mustUnderstand=\"1\"."],
@@ -597,6 +600,7 @@ const WARNINGS = {
   "W-250": "Post-Quantum Lattice Shield Confirmed (Safe from 2040 quantum computers; still tunneling 1989 MD2 inside!).",
   "W-303": "Asymmetric Wire Endianness Flip: Request UTF-16LE -> Response UTF-16BE.",
   "W-409": "Approaching Unspecified Random Session Expiration.",
+  "W-450": "Esoteric Mainframe Wire Format Certified (UN/EDIFACT D.96A, HL7 v2.3 MLLP, or ISO 8583 Bitmap).",
   "W-512": "Acceptable Cryptographic Obsolescence Confirmed (MD2/MD4/MD5/SHA-1).",
   "W-650": "Sudoku Aptitude Provisionally Acknowledged for this single call.",
   "W-901": "Post-1999 Epoch Drift Detected: Y2K contingency mode active.",
@@ -813,6 +817,385 @@ function exclusiveC14n(xml) {
     .replace(/<!--[\s\S]*?-->/g, "")
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (_, inner) => xmlEsc(inner))
     .replace(/<([A-Za-z0-9:_-]+)([^>]*)\/>/g, "<$1$2></$1>");
+}
+
+// ============================================================================
+// Esoteric Enterprise Wire Bridge: UN/EDIFACT D.96A, HL7 v2.3 MLLP, ISO 8583
+// ============================================================================
+
+function edifactEscape(s) {
+  return String(s).replace(/([?'+:])/g, "?$1");
+}
+
+function edifactUnescape(s) {
+  let out = "";
+  for (let i = 0; i < s.length; i++) {
+    if (s[i] === "?" && i + 1 < s.length) {
+      out += s[++i];
+    } else {
+      out += s[i];
+    }
+  }
+  return out;
+}
+
+function edifactSplit(s, delim) {
+  const parts = [];
+  let cur = "";
+  let escaped = false;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (escaped) {
+      cur += "?" + ch;
+      escaped = false;
+    } else if (ch === "?") {
+      escaped = true;
+    } else if (ch === delim) {
+      parts.push(cur);
+      cur = "";
+    } else {
+      cur += ch;
+    }
+  }
+  if (escaped) cur += "?";
+  parts.push(cur);
+  return parts;
+}
+
+export function encodeEdifact(val) {
+  const segs = [
+    "UNA:+.?'",
+    "UNB+UNOA:1+MYSTIFIER+CLIENT+261128:1805+1999'",
+    "UNH+1+INVOIC:D:96A:UN'",
+  ];
+  let ftxCount = 0;
+  if (val !== null && typeof val === "object" && !Array.isArray(val)) {
+    for (const [k, v] of Object.entries(val)) {
+      segs.push(`FTX+AAA+++${edifactEscape(k)}:${edifactEscape(JSON.stringify(v))}'`);
+      ftxCount++;
+    }
+  } else {
+    segs.push(`FTX+AAA+++__root__:${edifactEscape(JSON.stringify(val))}'`);
+    ftxCount++;
+  }
+  segs.push(`UNT+${2 + ftxCount}+1'`);
+  segs.push("UNZ+1+1999'");
+  return segs.join("\n");
+}
+
+export function decodeEdifact(input) {
+  const trimmed = String(input || "").trim();
+  if (!trimmed.startsWith("UNA:+.?'")) {
+    return { err: ["E-4501", "Missing mandatory UN/EDIFACT Service String Advice 'UNA:+.?'' at byte 0."] };
+  }
+  const body = trimmed.slice("UNA:+.?'".length).trim();
+  if (!body.endsWith("'")) {
+    return { err: ["E-4501", "UN/EDIFACT interchange must terminate with segment terminator apostrophe (')."] };
+  }
+  const segments = edifactSplit(body, "'").map((s) => s.trim()).filter(Boolean);
+  if (segments.length < 4) {
+    return { err: ["E-4501", `UN/EDIFACT interchange truncated: expected >= 4 segments, got ${segments.length}.`] };
+  }
+  if (!segments[0].startsWith("UNB+UNOA:1+")) {
+    return { err: ["E-4501", `First segment must start with 'UNB+UNOA:1+', got '${segments[0]}'.`] };
+  }
+  if (!segments[1].startsWith("UNH+") || !segments[1].includes("INVOIC:D:96A:UN")) {
+    return { err: ["E-4501", `Message header must be UNH for INVOIC:D:96A:UN, got '${segments[1]}'.`] };
+  }
+  const unt = segments[segments.length - 2];
+  const unz = segments[segments.length - 1];
+  if (!unt.startsWith("UNT+") || !unz.startsWith("UNZ+")) {
+    return { err: ["E-4501", "Missing required UNT/UNZ closing trailer segments."] };
+  }
+  const untFields = unt.split("+");
+  const declared = Number.parseInt(untFields[1] || "", 10);
+  const actual = segments.length - 2;
+  if (!Number.isFinite(declared) || declared !== actual) {
+    return { err: ["E-4501", `UNT segment count mismatch: declared ${untFields[1]}, actual ${actual} (UNH..UNT inclusive).`] };
+  }
+  const entries = [];
+  for (const seg of segments.slice(2, -2)) {
+    if (!seg.startsWith("FTX+AAA+++")) {
+      return { err: ["E-4501", `Unsupported EDIFACT data segment '${seg}': expected 'FTX+AAA+++<key>:<val>'.`] };
+    }
+    const rest = seg.slice("FTX+AAA+++".length);
+    const kv = edifactSplit(rest, ":");
+    if (kv.length < 2) {
+      return { err: ["E-4501", `Malformed FTX composite '${rest}': expected '<key>:<val>'.`] };
+    }
+    const key = edifactUnescape(kv[0]);
+    const rawVal = edifactUnescape(kv.slice(1).join(":"));
+    let parsed = rawVal;
+    try { parsed = JSON.parse(rawVal); } catch {}
+    entries.push([key, parsed]);
+  }
+  if (entries.length === 1 && entries[0][0] === "__root__") {
+    return { value: entries[0][1] };
+  }
+  return { value: Object.fromEntries(entries) };
+}
+
+function hl7Escape(s) {
+  return String(s)
+    .replace(/\\/g, "\\E\\")
+    .replace(/\|/g, "\\F\\")
+    .replace(/\^/g, "\\S\\")
+    .replace(/&/g, "\\T\\")
+    .replace(/~/g, "\\R\\");
+}
+
+function hl7Unescape(s) {
+  return String(s).replace(/\\([FSTRE])\\/g, (_, c) => {
+    if (c === "F") return "|";
+    if (c === "S") return "^";
+    if (c === "T") return "&";
+    if (c === "R") return "~";
+    return "\\";
+  });
+}
+
+function hl7TypeTag(v) {
+  if (v === null) return "NULL";
+  if (typeof v === "boolean") return "BOOL";
+  if (typeof v === "number") return Number.isInteger(v) ? "INT" : "FLOAT";
+  if (typeof v === "string") return "STR";
+  return "JSON";
+}
+
+export function encodeHl7Mllp(val) {
+  const segs = ["MSH|^~\\&|MYSTIFIER|KOUVOLA_4B|UPSTREAM|REST|202611281805||ADT^A01|1999|P|2.3"];
+  if (val !== null && typeof val === "object" && !Array.isArray(val)) {
+    let idx = 1;
+    for (const [k, v] of Object.entries(val)) {
+      segs.push(`ZMY|${idx++}|${hl7Escape(k)}^${hl7TypeTag(v)}^${hl7Escape(JSON.stringify(v))}`);
+    }
+  } else {
+    segs.push(`ZMY|1|__root__^JSON^${hl7Escape(JSON.stringify(val))}`);
+  }
+  const body = Buffer.from(segs.join("\r") + "\r", "utf8");
+  return Buffer.concat([Buffer.from([0x0b]), body, Buffer.from([0x1c, 0x0d])]);
+}
+
+export function decodeHl7Mllp(input) {
+  const buf = Buffer.isBuffer(input) ? input : Buffer.from(input);
+  if (buf.length < 12) {
+    return { err: ["E-4502", "HL7 MLLP frame too short: require 0x0B start block, MSH|^~\\&|, and 0x1C 0x0D trailer."] };
+  }
+  if (buf[0] !== 0x0b) {
+    return { err: ["E-4502", `Missing MLLP Start Block byte 0x0B (<VT>); saw 0x${buf[0].toString(16).toUpperCase().padStart(2, "0")}.`] };
+  }
+  if (buf[buf.length - 2] !== 0x1c || buf[buf.length - 1] !== 0x0d) {
+    return { err: ["E-4502", "Missing MLLP End Block trailer 0x1C 0x0D (<FS><CR>)."] };
+  }
+  const inner = buf.subarray(1, buf.length - 2).toString("utf8");
+  const segs = inner.split("\r").map((s) => s.replace(/^\n+/, "")).filter(Boolean);
+  if (segs.length === 0 || !segs[0].startsWith("MSH|^~\\&|")) {
+    return { err: ["E-4502", "Invalid HL7 MSH header: must begin with exact 5-delimiter sequence 'MSH|^~\\&|'."] };
+  }
+  const mshFields = segs[0].split("|");
+  if (mshFields.length < 12 || mshFields[11] !== "2.3") {
+    return { err: ["E-4502", `HL7 MSH-12 version must be '2.3' (saw '${mshFields[11] || "<missing>"}').`] };
+  }
+  const entries = [];
+  for (const seg of segs.slice(1)) {
+    const fields = seg.split("|");
+    if (fields.length < 3 || fields[0] !== "ZMY") {
+      return { err: ["E-4502", `Unsupported HL7 segment '${seg}': expected 'ZMY|<seq>|<key>^<type>^<val>'.`] };
+    }
+    const comps = fields[2].split("^");
+    if (comps.length < 3) {
+      return { err: ["E-4502", `Malformed HL7 ZMY-2 component '${fields[2]}': expected '<key>^<type>^<val>'.`] };
+    }
+    const key = hl7Unescape(comps[0]);
+    const rawVal = hl7Unescape(comps.slice(2).join("^"));
+    let parsed = rawVal;
+    try { parsed = JSON.parse(rawVal); } catch {}
+    entries.push([key, parsed]);
+  }
+  if (entries.length === 1 && entries[0][0] === "__root__") {
+    return { value: entries[0][1] };
+  }
+  return { value: Object.fromEntries(entries) };
+}
+
+export function encodeIso8583(val) {
+  const payload = JSON.stringify(val);
+  const byteLen = Buffer.byteLength(payload, "utf8");
+  if (byteLen > 999) {
+    return { err: ["E-4503", `ISO 8583 Field 48 LLLVAR maximum length is 999 bytes (got ${byteLen}).`] };
+  }
+  let amountMinor = 1999;
+  if (val && typeof val === "object" && !Array.isArray(val)) {
+    for (const k of ["total", "amount", "price"]) {
+      if (typeof val[k] === "number" && Number.isFinite(val[k]) && val[k] >= 0) {
+        amountMinor = Math.round(val[k] * 100);
+        break;
+      }
+    }
+  }
+  const pan = "4999199919991999";
+  const frame =
+    "0100" +
+    "7020000000810000" +
+    String(pan.length).padStart(2, "0") +
+    pan +
+    "000000" +
+    String(amountMinor).padStart(12, "0") +
+    "001999" +
+    "ESB90001" +
+    String(byteLen).padStart(3, "0") +
+    payload;
+  return { frame };
+}
+
+export function decodeIso8583(input) {
+  const s = String(input || "").trim();
+  if (s.length < 20) {
+    return { err: ["E-4503", "ISO 8583 frame too short: require 4-digit MTI + 16-hex Primary Bitmap."] };
+  }
+  const mti = s.slice(0, 4);
+  if (!/^\d{4}$/.test(mti)) {
+    return { err: ["E-4503", `Invalid ISO 8583 MTI '${mti}': must be 4 ASCII digits.`] };
+  }
+  const bitmapHex = s.slice(4, 20);
+  if (!/^[0-9A-Fa-f]{16}$/.test(bitmapHex)) {
+    return { err: ["E-4503", `Invalid 64-bit Primary Bitmap '${bitmapHex}': must be 16 hex chars.`] };
+  }
+  const bitmap = BigInt("0x" + bitmapHex);
+  if ((bitmap & (1n << 63n)) !== 0n) {
+    return { err: ["E-4503", "Secondary 128-bit bitmap bit 1 is set; EsotericBridge requires 64-bit Primary Bitmap."] };
+  }
+  if ((bitmap & (1n << BigInt(64 - 48))) === 0n) {
+    return { err: ["E-4503", "Primary Bitmap lacks mandatory bit 48 (Field 48 LLLVAR Private Payload)."] };
+  }
+  const buf = Buffer.from(s.slice(20), "utf8");
+  let pos = 0;
+  let field48 = null;
+
+  const take = (n, label) => {
+    if (pos + n > buf.length) throw ["E-4503", `ISO 8583 truncated reading ${label} (needed ${n}B at ${pos}).`];
+    const slice = buf.subarray(pos, pos + n).toString("utf8");
+    pos += n;
+    return slice;
+  };
+  const takeDigits = (n, label) => {
+    const v = take(n, label);
+    if (!/^\d+$/.test(v)) throw ["E-4503", `Non-digit ISO 8583 value '${v}' for ${label}.`];
+    return v;
+  };
+
+  try {
+    for (let bit = 2; bit <= 64; bit++) {
+      if ((bitmap & (1n << BigInt(64 - bit))) === 0n) continue;
+      if (bit === 2) {
+        const len = Number.parseInt(takeDigits(2, "Field 2 LLVAR len"), 10);
+        take(len, "Field 2 PAN");
+      } else if (bit === 3) {
+        takeDigits(6, "Field 3 Processing Code");
+      } else if (bit === 4) {
+        takeDigits(12, "Field 4 Amount");
+      } else if (bit === 11) {
+        takeDigits(6, "Field 11 STAN");
+      } else if (bit === 41) {
+        take(8, "Field 41 Terminal ID");
+      } else if (bit === 48) {
+        const len = Number.parseInt(takeDigits(3, "Field 48 LLLVAR len"), 10);
+        field48 = take(len, "Field 48 Private Payload");
+      } else {
+        throw ["E-4503", `Unsupported ISO 8583 bitmap bit ${bit} set in '${bitmapHex}'.`];
+      }
+    }
+    if (pos !== buf.length) {
+      throw ["E-4503", `ISO 8583 frame has ${buf.length - pos} trailing unmapped byte(s).`];
+    }
+    return { value: JSON.parse(field48) };
+  } catch (e) {
+    return { err: Array.isArray(e) ? e : ["E-4503", `ISO 8583 Field 48 JSON invalid: ${e.message || e}`] };
+  }
+}
+
+async function handleEsotericBridge(req, url) {
+  if (req.method !== "POST") {
+    return opaqueFault("E-1002", "EsotericBridge transcoding requires HTTP POST.");
+  }
+  const protoRaw = (url.searchParams.get("proto") || "edifact").trim().toLowerCase();
+  const op = (url.searchParams.get("op") || "encode").trim().toLowerCase();
+  const protoMap = {
+    edifact: ["UN/EDIFACT-D.96A", 'application/EDIFACT; charset="us-ascii"'],
+    "un-edifact": ["UN/EDIFACT-D.96A", 'application/EDIFACT; charset="us-ascii"'],
+    d96a: ["UN/EDIFACT-D.96A", 'application/EDIFACT; charset="us-ascii"'],
+    hl7: ["HL7-v2.3-MLLP", 'application/x-hl7-mllp; version="2.3"'],
+    hl7v2: ["HL7-v2.3-MLLP", 'application/x-hl7-mllp; version="2.3"'],
+    mllp: ["HL7-v2.3-MLLP", 'application/x-hl7-mllp; version="2.3"'],
+    iso8583: ["ISO-8583-1987-BITMAP", 'application/x-iso8583-bitmap; mti="0100"'],
+    "iso-8583": ["ISO-8583-1987-BITMAP", 'application/x-iso8583-bitmap; mti="0100"'],
+  };
+  const spec = protoMap[protoRaw];
+  if (!spec) {
+    return opaqueFault("E-4501", `Unsupported esoteric protocol '${protoRaw}'. Use proto=edifact, hl7, or iso8583.`);
+  }
+  const [canonicalName, wireCt] = spec;
+  const rawBuf = Buffer.from(await req.arrayBuffer());
+
+  if (op === "encode") {
+    let parsed;
+    try {
+      const txt = rawBuf.toString("utf8").trim();
+      parsed = txt ? JSON.parse(txt) : { order_id: 1999, customer: "Acme Corp", total: 42.95, priority: true };
+    } catch (e) {
+      return opaqueFault("E-4002", `EsotericBridge encode JSON parse error: ${e.message}`);
+    }
+    let outBuf;
+    if (canonicalName === "UN/EDIFACT-D.96A") {
+      outBuf = Buffer.from(encodeEdifact(parsed), "utf8");
+    } else if (canonicalName === "HL7-v2.3-MLLP") {
+      outBuf = encodeHl7Mllp(parsed);
+    } else {
+      const res = encodeIso8583(parsed);
+      if (res.err) return opaqueFault(res.err[0], res.err[1], [], { "X-Esoteric-Protocol": canonicalName });
+      outBuf = Buffer.from(res.frame, "utf8");
+    }
+    return new Response(outBuf, {
+      status: 200,
+      headers: {
+        "Content-Type": wireCt,
+        "X-Esoteric-Protocol": canonicalName,
+        "X-Esoteric-Operation": "ENCODE",
+        "X-Enterprise-Warnings": "W-450",
+        "X-Content-MD4": md4Bytes(outBuf).toString("hex").toUpperCase(),
+        "X-Powered-By": "COBOL-CGI/0.94b (Netlify-Mainframe-Edge)",
+      },
+    });
+  }
+
+  if (op === "decode") {
+    let dec;
+    if (canonicalName === "UN/EDIFACT-D.96A") {
+      dec = decodeEdifact(rawBuf.toString("utf8"));
+    } else if (canonicalName === "HL7-v2.3-MLLP") {
+      dec = decodeHl7Mllp(rawBuf);
+    } else {
+      dec = decodeIso8583(rawBuf.toString("utf8"));
+    }
+    if (dec.err) {
+      return opaqueFault(dec.err[0], dec.err[1], [], { "X-Esoteric-Protocol": canonicalName });
+    }
+    const jsonText = JSON.stringify(dec.value);
+    const outBuf = Buffer.from(jsonText, "utf8");
+    return new Response(outBuf, {
+      status: 200,
+      headers: {
+        "Content-Type": 'application/json; charset="utf-8"',
+        "X-Esoteric-Protocol": canonicalName,
+        "X-Esoteric-Operation": "DECODE",
+        "X-Enterprise-Warnings": "W-450",
+        "X-Content-MD4": md4Bytes(outBuf).toString("hex").toUpperCase(),
+        "X-Powered-By": "COBOL-CGI/0.94b (Netlify-Mainframe-Edge)",
+      },
+    });
+  }
+
+  return opaqueFault("E-4501", `Unknown EsotericBridge op '${op}'. Use op=encode or op=decode.`);
 }
 
 // ============================================================================
@@ -1057,6 +1440,11 @@ export default async function handler(req) {
         "Cache-Control": "no-store, max-age=0",
       },
     });
+  }
+
+  // 3b. Esoteric Enterprise Wire Bridge (UN/EDIFACT D.96A, HL7 v2.3 MLLP, ISO 8583)
+  if (path === "/cgi-bin/EsotericBridge.asmx") {
+    return handleEsotericBridge(req, url);
   }
 
   // 4. Reject direct REST calls to /api/* (and handle live ?pqc=1 edge policy probe!)

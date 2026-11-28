@@ -541,7 +541,7 @@
       <div class="container">
         <div class="section-head">
           <h2>Enterprise Payload Transcoding Workbench</h2>
-          <p>Edit clean RFC 8259 JSON below and watch API Mystifier transcode it live into <code>JSN-99</code>, wrap it in the 12-namespace SOAP Envelope, and render the raw Stacked BOM wire bytes.</p>
+          <p>Edit clean RFC 8259 JSON below and watch API Mystifier transcode it live into <code>JSN-99</code>, 12-namespace SOAP, Stacked BOM wire hex, <code>UN/EDIFACT D.96A</code>, <code>HL7 v2.3 MLLP</code>, and <code>ISO 8583</code> financial bitmap frames.</p>
         </div>
 
         <div class="playground-grid">
@@ -573,9 +573,12 @@
 
           <div class="pane">
             <div class="pane-tabs">
-              <button class="tab active" data-tab="jsn99" type="button">JSN-99 Output</button>
-              <button class="tab" data-tab="soap" type="button">12-NS SOAP XML</button>
-              <button class="tab" data-tab="hex" type="button">Stacked BOM Wire Hex</button>
+              <button class="tab active" data-tab="jsn99" type="button">JSN-99</button>
+              <button class="tab" data-tab="soap" type="button">12-NS SOAP</button>
+              <button class="tab" data-tab="hex" type="button">BOM Wire Hex</button>
+              <button class="tab" data-tab="edifact" type="button">UN/EDIFACT</button>
+              <button class="tab" data-tab="hl7" type="button">HL7 v2.3 MLLP</button>
+              <button class="tab" data-tab="iso8583" type="button">ISO 8583</button>
             </div>
             <pre id="mystifyOutput" class="code-output"></pre>
             <div id="mystifyMeta" class="pane-foot"></div>
@@ -706,10 +709,13 @@
             <button id="liveBtnCatalog" class="mini-btn" type="button">5. Dump Live Error Catalog</button>
             <button id="liveBtnPqBad" class="sab-btn" type="button">6. Classical X25519 TLS Panic (E-2501)</button>
             <button id="liveBtnPqGood" class="mini-btn" type="button">7. Hybrid X25519MLKEM768 PQ-TLS Check</button>
+            <button id="liveBtnEdifact" class="mini-btn" type="button">8. Live UN/EDIFACT D.96A</button>
+            <button id="liveBtnHl7" class="mini-btn" type="button">9. Live HL7 v2.3 MLLP</button>
+            <button id="liveBtnIso8583" class="mini-btn" type="button">10. Live ISO 8583 Bitmap</button>
           </div>
           <pre id="liveApiOutput" class="code-output">Click any button above to fire a real HTTP request at this site's Netlify Function sample API.
-Try clicking #1 ("Direct GET /api/v1/items") -> observe HTTP 200 OK with ONLY an opaque X-Trace-Id -> then click #2 ("Lookup Last Trace ID") up to 4 times to watch live magnetic-tape archival.</pre>
-          <div id="liveApiFoot" class="pane-foot">Endpoints: /cgi-bin/GatewayServlet.asmx · /cgi-bin/SudokuGate.asmx · /cgi-bin/TraceOracle.asmx · /api/v1/*</div>
+Try clicking #1 ("Direct GET /api/v1/items") -> observe HTTP 200 OK with ONLY an opaque X-Trace-Id -> then click #2 ("Lookup Last Trace ID") up to 4 times to watch live magnetic-tape archival. Or test #8–#10 to hit /cgi-bin/EsotericBridge.asmx live.</pre>
+          <div id="liveApiFoot" class="pane-foot">Endpoints: /cgi-bin/GatewayServlet.asmx · /cgi-bin/EsotericBridge.asmx · /cgi-bin/SudokuGate.asmx · /cgi-bin/TraceOracle.asmx · /api/v1/*</div>
         </div>
       </div>
     </section>
@@ -1117,6 +1123,6 @@ cargo run --release --bin reference-client -- --proxy 127.0.0.1:8080</code></pre
     </div>
   </footer>
 
-  <script src="/app.js?v=20261128g"></script>
+  <script src="/app.js?v=20261128j"></script>
 </body>
 </html>

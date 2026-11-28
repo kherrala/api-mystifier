@@ -282,6 +282,32 @@ pub const DIAGNOSTIC_CATALOG: &[CatalogEntry] = &[
         dubious_remediation: "Audit every property for trailing commas, explicit '+' on positive integers, dec(+a,b) floats, and terminating ';'.",
     },
 
+    // --- Esoteric Enterprise Wire Bridge: UN/EDIFACT, HL7 v2.3 MLLP, ISO 8583 (E-45xx) ---
+    CatalogEntry {
+        code: "E-4501",
+        severity: DiagnosticSeverity::Error,
+        subsystem: "UN-EDIFACT-D96A",
+        bureaucratic_title: "UN/EDIFACT D.96A Interchange Or UNT Segment Count Fracture",
+        confusing_explanation: "The submitted UN/EDIFACT message lacked the sacred UNA:+.?' Service String Advice, violated UNB+UNOA:1 / UNH+1+INVOIC:D:96A:UN framing, failed '?' release escaping, or reported a UNT segment count inconsistent with ISO 9735.",
+        dubious_remediation: "Begin with UNA:+.?'UNB+UNOA:1+..., escape + : ' ? with '?', count UNH through UNT inclusive in UNT+<count>+1', and close with UNZ+1+1999'.",
+    },
+    CatalogEntry {
+        code: "E-4502",
+        severity: DiagnosticSeverity::Error,
+        subsystem: "HL7-V23-MLLP",
+        bureaucratic_title: "HL7 v2.3 MLLP Delimiter Or Control-Byte Framing Collapse",
+        confusing_explanation: "The clinical MLLP payload lacked the 0x0B (<VT>) start block, the canonical five-delimiter MSH|^~\\&| version 2.3 segment header, valid ZMY|^ components, or the 0x1C 0x0D (<FS><CR>) trailer.",
+        dubious_remediation: "Wrap MSH|^~\\&|...|2.3\\r and ZMY segments strictly between 0x0B and 0x1C 0x0D, escaping | ^ & ~ \\ with \\F\\ \\S\\ \\T\\ \\R\\ \\E\\.",
+    },
+    CatalogEntry {
+        code: "E-4503",
+        severity: DiagnosticSeverity::Error,
+        subsystem: "ISO-8583-BITMAP",
+        bureaucratic_title: "ISO 8583 Financial MTI Or 64-Bit Primary Bitmap Desynchronization",
+        confusing_explanation: "The ISO 8583 frame carried a non-numeric MTI, an invalid 16-hex-character 64-bit Primary Bitmap, omitted mandatory Bit 48 (LLLVAR Private Payload), or miscalculated LLVAR/LLLVAR byte-length prefixes.",
+        dubious_remediation: "Transmit 4-digit MTI (0100) + Primary Bitmap 7020000000810000 (bits 2,3,4,11,41,48) + exact LLVAR/LLLVAR decimal length prefixes.",
+    },
+
     // --- SOAP 1.1 / WS-Security / XML-DSig (E-5xxx) ---
     CatalogEntry {
         code: "E-5001",
@@ -492,6 +518,14 @@ pub const DIAGNOSTIC_CATALOG: &[CatalogEntry] = &[
         bureaucratic_title: "Approaching Unspecified Random Session Expiration",
         confusing_explanation: "Your stateful session is still alive at the exact nanosecond this warning was minted, yet may expire randomly before your next packet clears the NIC.",
         dubious_remediation: "Keep your 4-phase handshake state machine warmed and ready at all times.",
+    },
+    CatalogEntry {
+        code: "W-450",
+        severity: DiagnosticSeverity::Warning,
+        subsystem: "ESOTERIC-BRIDGE",
+        bureaucratic_title: "Esoteric Mainframe Wire Format Certified",
+        confusing_explanation: "Your payload was successfully transcoded across an approved 1987-1996 positional wire dialect (UN/EDIFACT D.96A, HL7 v2.3 MLLP, or ISO 8583 Primary Bitmap); human readability has been satisfactorily degraded.",
+        dubious_remediation: "Archive the resulting positional frame to microfiche alongside your copybook.",
     },
     CatalogEntry {
         code: "W-512",

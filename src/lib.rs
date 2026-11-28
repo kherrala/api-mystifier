@@ -7,6 +7,7 @@ pub mod catalog;
 pub mod config;
 pub mod crypto;
 pub mod encoding;
+pub mod esoteric_wire;
 pub mod pqtls;
 pub mod protocol;
 pub mod proxy;
