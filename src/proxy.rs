@@ -28,9 +28,10 @@ use crate::config::{EncodingMode, PqTlsMode, ProxyConfig};
 use crate::crypto::{base64_encode, hex_encode_upper, md2, md4, md5};
 use crate::encoding::{decode_cursed_request, encode_cursed_response, resolve_active_mode};
 use crate::esoteric_wire::{
-    decode_edifact, decode_hl7_mllp, decode_iso8583, decode_owl2_rdf_xml, decode_sap_idoc,
-    decode_abap_vb6, decode_mumps, decode_sputnik_nip16, encode_abap_vb6, encode_mumps, encode_edifact, encode_hl7_mllp,
-    encode_iso8583, encode_owl2_rdf_xml, encode_sap_idoc, encode_sputnik_nip16, EsotericProtocol,
+    decode_abap_vb6, decode_edifact, decode_hl7_mllp, decode_iso8583, decode_mumps,
+    decode_owl2_rdf_xml, decode_sap_idoc, decode_sputnik_nip16, encode_abap_vb6, encode_edifact,
+    encode_hl7_mllp, encode_iso8583, encode_mumps, encode_owl2_rdf_xml, encode_sap_idoc,
+    encode_sputnik_nip16, EsotericProtocol,
 };
 use crate::pqtls::{validate_edge_pqc_policy, PqTlsStream};
 use crate::protocol::{

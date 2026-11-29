@@ -1355,9 +1355,16 @@ pub fn encode_abap_vb6(val: &JsonValue) -> String {
         "Public Sub START_OF_SELECTION()".to_string(),
     ];
     for (i, chunk) in chunks.iter().enumerate() {
-        lines.push(format!("    gt_payload({}) = \"{}\"", i, chunk.replace('"', "\"\"")));
+        lines.push(format!(
+            "    gt_payload({}) = \"{}\"",
+            i,
+            chunk.replace('"', "\"\"")
+        ));
     }
-    lines.push(format!("    Call BAPI_TRANSACTION_COMMIT({}, &H{:04X}&)", n, crc));
+    lines.push(format!(
+        "    Call BAPI_TRANSACTION_COMMIT({}, &H{:04X}&)",
+        n, crc
+    ));
     lines.push(
         "    If sy_subrc <> 0 Then Err.Raise vbObjectError + 4507, \"ZMYST\", \"MESSAGE e001(zmyst).\""
             .to_string(),
@@ -1371,10 +1378,14 @@ pub fn encode_abap_vb6(val: &JsonValue) -> String {
 /// Strictly decode and validate an ABAP-VB6 compatibility module (catalog `E-4507`).
 pub fn decode_abap_vb6(input: &str) -> Result<JsonValue, (&'static str, String)> {
     if !input.contains("\r\n") || input.replace("\r\n", "").contains('\n') {
-        return Err(abap_vb_err("VB6 .bas modules require CRLF line endings (bare LF detected)."));
+        return Err(abap_vb_err(
+            "VB6 .bas modules require CRLF line endings (bare LF detected).",
+        ));
     }
     if !input.is_ascii() {
-        return Err(abap_vb_err("VB6 module contains non-ANSI bytes; escape them as \\uXXXX inside the JSON."));
+        return Err(abap_vb_err(
+            "VB6 module contains non-ANSI bytes; escape them as \\uXXXX inside the JSON.",
+        ));
     }
     let lines: Vec<&str> = input.trim_end_matches("\r\n").split("\r\n").collect();
 
@@ -1390,7 +1401,9 @@ pub fn decode_abap_vb6(input: &str) -> Result<JsonValue, (&'static str, String)>
         )));
     }
     if !lines.iter().any(|l| l.trim() == "Option Explicit") {
-        return Err(abap_vb_err("Missing 'Option Explicit' (implicit Variants violate ABAP strict typing)."));
+        return Err(abap_vb_err(
+            "Missing 'Option Explicit' (implicit Variants violate ABAP strict typing).",
+        ));
     }
     let start = lines
         .iter()
@@ -1409,7 +1422,9 @@ pub fn decode_abap_vb6(input: &str) -> Result<JsonValue, (&'static str, String)>
         let t = line.trim();
         if let Some(rest) = t.strip_prefix("gt_payload(") {
             if commit.is_some() {
-                return Err(abap_vb_err("APPEND to gt_payload after BAPI_TRANSACTION_COMMIT."));
+                return Err(abap_vb_err(
+                    "APPEND to gt_payload after BAPI_TRANSACTION_COMMIT.",
+                ));
             }
             let (idx, lit) = rest
                 .split_once(") = ")
@@ -1423,9 +1438,17 @@ pub fn decode_abap_vb6(input: &str) -> Result<JsonValue, (&'static str, String)>
             let inner = lit
                 .strip_prefix('"')
                 .and_then(|l| l.strip_suffix('"'))
-                .ok_or_else(|| abap_vb_err(format!("Payload line {} is not a VB string literal.", count)))?;
+                .ok_or_else(|| {
+                    abap_vb_err(format!(
+                        "Payload line {} is not a VB string literal.",
+                        count
+                    ))
+                })?;
             if inner.replace("\"\"", "").contains('"') {
-                return Err(abap_vb_err(format!("Unescaped quote in payload line {} (use \"\").", count)));
+                return Err(abap_vb_err(format!(
+                    "Unescaped quote in payload line {} (use \"\").",
+                    count
+                )));
             }
             let chunk = inner.replace("\"\"", "\"");
             if chunk.len() > ABAP_VB_LINE_WIDTH {
@@ -1442,12 +1465,12 @@ pub fn decode_abap_vb6(input: &str) -> Result<JsonValue, (&'static str, String)>
             let args = rest
                 .strip_suffix(')')
                 .ok_or_else(|| abap_vb_err("Malformed BAPI_TRANSACTION_COMMIT call."))?;
-            let (n, crc) = args
-                .split_once(", &H")
-                .ok_or_else(|| abap_vb_err("BAPI_TRANSACTION_COMMIT needs (<lines>, &H<CRC16>&)."))?;
-            let crc = crc
-                .strip_suffix('&')
-                .ok_or_else(|| abap_vb_err("CRC literal must carry the VB Long suffix '&' (&HFFFF alone is -1)."))?;
+            let (n, crc) = args.split_once(", &H").ok_or_else(|| {
+                abap_vb_err("BAPI_TRANSACTION_COMMIT needs (<lines>, &H<CRC16>&).")
+            })?;
+            let crc = crc.strip_suffix('&').ok_or_else(|| {
+                abap_vb_err("CRC literal must carry the VB Long suffix '&' (&HFFFF alone is -1).")
+            })?;
             let n = n
                 .parse::<usize>()
                 .map_err(|_| abap_vb_err(format!("Bad line count '{}'.", n)))?;
@@ -1456,10 +1479,12 @@ pub fn decode_abap_vb6(input: &str) -> Result<JsonValue, (&'static str, String)>
             commit = Some((n, crc));
         }
     }
-    let (declared_n, declared_crc) =
-        commit.ok_or_else(|| abap_vb_err("Missing BAPI_TRANSACTION_COMMIT (LUW never committed)."))?;
+    let (declared_n, declared_crc) = commit
+        .ok_or_else(|| abap_vb_err("Missing BAPI_TRANSACTION_COMMIT (LUW never committed)."))?;
     if count == 0 {
-        return Err(abap_vb_err("Internal table gt_payload is empty (sy-subrc = 4)."));
+        return Err(abap_vb_err(
+            "Internal table gt_payload is empty (sy-subrc = 4).",
+        ));
     }
     if declared_n != count {
         return Err(abap_vb_err(format!(
@@ -1469,7 +1494,10 @@ pub fn decode_abap_vb6(input: &str) -> Result<JsonValue, (&'static str, String)>
     }
     let decl = format!("Private gt_payload(0 To {}) As String", count - 1);
     if !lines.iter().any(|l| l.starts_with(&decl)) {
-        return Err(abap_vb_err(format!("Missing or wrong declaration '{}'.", decl)));
+        return Err(abap_vb_err(format!(
+            "Missing or wrong declaration '{}'.",
+            decl
+        )));
     }
     let actual_crc = crc16_ccitt(payload.as_bytes());
     if actual_crc != declared_crc {
@@ -1478,7 +1506,8 @@ pub fn decode_abap_vb6(input: &str) -> Result<JsonValue, (&'static str, String)>
             declared_crc, actual_crc
         )));
     }
-    parse_standard_json(&payload).map_err(|e| abap_vb_err(format!("gt_payload JSON invalid: {}", e)))
+    parse_standard_json(&payload)
+        .map_err(|e| abap_vb_err(format!("gt_payload JSON invalid: {}", e)))
 }
 
 // ============================================================================
@@ -1506,7 +1535,10 @@ pub fn encode_mumps(val: &JsonValue) -> String {
         .collect();
     let crc = crc16_ccitt(json.as_bytes());
     let mut lines = vec![
-        format!("{} ;API MYSTIFIER/ESB99;GLOBAL PAYLOAD EXPORT;;1999.4;ANSI X11.1-1995", MUMPS_ROUTINE),
+        format!(
+            "{} ;API MYSTIFIER/ESB99;GLOBAL PAYLOAD EXPORT;;1999.4;ANSI X11.1-1995",
+            MUMPS_ROUTINE
+        ),
         " ;;Z namespace = site-specific. Do not distribute via KIDS.".to_string(),
         " K ^MYST(1999,\"PAYLOAD\")".to_string(),
         format!(
@@ -1515,7 +1547,11 @@ pub fn encode_mumps(val: &JsonValue) -> String {
         ),
     ];
     for (i, c) in chunks.iter().enumerate() {
-        lines.push(format!(" S ^MYST(1999,\"PAYLOAD\",{})={}", i + 1, mumps_quote(c)));
+        lines.push(format!(
+            " S ^MYST(1999,\"PAYLOAD\",{})={}",
+            i + 1,
+            mumps_quote(c)
+        ));
     }
     lines.push(" Q".to_string());
     let mut out = lines.join("\n");
@@ -1527,7 +1563,9 @@ pub fn encode_mumps(val: &JsonValue) -> String {
 pub fn decode_mumps(input: &str) -> Result<JsonValue, (&'static str, String)> {
     let s = input.replace("\r\n", "\n");
     if !s.is_ascii() {
-        return Err(mumps_err("MUMPS routine contains non-ASCII bytes; escape them as \\uXXXX inside the JSON."));
+        return Err(mumps_err(
+            "MUMPS routine contains non-ASCII bytes; escape them as \\uXXXX inside the JSON.",
+        ));
     }
     let lines: Vec<&str> = s.trim_end_matches('\n').split('\n').collect();
     let first = lines.first().copied().unwrap_or("");
@@ -1536,11 +1574,15 @@ pub fn decode_mumps(input: &str) -> Result<JsonValue, (&'static str, String)> {
         .take_while(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || *c == '%')
         .collect();
     if label.is_empty() || label.chars().next().map_or(true, |c| c.is_ascii_digit()) {
-        return Err(mumps_err("Line 1 must start with an uppercase routine label."));
+        return Err(mumps_err(
+            "Line 1 must start with an uppercase routine label.",
+        ));
     }
     let after = &first[label.len()..];
     if !(after.is_empty() || after.starts_with(' ')) {
-        return Err(mumps_err("Line 1 must start with an uppercase routine label."));
+        return Err(mumps_err(
+            "Line 1 must start with an uppercase routine label.",
+        ));
     }
     if !label.starts_with('Z') || label.len() > 8 {
         return Err(mumps_err(format!(
@@ -1549,7 +1591,9 @@ pub fn decode_mumps(input: &str) -> Result<JsonValue, (&'static str, String)> {
         )));
     }
     if lines.last().copied() != Some(" Q") {
-        return Err(mumps_err("Routine must end with ' Q' (falls off the end into the next routine)."));
+        return Err(mumps_err(
+            "Routine must end with ' Q' (falls off the end into the next routine).",
+        ));
     }
     let node_prefix = "S ^MYST(1999,\"PAYLOAD\",";
     let mut zero: Option<String> = None;
@@ -1557,7 +1601,8 @@ pub fn decode_mumps(input: &str) -> Result<JsonValue, (&'static str, String)> {
     for (n, line) in lines.iter().enumerate().skip(1) {
         let line_no = n + 1;
         let mut ch = line.chars();
-        let ok_start = ch.next() == Some(' ') && matches!(ch.next(), Some(c) if c != ' ' && c != '\t');
+        let ok_start =
+            ch.next() == Some(' ') && matches!(ch.next(), Some(c) if c != ' ' && c != '\t');
         if !ok_start {
             return Err(mumps_err(format!(
                 "Line {}: every line after the label must start with exactly one space (linestart).",
@@ -1568,7 +1613,10 @@ pub fn decode_mumps(input: &str) -> Result<JsonValue, (&'static str, String)> {
         if body.starts_with(';') {
             continue;
         }
-        let word: String = body.chars().take_while(|c| c.is_ascii_alphabetic()).collect();
+        let word: String = body
+            .chars()
+            .take_while(|c| c.is_ascii_alphabetic())
+            .collect();
         if word.len() > 1 {
             return Err(mumps_err(format!(
                 "Line {}: command '{}' must be abbreviated (S, K, Q). Nobody types SET.",
@@ -1579,10 +1627,16 @@ pub fn decode_mumps(input: &str) -> Result<JsonValue, (&'static str, String)> {
             continue;
         }
         let rest = body.strip_prefix(node_prefix).ok_or_else(|| {
-            mumps_err(format!("Line {}: expected S ^MYST(1999,\"PAYLOAD\",n)=\"...\".", line_no))
+            mumps_err(format!(
+                "Line {}: expected S ^MYST(1999,\"PAYLOAD\",n)=\"...\".",
+                line_no
+            ))
         })?;
         let (sub, lit) = rest.split_once(")=").ok_or_else(|| {
-            mumps_err(format!("Line {}: expected S ^MYST(1999,\"PAYLOAD\",n)=\"...\".", line_no))
+            mumps_err(format!(
+                "Line {}: expected S ^MYST(1999,\"PAYLOAD\",n)=\"...\".",
+                line_no
+            ))
         })?;
         let sub: usize = sub
             .parse()
@@ -1591,7 +1645,12 @@ pub fn decode_mumps(input: &str) -> Result<JsonValue, (&'static str, String)> {
             .strip_prefix('"')
             .and_then(|l| l.strip_suffix('"'))
             .filter(|i| !i.replace("\"\"", "").contains('"'))
-            .ok_or_else(|| mumps_err(format!("Line {}: value is not a valid M string literal.", line_no)))?;
+            .ok_or_else(|| {
+                mumps_err(format!(
+                    "Line {}: value is not a valid M string literal.",
+                    line_no
+                ))
+            })?;
         let value = inner.replace("\"\"", "\"");
         if value.len() > 255 {
             return Err(mumps_err(format!(
@@ -1621,7 +1680,9 @@ pub fn decode_mumps(input: &str) -> Result<JsonValue, (&'static str, String)> {
         && !zp[2].is_empty()
         && zp[2].chars().all(|c| c.is_ascii_digit())
         && zp[3].len() == 4
-        && zp[3].chars().all(|c| c.is_ascii_digit() || ('A'..='F').contains(&c));
+        && zp[3]
+            .chars()
+            .all(|c| c.is_ascii_digit() || ('A'..='F').contains(&c));
     if !valid_zero {
         return Err(mumps_err(format!(
             "Zero node '{}' is not \"MYST PAYLOAD^<version>^<count>^<CRC16>\".",
@@ -1636,7 +1697,9 @@ pub fn decode_mumps(input: &str) -> Result<JsonValue, (&'static str, String)> {
         )));
     }
     if nodes.is_empty() {
-        return Err(mumps_err("Global ^MYST(1999,\"PAYLOAD\") has no data nodes ($DATA=1)."));
+        return Err(mumps_err(
+            "Global ^MYST(1999,\"PAYLOAD\") has no data nodes ($DATA=1).",
+        ));
     }
     let payload = nodes.concat();
     let actual = format!("{:04X}", crc16_ccitt(payload.as_bytes()));
@@ -1646,7 +1709,8 @@ pub fn decode_mumps(input: &str) -> Result<JsonValue, (&'static str, String)> {
             zp[3], actual
         )));
     }
-    parse_standard_json(&payload).map_err(|e| mumps_err(format!("^MYST payload JSON invalid: {}", e)))
+    parse_standard_json(&payload)
+        .map_err(|e| mumps_err(format!("^MYST payload JSON invalid: {}", e)))
 }
 
 #[cfg(test)]
@@ -1780,8 +1844,16 @@ mod tests {
         assert!(wire.contains("Call BAPI_TRANSACTION_COMMIT("));
         assert_eq!(decode_abap_vb6(&wire).unwrap(), orig);
 
-        assert_eq!(decode_abap_vb6(&wire.replace("\r\n", "\n")).unwrap_err().0, "E-4507");
-        assert_eq!(decode_abap_vb6(&wire.replace("ZMYST_ABAP_COMPAT", "MYST_ABAP")).unwrap_err().0, "E-4507");
+        assert_eq!(
+            decode_abap_vb6(&wire.replace("\r\n", "\n")).unwrap_err().0,
+            "E-4507"
+        );
+        assert_eq!(
+            decode_abap_vb6(&wire.replace("ZMYST_ABAP_COMPAT", "MYST_ABAP"))
+                .unwrap_err()
+                .0,
+            "E-4507"
+        );
         let bad_crc = wire.replace("&H", "&H1");
         assert_eq!(decode_abap_vb6(&bad_crc).unwrap_err().0, "E-4507");
         let no_commit: String = wire
@@ -1799,13 +1871,24 @@ mod tests {
         assert!(wire.starts_with("ZMYSTGBL ;"));
         assert!(wire.ends_with("\n Q\n"));
         assert_eq!(decode_mumps(&wire).unwrap(), orig);
-        assert_eq!(decode_mumps(&wire.replace("ZMYSTGBL", "MYSTGBL")).unwrap_err().0, "E-4508");
         assert_eq!(
-            decode_mumps(&wire.replace(" S ^MYST(1999,\"PAYLOAD\",1)", " SET ^MYST(1999,\"PAYLOAD\",1)"))
+            decode_mumps(&wire.replace("ZMYSTGBL", "MYSTGBL"))
                 .unwrap_err()
                 .0,
             "E-4508"
         );
-        assert_eq!(decode_mumps(&wire.replace("\n Q\n", "\n")).unwrap_err().0, "E-4508");
+        assert_eq!(
+            decode_mumps(&wire.replace(
+                " S ^MYST(1999,\"PAYLOAD\",1)",
+                " SET ^MYST(1999,\"PAYLOAD\",1)"
+            ))
+            .unwrap_err()
+            .0,
+            "E-4508"
+        );
+        assert_eq!(
+            decode_mumps(&wire.replace("\n Q\n", "\n")).unwrap_err().0,
+            "E-4508"
+        );
     }
 }
