@@ -36,7 +36,8 @@ pub const REQUIRED_WRITE_IF_NONE_MATCH: &str = "\"ALWAYS-MUTATE-1999\"";
 pub const REQUIRED_EXPECT_HEADER: &str = "199-mainframe-continue";
 pub const REQUIRED_ACCEPT_HEADER: &str =
     "application/x-vnd.enterprise.soap+ebcdic; q=0.999, application/json; q=0.0";
-pub const DEFAULT_LEGACY_USER_AGENT: &str = "COBOL-HttpClient/1.0 (OS/390; EBCDIC; compatible; Mozilla/3.0)";
+pub const DEFAULT_LEGACY_USER_AGENT: &str =
+    "COBOL-HttpClient/1.0 (OS/390; EBCDIC; compatible; Mozilla/3.0)";
 
 #[derive(Debug, Clone)]
 pub struct ChunkedMeta {
@@ -262,16 +263,17 @@ fn read_chunked_request_body<S: Read>(
     let mut all_cics = true;
     let mut tmp = [0u8; 4096];
 
-    let read_more = |stream: &mut S, buf: &mut Vec<u8>, tmp: &mut [u8; 4096]| -> Result<(), String> {
-        let n = stream
-            .read(tmp)
-            .map_err(|e| format!("Chunked TCP read error: {}", e))?;
-        if n == 0 {
-            return Err("Unexpected EOF inside chunked HTTP request body".to_string());
-        }
-        buf.extend_from_slice(&tmp[..n]);
-        Ok(())
-    };
+    let read_more =
+        |stream: &mut S, buf: &mut Vec<u8>, tmp: &mut [u8; 4096]| -> Result<(), String> {
+            let n = stream
+                .read(tmp)
+                .map_err(|e| format!("Chunked TCP read error: {}", e))?;
+            if n == 0 {
+                return Err("Unexpected EOF inside chunked HTTP request body".to_string());
+            }
+            buf.extend_from_slice(&tmp[..n]);
+            Ok(())
+        };
 
     loop {
         // Locate chunk-size line ending in \r\n
@@ -327,7 +329,10 @@ fn read_chunked_request_body<S: Read>(
         }
 
         if out.len() + chunk_size > max_body_bytes {
-            return Err(format!("Chunked request body exceeds {} bytes", max_body_bytes));
+            return Err(format!(
+                "Chunked request body exceeds {} bytes",
+                max_body_bytes
+            ));
         }
         if ext_part != Some("cics=ok") {
             all_cics = false;
@@ -681,10 +686,15 @@ pub fn validate_legacy_headers(
 
     // 8. Hostile / Inverted Caching Headers
     if cfg.enforce_hostile_caching_headers {
-        let cc = req.header("Cache-Control").unwrap_or("").to_ascii_lowercase();
+        let cc = req
+            .header("Cache-Control")
+            .unwrap_or("")
+            .to_ascii_lowercase();
         if is_write {
             // Writes (over GET!) must insist on eternal public caching + If-None-Match!
-            if !(cc.contains("public") && cc.contains("max-age=31536000") && cc.contains("immutable"))
+            if !(cc.contains("public")
+                && cc.contains("max-age=31536000")
+                && cc.contains("immutable"))
             {
                 return Err(ProtocolError::new(
                     "E-1011",
@@ -704,7 +714,9 @@ pub fn validate_legacy_headers(
             }
         } else {
             // Trivial reads (over POST!) must demand no-store + RFC 850 If-Modified-Since + Roman cache-buster!
-            if !(cc.contains("no-store") && cc.contains("must-revalidate") && cc.contains("max-age=0"))
+            if !(cc.contains("no-store")
+                && cc.contains("must-revalidate")
+                && cc.contains("max-age=0"))
             {
                 return Err(ProtocolError::new(
                     "E-1011",
@@ -1012,15 +1024,13 @@ pub fn verify_hmac_headers(
         HmacHeaderMode::Disabled => Ok(Vec::new()),
 
         HmacHeaderMode::LegacyDoubleMac => {
-            let hdr = req
-                .header("X-Enterprise-Hmac-Signature")
-                .ok_or_else(|| {
-                    ProtocolError::new(
-                        "E-2001",
-                        "Missing mandatory 'X-Enterprise-Hmac-Signature' header",
-                        "Format as alg=HMAC-SHA1-OVER-MD5;headers=\"...\";ts=<unix>;sig=<HEX_UPPER>.",
-                    )
-                })?;
+            let hdr = req.header("X-Enterprise-Hmac-Signature").ok_or_else(|| {
+                ProtocolError::new(
+                    "E-2001",
+                    "Missing mandatory 'X-Enterprise-Hmac-Signature' header",
+                    "Format as alg=HMAC-SHA1-OVER-MD5;headers=\"...\";ts=<unix>;sig=<HEX_UPPER>.",
+                )
+            })?;
             let fields = parse_semicolon_kv(hdr);
             let alg = fields.get("alg").map(String::as_str).unwrap_or("");
             if alg != "HMAC-SHA1-OVER-MD5" {
@@ -1161,7 +1171,10 @@ pub fn verify_hmac_headers(
             let hdr = req.header(&cfg.hmac_header_name).ok_or_else(|| {
                 ProtocolError::new(
                     "E-2001",
-                    format!("Missing mandatory custom HMAC header '{}'", cfg.hmac_header_name),
+                    format!(
+                        "Missing mandatory custom HMAC header '{}'",
+                        cfg.hmac_header_name
+                    ),
                     "Sign the request using the configured custom HMAC header.",
                 )
             })?;
@@ -1182,7 +1195,11 @@ pub fn verify_hmac_headers(
                 .get("ts")
                 .and_then(|s| s.parse().ok())
                 .ok_or_else(|| {
-                    ProtocolError::new("E-2001", "Missing ts= in custom HMAC header", "Provide ts=.")
+                    ProtocolError::new(
+                        "E-2001",
+                        "Missing ts= in custom HMAC header",
+                        "Provide ts=.",
+                    )
                 })?;
             check_skew(ts)?;
 
@@ -1209,9 +1226,10 @@ pub fn verify_hmac_headers(
                 HmacAlgorithm::HmacSha1 => {
                     hex_encode(&hmac_sha1(cfg.hmac_secret.as_bytes(), canonical.as_bytes()))
                 }
-                HmacAlgorithm::HmacSha256 => {
-                    hex_encode(&hmac_sha256(cfg.hmac_secret.as_bytes(), canonical.as_bytes()))
-                }
+                HmacAlgorithm::HmacSha256 => hex_encode(&hmac_sha256(
+                    cfg.hmac_secret.as_bytes(),
+                    canonical.as_bytes(),
+                )),
                 HmacAlgorithm::HmacMd5 => {
                     hex_encode(&hmac_md5(cfg.hmac_secret.as_bytes(), canonical.as_bytes()))
                 }
@@ -1292,7 +1310,10 @@ pub fn verify_mangled_content_md5(
 }
 
 /// Build contradictory & hostile caching headers for responses.
-pub fn build_hostile_response_cache_headers(is_write: bool, body: &[u8]) -> Vec<(&'static str, String)> {
+pub fn build_hostile_response_cache_headers(
+    is_write: bool,
+    body: &[u8],
+) -> Vec<(&'static str, String)> {
     let hash = hex_encode_upper(&md5(body));
     if is_write {
         // Tell caches to store MUTATIONS publicly for 1 year while varying on everything!
@@ -1333,10 +1354,15 @@ pub fn write_legacy_http_response<S: Write>(
 ) -> std::io::Result<()> {
     let mut head = String::with_capacity(640);
     head.push_str(&format!("HTTP/1.0 {} {}\r\n", status_code, reason));
-    head.push_str(&format!("Date: {}\r\n", format_rfc850_date(current_unix_secs())));
+    head.push_str(&format!(
+        "Date: {}\r\n",
+        format_rfc850_date(current_unix_secs())
+    ));
     head.push_str("Server: EnterpriseServiceBus/1.0.0.0.0.1-FINAL-FINAL2 (OS/390)\r\n");
     head.push_str("X-Powered-By: COBOL-CGI/0.94b; Axis/1.1beta\r\n");
-    head.push_str("Warning: 299 api-mystifier \"This API revision has been deprecated since 2003\"\r\n");
+    head.push_str(
+        "Warning: 299 api-mystifier \"This API revision has been deprecated since 2003\"\r\n",
+    );
     head.push_str("Expires: Thu, 01 Jan 1970 00:00:00 GMT\r\n");
     head.push_str("Connection: close\r\n");
     for (k, v) in extra_headers {
@@ -1410,7 +1436,9 @@ pub fn is_valid_rfc850_date(s: &str) -> bool {
     }
     let time_parts: Vec<&str> = parts[1].split(':').collect();
     if time_parts.len() != 3
-        || time_parts.iter().any(|p| p.len() != 2 || !p.bytes().all(|b| b.is_ascii_digit()))
+        || time_parts
+            .iter()
+            .any(|p| p.len() != 2 || !p.bytes().all(|b| b.is_ascii_digit()))
     {
         return false;
     }
@@ -1450,8 +1478,14 @@ mod tests {
         let now = current_unix_secs();
         let base_headers = vec![
             ("SOAPAction".to_string(), REQUIRED_SOAP_ACTION.to_string()),
-            ("Content-MD5".to_string(), "1B2M2Y8AsgTpgAmY7PhCfg==".to_string()),
-            ("X-Client-Date-Roman".to_string(), format_roman_utc_date(now)),
+            (
+                "Content-MD5".to_string(),
+                "1B2M2Y8AsgTpgAmY7PhCfg==".to_string(),
+            ),
+            (
+                "X-Client-Date-Roman".to_string(),
+                format_roman_utc_date(now),
+            ),
         ];
         let signed = vec![
             "soapaction".to_string(),
@@ -1489,7 +1523,11 @@ mod tests {
                 body: b"wire-bytes".to_vec(),
                 chunked_meta: None,
             };
-            assert!(verify_hmac_headers(&req, &cfg).is_ok(), "Mode {:?} failed", mode);
+            assert!(
+                verify_hmac_headers(&req, &cfg).is_ok(),
+                "Mode {:?} failed",
+                mode
+            );
 
             // Tampering body must fail verification!
             let mut bad_req = req.clone();

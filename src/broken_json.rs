@@ -46,7 +46,11 @@ impl BrokenJsonError {
 
 impl fmt::Display for BrokenJsonError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{} (at byte {}): {}", self.code, self.offset, self.message)
+        write!(
+            f,
+            "{} (at byte {}): {}",
+            self.code, self.offset, self.message
+        )
     }
 }
 
@@ -133,7 +137,11 @@ impl<'a> CursedParser<'a> {
     fn parse_value(&mut self) -> Result<JsonValue, BrokenJsonError> {
         self.skip_ws();
         let b = self.peek().ok_or_else(|| {
-            BrokenJsonError::new("ERR_UNEXPECTED_EOF", "Unexpected end of JSN-99 input", self.pos)
+            BrokenJsonError::new(
+                "ERR_UNEXPECTED_EOF",
+                "Unexpected end of JSN-99 input",
+                self.pos,
+            )
         })?;
 
         match b {
@@ -343,7 +351,11 @@ impl<'a> CursedParser<'a> {
 
     fn read_escape(&mut self) -> Result<char, BrokenJsonError> {
         let esc = self.peek().ok_or_else(|| {
-            BrokenJsonError::new("ERR_UNTERMINATED_ESCAPE", "EOF inside escape sequence", self.pos)
+            BrokenJsonError::new(
+                "ERR_UNTERMINATED_ESCAPE",
+                "EOF inside escape sequence",
+                self.pos,
+            )
         })?;
         self.pos += 1;
         match esc {
@@ -370,7 +382,11 @@ impl<'a> CursedParser<'a> {
                 })?;
                 self.pos += 4;
                 char::from_u32(cp).ok_or_else(|| {
-                    BrokenJsonError::new("ERR_BAD_UNICODE_ESCAPE", "Invalid Unicode scalar", self.pos)
+                    BrokenJsonError::new(
+                        "ERR_BAD_UNICODE_ESCAPE",
+                        "Invalid Unicode scalar",
+                        self.pos,
+                    )
                 })
             }
             _ => Err(BrokenJsonError::new(
@@ -404,7 +420,11 @@ impl<'a> CursedParser<'a> {
         }
         let s = std::str::from_utf8(&self.src[start..self.pos]).unwrap();
         let val = s.parse::<i64>().map_err(|_| {
-            BrokenJsonError::new("ERR_INT_OVERFLOW", format!("Integer out of range: {}", s), start)
+            BrokenJsonError::new(
+                "ERR_INT_OVERFLOW",
+                format!("Integer out of range: {}", s),
+                start,
+            )
         })?;
         Ok(JsonValue::Int(val))
     }
@@ -444,7 +464,11 @@ impl<'a> CursedParser<'a> {
         }
         let normalized = inner.replace(',', ".");
         let val = normalized.parse::<f64>().map_err(|_| {
-            BrokenJsonError::new("ERR_INVALID_DEC", format!("Invalid decimal: {}", inner), start)
+            BrokenJsonError::new(
+                "ERR_INVALID_DEC",
+                format!("Invalid decimal: {}", inner),
+                start,
+            )
         })?;
         Ok(JsonValue::Float(val))
     }
@@ -656,7 +680,9 @@ impl<'a> StdJsonParser<'a> {
 
     fn parse_value(&mut self) -> Result<JsonValue, String> {
         self.skip_ws();
-        let b = self.peek().ok_or_else(|| "Unexpected EOF in JSON".to_string())?;
+        let b = self
+            .peek()
+            .ok_or_else(|| "Unexpected EOF in JSON".to_string())?;
         match b {
             b'{' => self.parse_object(),
             b'[' => self.parse_array(),

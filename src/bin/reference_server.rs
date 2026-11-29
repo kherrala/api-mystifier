@@ -88,7 +88,9 @@ fn main() {
     println!("==================================================================");
     println!("  ACME CLEAN REST/JSON REFERENCE UPSTREAM SERVER");
     println!("  Listening on http://{}", listen);
-    println!("  Endpoints: GET /api/v1/health | GET/POST /api/v1/items | PUT/DELETE /api/v1/items/<id>");
+    println!(
+        "  Endpoints: GET /api/v1/health | GET/POST /api/v1/items | PUT/DELETE /api/v1/items/<id>"
+    );
     println!("==================================================================");
 
     for incoming in listener.incoming().flatten() {
@@ -113,8 +115,14 @@ fn main() {
                     200,
                     "OK",
                     JsonValue::Object(vec![
-                        ("service".to_string(), JsonValue::String("acme-inventory-api".to_string())),
-                        ("status".to_string(), JsonValue::String("healthy".to_string())),
+                        (
+                            "service".to_string(),
+                            JsonValue::String("acme-inventory-api".to_string()),
+                        ),
+                        (
+                            "status".to_string(),
+                            JsonValue::String("healthy".to_string()),
+                        ),
                         ("rest_compliant".to_string(), JsonValue::Bool(true)),
                     ]),
                 ),
@@ -125,7 +133,10 @@ fn main() {
                         200,
                         "OK",
                         JsonValue::Object(vec![
-                            ("count".to_string(), JsonValue::Int(guard.items.len() as i64)),
+                            (
+                                "count".to_string(),
+                                JsonValue::Int(guard.items.len() as i64),
+                            ),
                             ("items".to_string(), JsonValue::Array(list)),
                         ]),
                     )
@@ -134,7 +145,8 @@ fn main() {
                     let body_str = String::from_utf8_lossy(&req.body);
                     match parse_standard_json(&body_str) {
                         Ok(JsonValue::Object(fields)) => {
-                            let name = find_str(&fields, "name").unwrap_or_else(|| "Unnamed Widget".to_string());
+                            let name = find_str(&fields, "name")
+                                .unwrap_or_else(|| "Unnamed Widget".to_string());
                             let qty = find_int(&fields, "qty").unwrap_or(1);
                             let price = find_float(&fields, "price").unwrap_or(9.99);
                             let active = find_bool(&fields, "active").unwrap_or(true);
@@ -169,7 +181,10 @@ fn main() {
                     }
                 }
                 ("PUT", p) if p.starts_with("/api/v1/items/") => {
-                    let id = p.trim_start_matches("/api/v1/items/").parse::<u64>().unwrap_or(0);
+                    let id = p
+                        .trim_start_matches("/api/v1/items/")
+                        .parse::<u64>()
+                        .unwrap_or(0);
                     let body_str = String::from_utf8_lossy(&req.body);
                     if let Ok(JsonValue::Object(fields)) = parse_standard_json(&body_str) {
                         let mut guard = store_ref.lock().unwrap();
@@ -191,19 +206,28 @@ fn main() {
                             (
                                 404,
                                 "Not Found",
-                                JsonValue::Object(vec![("error".to_string(), JsonValue::String("Item not found".to_string()))]),
+                                JsonValue::Object(vec![(
+                                    "error".to_string(),
+                                    JsonValue::String("Item not found".to_string()),
+                                )]),
                             )
                         }
                     } else {
                         (
                             400,
                             "Bad Request",
-                            JsonValue::Object(vec![("error".to_string(), JsonValue::String("Invalid JSON".to_string()))]),
+                            JsonValue::Object(vec![(
+                                "error".to_string(),
+                                JsonValue::String("Invalid JSON".to_string()),
+                            )]),
                         )
                     }
                 }
                 ("DELETE", p) if p.starts_with("/api/v1/items/") => {
-                    let id = p.trim_start_matches("/api/v1/items/").parse::<u64>().unwrap_or(0);
+                    let id = p
+                        .trim_start_matches("/api/v1/items/")
+                        .parse::<u64>()
+                        .unwrap_or(0);
                     let mut guard = store_ref.lock().unwrap();
                     let before = guard.items.len();
                     guard.items.retain(|x| x.id != id);
@@ -211,7 +235,10 @@ fn main() {
                         200,
                         "OK",
                         JsonValue::Object(vec![
-                            ("deleted".to_string(), JsonValue::Bool(guard.items.len() < before)),
+                            (
+                                "deleted".to_string(),
+                                JsonValue::Bool(guard.items.len() < before),
+                            ),
                             ("id".to_string(), JsonValue::Int(id as i64)),
                         ]),
                     )
@@ -219,9 +246,10 @@ fn main() {
                 _ => (
                     404,
                     "Not Found",
-                    JsonValue::Object(vec![
-                        ("error".to_string(), JsonValue::String(format!("Unknown endpoint {} {}", req.method, path))),
-                    ]),
+                    JsonValue::Object(vec![(
+                        "error".to_string(),
+                        JsonValue::String(format!("Unknown endpoint {} {}", req.method, path)),
+                    )]),
                 ),
             };
 

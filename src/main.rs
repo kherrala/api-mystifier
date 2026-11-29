@@ -1,6 +1,6 @@
 use api_mystifier::config::{
-    ChunkedRequestMode, DigestIntegrityMode, EncodingMode, HmacAlgorithm, HmacHeaderMode,
-    PqSuite, PqTlsMode, ProxyConfig, XmlDsigAlgorithm,
+    ChunkedRequestMode, DigestIntegrityMode, EncodingMode, HmacAlgorithm, HmacHeaderMode, PqSuite,
+    PqTlsMode, ProxyConfig, XmlDsigAlgorithm,
 };
 use api_mystifier::proxy::MystifierServer;
 use std::env;
@@ -164,8 +164,11 @@ fn main() {
                 i += 2;
             }
             "--apl-middleware" => {
-                cfg.apl_middleware_script =
-                    Some(args.get(i + 1).expect("missing --apl-middleware script").clone());
+                cfg.apl_middleware_script = Some(
+                    args.get(i + 1)
+                        .expect("missing --apl-middleware script")
+                        .clone(),
+                );
                 i += 2;
             }
             "--no-sudoku" => {
@@ -197,8 +200,9 @@ fn main() {
                 i += 2;
             }
             "--session-random-expire" => {
-                cfg.session_random_expire_pct =
-                    args[i + 1].parse().expect("invalid --session-random-expire");
+                cfg.session_random_expire_pct = args[i + 1]
+                    .parse()
+                    .expect("invalid --session-random-expire");
                 i += 2;
             }
             "--no-inverted-methods" => {
@@ -242,35 +246,72 @@ fn main() {
     }
 
     let server = MystifierServer::start(cfg.clone()).unwrap_or_else(|e| {
-        eprintln!("Failed to start API Mystifier on {}: {}", cfg.listen_addr, e);
+        eprintln!(
+            "Failed to start API Mystifier on {}: {}",
+            cfg.listen_addr, e
+        );
         process::exit(1);
     });
 
     println!("=============================================================================");
     println!("  API MYSTIFIER v1.999.0 — ENTERPRISE HOSTILITY GATEWAY ACTIVE");
     println!("=============================================================================");
-    println!("  Gateway Endpoint    : http://{}{}", server.local_addr, cfg.gateway_path);
-    println!("  WSDL 1.1 Contract   : http://{}{}?WSDL", server.local_addr, cfg.gateway_path);
-    println!("  Sudoku Puzzle Gate  : POST http://{}{}?op=NewPuzzle", server.local_addr, cfg.sudoku_gate_path);
-    println!("  Trace Oracle Lookup : POST http://{}{}?op=LookupTrace", server.local_addr, cfg.trace_oracle_path);
-    println!("  Error Catalog Dump  : POST http://{}{}?op=ListCatalog", server.local_addr, cfg.trace_oracle_path);
+    println!(
+        "  Gateway Endpoint    : http://{}{}",
+        server.local_addr, cfg.gateway_path
+    );
+    println!(
+        "  WSDL 1.1 Contract   : http://{}{}?WSDL",
+        server.local_addr, cfg.gateway_path
+    );
+    println!(
+        "  Sudoku Puzzle Gate  : POST http://{}{}?op=NewPuzzle",
+        server.local_addr, cfg.sudoku_gate_path
+    );
+    println!(
+        "  Trace Oracle Lookup : POST http://{}{}?op=LookupTrace",
+        server.local_addr, cfg.trace_oracle_path
+    );
+    println!(
+        "  Error Catalog Dump  : POST http://{}{}?op=ListCatalog",
+        server.local_addr, cfg.trace_oracle_path
+    );
     println!("  Upstream API        : http://{}", cfg.upstream_addr);
     println!("  Worker Pool         : {} threads", cfg.workers);
     println!("  Wire Encoding       : {}", cfg.encoding_mode);
-    println!("  Quantum-Safe TLS    : {} [{}]", cfg.pq_tls_mode, cfg.pq_suite);
+    println!(
+        "  Quantum-Safe TLS    : {} [{}]",
+        cfg.pq_tls_mode, cfg.pq_suite
+    );
     println!("  Chunked Requests    : {}", cfg.chunked_request_mode);
     println!("  Integrity Digests   : {}", cfg.digest_integrity_mode);
-    println!("  HTTP HMAC Header    : {} ({})", cfg.hmac_header_mode, cfg.hmac_header_algorithm.as_str());
-    println!("  SOAP / XML-DSig     : 12 Z-to-A namespaces | {}", cfg.xmldsig_algorithm);
-    println!("  Sudoku Aptitude Gate: {} (9x9 grid, {} blanks, {}s TTL)", cfg.require_sudoku_challenge, cfg.sudoku_blanks, cfg.sudoku_ttl_secs);
+    println!(
+        "  HTTP HMAC Header    : {} ({})",
+        cfg.hmac_header_mode,
+        cfg.hmac_header_algorithm.as_str()
+    );
+    println!(
+        "  SOAP / XML-DSig     : 12 Z-to-A namespaces | {}",
+        cfg.xmldsig_algorithm
+    );
+    println!(
+        "  Sudoku Aptitude Gate: {} (9x9 grid, {} blanks, {}s TTL)",
+        cfg.require_sudoku_challenge, cfg.sudoku_blanks, cfg.sudoku_ttl_secs
+    );
     println!("  Stateful Sessions   : {} (4-phase handshake, random TTL {}..{}s, {}% spontaneous expiry)",
         cfg.enable_stateful_sessions,
         cfg.session_min_ttl_secs,
         cfg.session_max_ttl_secs,
         cfg.session_random_expire_pct
     );
-    println!("  Inverted Methods    : {} (GET+body writes, POST reads) | Hostile Cache: {}", cfg.enforce_inverted_http_methods, cfg.enforce_hostile_caching_headers);
-    println!("  Opaque Trace Errors : {} (max {} lookups before tape archival)", cfg.opaque_trace_errors, cfg.max_trace_lookups);
+    println!(
+        "  Inverted Methods    : {} (GET+body writes, POST reads) | Hostile Cache: {}",
+        cfg.enforce_inverted_http_methods, cfg.enforce_hostile_caching_headers
+    );
+    println!(
+        "  Opaque Trace Errors : {} (max {} lookups before tape archival)",
+        cfg.opaque_trace_errors, cfg.max_trace_lookups
+    );
     println!("=============================================================================");
     println!("Press Ctrl+C to shut down the mainframe bridge.");
 

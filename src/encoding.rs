@@ -64,7 +64,10 @@ pub fn resolve_active_mode(mode: EncodingMode) -> EncodingMode {
 
 /// Decode a cursed incoming client payload according to the required `EncodingMode`.
 /// Strictly rejects plain UTF-8, single-BOM payloads, or mismatched inner BOMs.
-pub fn decode_cursed_request(bytes: &[u8], configured_mode: EncodingMode) -> Result<String, EncodingError> {
+pub fn decode_cursed_request(
+    bytes: &[u8],
+    configured_mode: EncodingMode,
+) -> Result<String, EncodingError> {
     let mode = resolve_active_mode(configured_mode);
 
     if bytes.is_empty() {
@@ -172,7 +175,10 @@ pub fn encode_cursed_response(text: &str, configured_mode: EncodingMode) -> Vec<
 }
 
 /// Decode a proxy response back into UTF-8 (used by the Penitent Client and integration tests).
-pub fn decode_cursed_response(bytes: &[u8], configured_mode: EncodingMode) -> Result<String, EncodingError> {
+pub fn decode_cursed_response(
+    bytes: &[u8],
+    configured_mode: EncodingMode,
+) -> Result<String, EncodingError> {
     let mode = resolve_active_mode(configured_mode);
     if !bytes.starts_with(UTF8_BOM) {
         return Err(EncodingError::new(
@@ -257,7 +263,10 @@ fn decode_utf32_be_with_bom(body: &[u8]) -> Result<String, EncodingError> {
     if payload.len() % 4 != 0 {
         return Err(EncodingError::new(
             "ERR_UNALIGNED_UTF32",
-            format!("UTF-32BE byte length {} is not divisible by 4", payload.len()),
+            format!(
+                "UTF-32BE byte length {} is not divisible by 4",
+                payload.len()
+            ),
         ));
     }
     let mut out = String::with_capacity(payload.len() / 4);
@@ -278,8 +287,7 @@ fn decode_utf32_be_with_bom(body: &[u8]) -> Result<String, EncodingError> {
 // RFC 2152 UTF-7 Codec (Strictly enforcing shift-encoding of `<`, `>`, `&`, `"`, `'`)
 // ============================================================================
 
-const UTF7_B64: &[u8; 64] =
-    b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+const UTF7_B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 fn is_utf7_direct(ch: char) -> bool {
     matches!(
@@ -332,9 +340,7 @@ pub fn encode_utf7(input: &str) -> String {
             out.push(ch);
         } else {
             let mut enc = [0u16; 2];
-            for &u in ch.encode_utf16(&mut enc) {
-                shifted_buf.push(u);
-            }
+            shifted_buf.extend_from_slice(ch.encode_utf16(&mut enc));
         }
     }
     flush_shifted(&mut shifted_buf, &mut out);
@@ -426,7 +432,10 @@ fn decode_utf7_with_bom(body: &[u8]) -> Result<String, EncodingError> {
             .map(|c| u16::from_be_bytes([c[0], c[1]]))
             .collect();
         let s = String::from_utf16(&units).map_err(|e| {
-            EncodingError::new("ERR_INVALID_UTF7_UTF16", format!("Invalid UTF-7 UTF-16: {}", e))
+            EncodingError::new(
+                "ERR_INVALID_UTF7_UTF16",
+                format!("Invalid UTF-7 UTF-16: {}", e),
+            )
         })?;
         out.push_str(&s);
     }
@@ -664,12 +673,15 @@ fn decode_mixed_alternating(body: &[u8]) -> Result<String, EncodingError> {
             }
             pos += 3;
             let start = pos;
-            let rel_lf = body[pos..].iter().position(|&b| b == b'\n').ok_or_else(|| {
-                EncodingError::new(
-                    "ERR_MIXED_ODD_LINE_LF",
-                    format!("Odd line {} missing bare LF (0x0A) terminator", line_idx),
-                )
-            })?;
+            let rel_lf = body[pos..]
+                .iter()
+                .position(|&b| b == b'\n')
+                .ok_or_else(|| {
+                    EncodingError::new(
+                        "ERR_MIXED_ODD_LINE_LF",
+                        format!("Odd line {} missing bare LF (0x0A) terminator", line_idx),
+                    )
+                })?;
             let end = start + rel_lf;
             let decoded: String = body[start..end].iter().map(|&b| b as char).collect();
             lines.push(decoded);

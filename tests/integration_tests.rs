@@ -15,8 +15,8 @@ use api_mystifier::broken_json::{
     emit_cursed_json, emit_standard_json, parse_cursed_json, parse_standard_json,
 };
 use api_mystifier::config::{
-    ChunkedRequestMode, DigestIntegrityMode, EncodingMode, HmacAlgorithm, HmacHeaderMode,
-    PqSuite, PqTlsMode, ProxyConfig, XmlDsigAlgorithm,
+    ChunkedRequestMode, DigestIntegrityMode, EncodingMode, HmacAlgorithm, HmacHeaderMode, PqSuite,
+    PqTlsMode, ProxyConfig, XmlDsigAlgorithm,
 };
 use api_mystifier::crypto::{
     base64_encode, encode_cursed_verb, hex_encode_upper, luhn_check_digit, md2, md4, md5,
@@ -246,7 +246,10 @@ fn build_full_cursed_packet(
             encode_cursed_verb(upstream_method),
         ),
         ("Date".to_string(), format_rfc850_date(now)),
-        ("X-Client-Date-Roman".to_string(), format_roman_utc_date(now)),
+        (
+            "X-Client-Date-Roman".to_string(),
+            format_roman_utc_date(now),
+        ),
         ("Content-MD5".to_string(), content_md5),
         (
             "User-Agent".to_string(),
@@ -259,14 +262,26 @@ fn build_full_cursed_packet(
     match cfg.digest_integrity_mode {
         DigestIntegrityMode::Md5Only => {}
         DigestIntegrityMode::Md4AndMd5 => {
-            hdrs.push(("X-Content-MD4".to_string(), hex_encode_upper(&md4(&wire_body))));
+            hdrs.push((
+                "X-Content-MD4".to_string(),
+                hex_encode_upper(&md4(&wire_body)),
+            ));
         }
         DigestIntegrityMode::Md2AndMd5 => {
-            hdrs.push(("X-Content-MD2".to_string(), hex_encode_upper(&md2(soap_xml.as_bytes()))));
+            hdrs.push((
+                "X-Content-MD2".to_string(),
+                hex_encode_upper(&md2(soap_xml.as_bytes())),
+            ));
         }
         DigestIntegrityMode::HolyTrinity => {
-            hdrs.push(("X-Content-MD4".to_string(), hex_encode_upper(&md4(&wire_body))));
-            hdrs.push(("X-Content-MD2".to_string(), hex_encode_upper(&md2(inner_payload.as_bytes()))));
+            hdrs.push((
+                "X-Content-MD4".to_string(),
+                hex_encode_upper(&md4(&wire_body)),
+            ));
+            hdrs.push((
+                "X-Content-MD2".to_string(),
+                hex_encode_upper(&md2(inner_payload.as_bytes())),
+            ));
         }
     }
 
@@ -494,7 +509,10 @@ fn rejects_missing_sudoku_non_chunked_and_bad_method_via_opaque_trace_oracle() {
     assert!(!String::from_utf8_lossy(&b1).contains("E-6501"));
     let tid1 = extract_header(&h1, "X-Trace-Id").unwrap();
     let (hlk1, _) = lookup_trace_oracle(server.local_addr, &tid1);
-    assert_eq!(extract_header(&hlk1, "X-Primary-Error-Code").as_deref(), Some("E-6501"));
+    assert_eq!(
+        extract_header(&hlk1, "X-Primary-Error-Code").as_deref(),
+        Some("E-6501")
+    );
 
     // 2. Non-chunked Content-Length request when MandatoryCicsChunked is active -> E-1013
     let (sdk_id, sdk_sol) = fetch_and_solve_sudoku(server.local_addr, "unchunked-cli");
@@ -516,7 +534,10 @@ fn rejects_missing_sudoku_non_chunked_and_bad_method_via_opaque_trace_oracle() {
     let (h2, _) = send_raw(server.local_addr, &pkt_cl);
     let tid2 = extract_header(&h2, "X-Trace-Id").unwrap();
     let (hlk2, _) = lookup_trace_oracle(server.local_addr, &tid2);
-    assert_eq!(extract_header(&hlk2, "X-Primary-Error-Code").as_deref(), Some("E-1013"));
+    assert_eq!(
+        extract_header(&hlk2, "X-Primary-Error-Code").as_deref(),
+        Some("E-1013")
+    );
 
     // 3. Verify magnetic-tape archival after max_trace_lookups (2 lookups) -> 3rd returns E-9001
     let _ = lookup_trace_oracle(server.local_addr, &tid2); // 2nd lookup
@@ -524,7 +545,8 @@ fn rejects_missing_sudoku_non_chunked_and_bad_method_via_opaque_trace_oracle() {
     assert!(b_tape.contains("E-9001"));
 
     // 4. Full catalog includes Sudoku, Chunking, and MD2/MD4 error codes
-    let cat_req = b"POST /cgi-bin/TraceOracle.asmx?op=ListCatalog HTTP/1.0\r\nContent-Length: 0\r\n\r\n";
+    let cat_req =
+        b"POST /cgi-bin/TraceOracle.asmx?op=ListCatalog HTTP/1.0\r\nContent-Length: 0\r\n\r\n";
     let (_, b_cat) = send_raw(server.local_addr, cat_req);
     let cat = String::from_utf8_lossy(&b_cat);
     assert!(cat.contains("E-1013"));
@@ -585,7 +607,10 @@ fn spontaneous_session_expiration_and_luhn_batch_total() {
     let (h2, _) = send_raw(server.local_addr, &p2);
     let tid = extract_header(&h2, "X-Trace-Id").unwrap();
     let (hlk, _) = lookup_trace_oracle(server.local_addr, &tid);
-    assert_eq!(extract_header(&hlk, "X-Primary-Error-Code").as_deref(), Some("E-6003"));
+    assert_eq!(
+        extract_header(&hlk, "X-Primary-Error-Code").as_deref(),
+        Some("E-6003")
+    );
     server.stop();
 
     // Luhn batch control total on 5th call
@@ -717,7 +742,10 @@ fn quantum_resistant_native_lattice_tls_and_edge_pqc_policy() {
     let (h_bad, _) = send_raw(srv_edge.local_addr, &classical_pkt);
     let tid_bad = extract_header(&h_bad, "X-Trace-Id").unwrap();
     let (h_lk, _) = lookup_trace_oracle(srv_edge.local_addr, &tid_bad);
-    assert_eq!(extract_header(&h_lk, "X-Primary-Error-Code").as_deref(), Some("E-2501"));
+    assert_eq!(
+        extract_header(&h_lk, "X-Primary-Error-Code").as_deref(),
+        Some("E-2501")
+    );
 
     // Inject hybrid X25519MLKEM768 + quantum pledge -> succeeds with W-250!
     let base_pkt2 = build_full_cursed_packet(
