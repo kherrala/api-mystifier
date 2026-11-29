@@ -128,6 +128,12 @@ web-check: ## Validate Netlify config, website JS, and Netlify Function syntax
 	node --check web/academy.js
 	node --check web/films.js
 	node --check web/trust.js
+	node --check web/compliance.js
+	node --check web/conference.js
+	node --check web/conference_kb.js
+	node --check web/lms.js
+	node --check web/docs.js
+	node --check web/docs-catalog.js
 	node --check netlify/functions/mystifier.mjs
 	node --check netlify/functions/order.mjs
 	@test -f netlify.toml && test -f web/index.html && test -f web/marketplace.html && test -f web/blog.html && test -f web/legal.html && test -f web/trust.html && test -f web/styles.css
@@ -135,7 +141,7 @@ web-check: ## Validate Netlify config, website JS, and Netlify Function syntax
 	@echo "Netlify multi-page enterprise portal (index, marketplace, blog, trust, legal), 5 web-optimized hardware images, 26 publications, and serverless functions validated OK."
 
 netlify-test: ## Run automated Node end-to-end tests for the Netlify serverless sample API
-	node --test tests/netlify_mystifier.test.mjs
+	node --test tests/*.test.mjs
 
 netlify-dev: ## Run Netlify site + live serverless sample API locally (requires netlify CLI)
 	netlify dev

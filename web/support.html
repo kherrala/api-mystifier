@@ -3,12 +3,49 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Platinum Customer Support, MystifierCare+™ &amp; Yearly Re-Certification | API MYSTIFIER™</title>
-  <meta name="description" content="Enterprise MystifierCare+™ Gold, Platinum, and Sovereign Bunker support plans, P1–P4 escalation SLAs, 24/7 alphanumeric pager SOA chaplains, and mandatory Yearly Re-Certification (48 CBUs)." />
+  <title>Support Center, Platinum Customer Support, MystifierCare+™ &amp; Yearly Re-Certification | API MYSTIFIER™</title>
+  <meta name="description" content="API MYSTIFIER™ Support Center: Group 3 fax ticket submission (Form 77-S), certified mail and RMA returns to Bunker 4B, plus enterprise MystifierCare+™ Gold, Platinum, and Sovereign Bunker support plans, P1–P4 escalation SLAs, 24/7 alphanumeric pager SOA chaplains, and mandatory Yearly Re-Certification (48 CBUs)." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@700;800;900&family=JetBrains+Mono:wght@400;600;700&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/styles.css?v=20261128n" />
+  <style>
+    /* Support Center (page-local; shared tokens from /styles.css) */
+    .sc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 20px; }
+    .sc-grid .hw-card { display: flex; flex-direction: column; }
+    .sc-grid .hw-body { flex: 1; }
+    .sc-number { display: block; font-family: var(--mono); font-size: 17px; font-weight: 700; color: var(--navy); margin: 6px 0 10px; overflow-wrap: anywhere; }
+    .sc-quicklinks { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 28px; padding: 0; list-style: none; }
+    .sc-quicklinks a { display: inline-block; font-family: var(--mono); font-size: 13px; font-weight: 600; color: var(--navy); background: var(--surface); border: 1.5px solid var(--border-strong); border-radius: var(--r-sm); padding: 8px 12px; text-decoration: none; }
+    .sc-quicklinks a:hover, .sc-quicklinks a:focus-visible { background: var(--corp-blue-soft); }
+    .sc-two-col { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+    .sc-panel { background: var(--surface); border: 1.5px solid var(--border-strong); border-radius: var(--r-md); padding: 22px 24px; }
+    .sc-panel h3 { font-family: var(--display); font-size: 19px; font-weight: 800; color: var(--navy); margin: 0 0 12px; }
+    .sc-panel p, .sc-panel li { color: var(--ink-body); font-size: 15px; }
+    .sc-panel ul { margin: 0; padding-left: 20px; }
+    .sc-panel li + li { margin-top: 6px; }
+    .sc-steps { counter-reset: sc-step; list-style: none; margin: 0; padding: 0; }
+    .sc-steps > li { counter-increment: sc-step; position: relative; padding: 0 0 18px 54px; color: var(--ink-body); font-size: 15.5px; }
+    .sc-steps > li::before { content: counter(sc-step, decimal-leading-zero); position: absolute; left: 0; top: 0; width: 38px; height: 30px; display: grid; place-items: center; font-family: var(--mono); font-size: 13px; font-weight: 700; color: #fff; background: var(--navy); border-radius: var(--r-xs); }
+    .sc-steps > li strong:first-child { color: var(--navy); }
+    .sc-hours { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+    .sc-hours th, .sc-hours td { text-align: left; padding: 8px 0; border-bottom: 1px dashed var(--border); vertical-align: top; }
+    .sc-hours th { font-family: var(--mono); font-size: 12.5px; font-weight: 600; color: var(--ink-muted); padding-right: 14px; white-space: nowrap; }
+    .sc-hours td { color: var(--ink); }
+    .sc-label { font-family: var(--mono); font-size: 14px; line-height: 1.6; color: var(--ink); background: #fffdf5; border: 2px dashed var(--border-strong); border-radius: var(--r-xs); padding: 18px 20px; margin: 0 0 14px; white-space: pre-line; }
+    .sc-label strong { font-size: 15px; }
+    .sc-cover { font-family: var(--mono); font-size: 13px; line-height: 1.55; background: #fff; color: var(--ink); border: 1.5px solid var(--border-strong); border-radius: var(--r-xs); padding: 16px 18px; margin: 0; white-space: pre-wrap; overflow-x: auto; }
+    .sc-faq details { background: var(--surface); border: 1.5px solid var(--border-strong); border-radius: var(--r-md); padding: 0 20px; margin: 0 0 12px; }
+    .sc-faq summary { cursor: pointer; padding: 16px 0; font-weight: 700; color: var(--navy); font-size: 16px; }
+    .sc-faq details[open] summary { border-bottom: 1px dashed var(--border); }
+    .sc-faq details p { color: var(--ink-body); font-size: 15px; margin: 14px 0 16px; }
+    [id="support-center"], [id="fax"], [id="mail"], [id="support-faq"] { scroll-margin-top: 90px; }
+    @media (max-width: 860px) {
+      .sc-two-col { grid-template-columns: 1fr; }
+      .sc-panel { padding: 18px 16px; }
+      .sc-steps > li { padding-left: 48px; }
+    }
+  </style>
 </head>
 <body>
   <!-- Black Friday Enterprise Care Event Banner -->
@@ -53,6 +90,9 @@
       <nav class="nav-links" aria-label="Primary Navigation">
         <a href="/">Home</a>
         <a href="/trust.html">Trust Center</a>
+        <a href="/lms.html">LMS</a>
+        <a href="/docs.html">Docs</a>
+        <a href="/coe.html">CoE</a>
         <a href="/marketplace.html">Store</a>
         <a href="/configure.html">Configure</a>
         <a href="/support.html" class="active" aria-current="page">Platinum Care</a>
@@ -63,6 +103,9 @@
     </div>
     <nav class="mobile-subnav" aria-label="Mobile Navigation">
       <a href="/">Home</a>
+      <a href="/lms.html">LMS</a>
+      <a href="/docs.html">Docs</a>
+      <a href="/coe.html">CoE</a>
       <a href="/marketplace.html">Store</a>
       <a href="/configure.html">Configure</a>
       <a href="/support.html" class="active" aria-current="page">Care+</a>
@@ -88,6 +131,7 @@
             <div class="subpage-actions">
               <a href="#care-plans" class="btn btn-gold">Compare Care+™ Plans ↓</a>
               <a href="#recertification" class="btn btn-secondary">Yearly Re-Certification Program</a>
+              <a href="#support-center" class="btn btn-secondary">Support Center: Fax &amp; Mail ↓</a>
             </div>
           </div>
 
@@ -108,6 +152,109 @@
               <span>CARE DESK</span>
               <strong>kyosti.herrala@gmail.com</strong>
             </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Support Center Landing: Authorized Contact Channels -->
+    <section id="support-center" class="section alt-bg" aria-labelledby="support-center-title">
+      <div class="container">
+        <div class="section-head">
+          <h2 id="support-center-title">Global Support Center: Authorized Contact Channels</h2>
+          <p>
+            In accordance with MEHA-1999 Article VII, support requests are accepted through four (4) channels.
+            Chat, email, telephone conversation, and walking up to the bunker door are not channels.
+            Requests received through anything other than an authorized channel are logged, laminated, and archived unread.
+          </p>
+        </div>
+
+        <nav aria-label="Support Center sections">
+          <ul class="sc-quicklinks">
+            <li><a href="#fax">§1 Fax a Ticket (Form 77-S)</a></li>
+            <li><a href="#mail">§2 Mail, Returns &amp; RMA</a></li>
+            <li><a href="#support-faq">§3 Support FAQ</a></li>
+            <li><a href="#care-plans">§4 Care+™ Plans</a></li>
+            <li><a href="#recertification">§5 Yearly Re-Certification</a></li>
+          </ul>
+        </nav>
+
+        <div class="sc-grid">
+          <article class="hw-card">
+            <div class="hw-card-meta-bar">
+              <span class="meta-sku">CHANNEL 01</span>
+              <span class="meta-stock">PREFERRED</span>
+            </div>
+            <div class="hw-body">
+              <h3>Group 3 Facsimile</h3>
+              <span class="sc-number">+358 9 1999 0077</span>
+              <p>Ticket intake via thermal fax using cover sheet Form 77-S. Fine resolution only. Received faxes are triaged once the paper roll has stopped curling.</p>
+              <div class="hw-specs">ITU-T T.4 · 9,600 bps · ECM On</div>
+              <a href="#fax" class="btn btn-primary btn-sm" style="margin-top:14px">Fax Instructions →</a>
+            </div>
+          </article>
+
+          <article class="hw-card">
+            <div class="hw-card-meta-bar">
+              <span class="meta-sku">CHANNEL 02</span>
+              <span class="meta-stock">REGISTERED ONLY</span>
+            </div>
+            <div class="hw-body">
+              <h3>Certified Mail</h3>
+              <span class="sc-number">Bunker 4B, Cage 12</span>
+              <p>Registered or certified letters, printed XML, microfiche EBCDIC dumps, and hardware returns. Envelopes without a tracking barcode are returned to sender by surface mail.</p>
+              <div class="hw-specs">Return Receipt Required · Notarised Form 12-R</div>
+              <a href="#mail" class="btn btn-primary btn-sm" style="margin-top:14px">Mail Instructions →</a>
+            </div>
+          </article>
+
+          <article class="hw-card">
+            <div class="hw-card-meta-bar">
+              <span class="meta-sku">CHANNEL 03</span>
+              <span class="meta-stock">GOLD+ PLANS</span>
+            </div>
+            <div class="hw-body">
+              <h3>9-Track Tape Courier</h3>
+              <span class="sc-number">Courier Dock C (Rear)</span>
+              <p>Log files over 40 pages must arrive on 1600 BPI half-inch reel via Kouvola Armored Tape Van Logistics Oy. Write rings removed. Reels labelled in pencil, never marker.</p>
+              <div class="hw-specs">1600 BPI · 2,400 ft Reel · Signed Chain of Custody</div>
+              <a href="#mail" class="btn btn-secondary btn-sm" style="margin-top:14px">Packaging Rules →</a>
+            </div>
+          </article>
+
+          <article class="hw-card">
+            <div class="hw-card-meta-bar">
+              <span class="meta-sku">CHANNEL 04</span>
+              <span class="meta-stock">PLATINUM P1 ONLY</span>
+            </div>
+            <div class="hw-body">
+              <h3>Alphanumeric Pager</h3>
+              <span class="sc-number">PIN 1999-0314</span>
+              <p>Reserved for SEV-1 emergencies under Platinum and Sovereign plans. 80 characters maximum. The page starts the 15-minute SLA, but a Form 77-S fax must still follow within 1 hour.</p>
+              <div class="hw-specs">POCSAG 1200 · 80 Chars · Fax Follow-Up Mandatory</div>
+              <a href="#care-plans" class="btn btn-secondary btn-sm" style="margin-top:14px">Check Plan Eligibility →</a>
+            </div>
+          </article>
+        </div>
+
+        <div class="sc-two-col" style="margin-top:28px">
+          <div class="sc-panel">
+            <h3>Official Opening Hours (Kouvola Standard Time, EET)</h3>
+            <table class="sc-hours">
+              <tbody>
+                <tr><th scope="row">FAX INTAKE</th><td>Received 24/7. Read Tuesday and Thursday, 10:00–10:45, after the toner has cooled.</td></tr>
+                <tr><th scope="row">MAIL ROOM</th><td>Monday–Thursday, 09:15–11:30 and 13:00–14:10. Closed Fridays for envelope reconciliation.</td></tr>
+                <tr><th scope="row">TAPE DOCK C</th><td>First Wednesday of the month, 07:00–07:20. Late vans wait in the gravel lot until the following month.</td></tr>
+                <tr><th scope="row">PAGER DESK</th><td>24/7/365 for Platinum SEV-1. Pages outside 08:00–16:00 are answered with a fax at 08:00.</td></tr>
+                <tr><th scope="row">CLOSED</th><td>Finnish public holidays, the entire month of July, the quarterly CAB, and any day the bunker lift is under inspection.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="legal-callout" style="margin:0">
+            <strong>Before contacting support:</strong> confirm that the incident is not a feature, that your
+            <code>X-Trace-Id</code> has been photocopied in triplicate, and that you hold a valid MystifierCare+™ contract number.
+            Tickets submitted without a contract number are classified <strong>SEV-4 LOW</strong> and addressed in the next fiscal quarter.
+            The Support Center does not take questions about whether the Support Center is open.
           </div>
         </div>
       </div>
@@ -392,6 +539,266 @@
         <div class="teaser-cta-bar" style="margin-top:28px">
           <p><strong>How to Earn 48 Continuing Bureaucracy Units (CBUs):</strong> Attend 4 Thursday CAB meetings (12 CBUs), reject 6 valid JSON PRs (12 CBUs), attend 1 MYSTICON '26 keynote (12 CBUs), and purchase a new 6-volume binder set (12 CBUs). Lapsed architects must retake the 6-hour exam in full.</p>
           <a href="/trainers.html" class="btn btn-gold">Book CBU Trainer →</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- §1 Fax Ticket Submission (Form 77-S) -->
+    <section id="fax" class="section" aria-labelledby="fax-title">
+      <div class="container">
+        <div class="section-head">
+          <h2 id="fax-title">§1 How to Submit a Support Ticket by Fax (Form 77-S)</h2>
+          <p>
+            Group 3 facsimile is the primary authorized channel for all MystifierCare+™ tickets. A ticket exists
+            from the moment the Ticket Intake Clerk initials the received page, not from the moment you press <em>Start</em>.
+          </p>
+        </div>
+
+        <div class="sc-two-col">
+          <div class="sc-panel">
+            <h3>Step-by-Step Transmission Procedure</h3>
+            <ol class="sc-steps">
+              <li><strong>Obtain Form 77-S.</strong> Request a blank Form 77-S Facsimile Support Cover Sheet by fax. Photocopies of photocopies are accepted up to the third generation.</li>
+              <li><strong>Complete the cover sheet in block capitals.</strong> Use black ballpoint only. Blue ink is not read by Group 3 equipment, and pencil is not read by the clerk.</li>
+              <li><strong>Configure your fax machine.</strong> Set Group 3 mode, <strong>Fine resolution (203 × 196 dpi)</strong>, Error Correction Mode (ECM) <strong>ON</strong>, and transmission speed no higher than 9,600 bps. Superfine is rejected as ostentatious.</li>
+              <li><strong>Set the TTI header.</strong> Program your Transmitting Terminal Identification line to read your contract number, legal entity name, and your own fax number, e.g. <code>CARE-PLAT-0042 GLOBAL CONGLOMERATE +358 9 1999 0000</code>.</li>
+              <li><strong>Number every page.</strong> Write <code>PAGE n OF N</code> in the top-right margin, 15 mm from the edge. The cover sheet is page 1. Unnumbered pages are filed as a separate ticket.</li>
+              <li><strong>Dial the Support Fax.</strong> Send to <strong>+358 9 1999 0077</strong>. Maximum 40 pages per transmission; longer logs must travel by 9-track tape courier.</li>
+              <li><strong>Keep the transmission report.</strong> Staple the machine's “OK” confirmation slip to your original. This is your only evidence until step 08.</li>
+              <li><strong>Send the follow-up confirmation fax.</strong> After 2 business days, fax a one-page Form 77-C “Confirmation of Receipt Request” quoting your TTI timestamp. The Support Center replies with your ticket number, also by fax.</li>
+            </ol>
+          </div>
+
+          <div>
+            <div class="sc-panel" style="margin-bottom:20px">
+              <h3>Form 77-S Cover Sheet: Required Header</h3>
+              <pre class="sc-cover">API MYSTIFIER(TM) GLOBAL CARE OPERATIONS
+FORM 77-S  FACSIMILE SUPPORT COVER SHEET
+TO:        TICKET INTAKE CLERK, DESK 77-S
+FAX:       +358 9 1999 0077
+FROM:      [LEGAL ENTITY / BUSINESS UNIT]
+CONTRACT:  [CARE-GOLD / CARE-PLAT / CARE-SOV NO.]
+SEVERITY:  [SEV-1 / SEV-2 / SEV-3 / SEV-4]
+TRACE ID:  [X-Trace-Id, ALL 32 CHARACTERS]
+PAGES:     1 OF [N] (INCLUDING THIS SHEET)
+SUBJECT:   [MAX 60 CHARACTERS, NO LOWERCASE]
+SIGNED:    ______________  DATE: ____/____/______</pre>
+            </div>
+            <div class="legal-callout" style="margin:0">
+              <strong>Do not</strong> fax colour photographs, stapled pages, pages with sticky notes attached, or
+              screenshots of JSON. Any page containing a curly brace is forwarded to the Compliance Office
+              under Warning <code>W-904</code>.
+            </div>
+          </div>
+        </div>
+
+        <h3 style="font-family:var(--display);font-size:22px;font-weight:900;color:var(--navy);margin:40px 0 14px">Common Transmission Errors &amp; Remedies</h3>
+        <div class="matrix-wrap">
+          <table class="matrix-table">
+            <thead>
+              <tr>
+                <th>Error Code</th>
+                <th>Symptom at Support Center</th>
+                <th>Probable Cause</th>
+                <th>Remedy</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="pill pill-warn">FX-101</span></td>
+                <td>Toner too light: ticket received as grey fog</td>
+                <td>Original printed in draft or toner-save mode</td>
+                <td>Reprint at full density; trace Trace ID characters over by hand in black ballpoint.</td>
+              </tr>
+              <tr>
+                <td><span class="pill pill-warn">FX-102</span></td>
+                <td>Thermal paper faded before triage</td>
+                <td>Fax left near the bunker radiator for more than 6 weeks</td>
+                <td>Resend. The Support Center is not responsible for the chemistry of thermal paper.</td>
+              </tr>
+              <tr>
+                <td><span class="pill pill-err">FX-201</span></td>
+                <td>Pages received in reverse order</td>
+                <td>Document fed face-up into a face-down feeder</td>
+                <td>Re-transmit with <code>PAGE n OF N</code> numbering; reverse-order tickets are triaged backwards.</td>
+              </tr>
+              <tr>
+                <td><span class="pill pill-err">FX-202</span></td>
+                <td>Page 3 of 7 missing</td>
+                <td>Line dropped with ECM switched off</td>
+                <td>Enable ECM and resend all 7 pages. Partial re-transmission is not supported.</td>
+              </tr>
+              <tr>
+                <td><span class="pill pill-warn">FX-301</span></td>
+                <td>Header reads <code>FAX</code> with no contract number</td>
+                <td>TTI header never programmed</td>
+                <td>Program TTI (step 04). Until then, ticket filed under “Unknown Conglomerate”.</td>
+              </tr>
+              <tr>
+                <td><span class="pill pill-err">FX-302</span></td>
+                <td>Handshake tone followed by silence</td>
+                <td>Transmission attempted at 33,600 bps (Super G3)</td>
+                <td>Reduce to 9,600 bps. Super G3 is classified as Agile and rejected.</td>
+              </tr>
+              <tr>
+                <td><span class="badge-pass">FX-000</span></td>
+                <td>Received clearly and legibly</td>
+                <td>Unprecedented</td>
+                <td>Ticket queued. Expect first fax reply within your plan's SLA, rounded up to the next Tuesday.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- §2 Mail, Returns & RMA -->
+    <section id="mail" class="section alt-bg" aria-labelledby="mail-title">
+      <div class="container">
+        <div class="section-head">
+          <h2 id="mail-title">§2 How to Send Support Requests &amp; Returns by Mail</h2>
+          <p>
+            Physical correspondence, printed evidence, and returned hardware are received at the Global Care Operations
+            mail room in Sub-Basement 4B. All items must travel by registered or certified post with return receipt.
+          </p>
+        </div>
+
+        <div class="sc-two-col">
+          <div>
+            <div class="sc-panel" style="margin-bottom:20px">
+              <h3>Postal Address (Correspondence &amp; Returns)</h3>
+              <div class="sc-label"><strong>API MYSTIFIER™ GLOBAL CARE OPERATIONS</strong>
+ATTN: TICKET INTAKE CLERK, DESK 77-S
+BUNKER 4B, CAGE 12, SUB-BASEMENT 4B
+KOUVOLA MAINFRAME PARK
+FI-45999 KOUVOLA
+FINLAND</div>
+              <p style="margin:0">Write the address on the envelope by hand or by typewriter. Inkjet labels peel in the bunker humidity and are not accepted. Hardware returns must also show your RMA number on all six faces of the box.</p>
+            </div>
+
+            <div class="sc-panel">
+              <h3>Envelope &amp; Packaging Requirements</h3>
+              <ul>
+                <li><strong>Correspondence:</strong> C4 manila envelope, unfolded, sealed with gummed paper tape. Plastic windows interfere with the bunker scanner and are prohibited.</li>
+                <li><strong>Postage:</strong> Registered or certified mail with signed return receipt only. Uninsured letters are returned unopened by surface mail.</li>
+                <li><strong>Hardware:</strong> Original anti-static crate, or a double-walled box with a minimum of 80 mm of shredded binder errata on all sides. Polystyrene peanuts are recycled into your invoice.</li>
+                <li><strong>Magnetic media:</strong> 9-track reels in a sealed canister, write rings removed, labelled “DO NOT X-RAY” in Finnish, Swedish, and English.</li>
+                <li><strong>Weight:</strong> Parcels over 32 kg must travel with Kouvola Armored Tape Van Logistics Oy to Courier Dock C.</li>
+              </ul>
+            </div>
+          </div>
+
+          <div>
+            <div class="sc-panel" style="margin-bottom:20px">
+              <h3>What to Enclose With Every Support Request</h3>
+              <ul>
+                <li>One signed and <strong>notarised Form 12-R</strong> (Declaration of Genuine Enterprise Distress).</li>
+                <li>The original fax transmission report from your Form 77-S submission, if one was sent.</li>
+                <li>Relevant payloads as <strong>printed XML</strong>, single-sided, 12-pt Courier, one element per line, pages hole-punched for a 4-ring binder.</li>
+                <li>Any EBCDIC-037 memory dumps on <strong>microfiche</strong> (24× reduction, 98 frames per card), in a labelled acid-free sleeve.</li>
+                <li>A self-addressed, stamped envelope for the reply. Replies without one are held in Cage 12 for 7 years.</li>
+              </ul>
+            </div>
+
+            <div class="sc-panel">
+              <h3>Return Merchandise Authorization (RMA) Flow</h3>
+              <ol class="sc-steps">
+                <li><strong>Fax first.</strong> Send Form 77-S with severity, chassis serial number, and the words <code>RMA REQUESTED</code> in the subject line.</li>
+                <li><strong>Receive your RMA number by fax.</strong> Format <code>RMA-1999-NNNNN</code>. Valid for 30 calendar days.</li>
+                <li><strong>Package and mark.</strong> Follow the packaging rules and write the RMA number on all six faces.</li>
+                <li><strong>Ship by registered post or armored van.</strong> Hardware arriving without an RMA number is refused at Dock C and stored in the gravel lot.</li>
+                <li><strong>Inspection and verdict.</strong> The unit is inspected, and the Support Center faxes a determination: repaired, replaced, or “Operating as Designed”.</li>
+              </ol>
+            </div>
+          </div>
+        </div>
+
+        <h3 style="font-family:var(--display);font-size:22px;font-weight:900;color:var(--navy);margin:40px 0 14px">Mail &amp; Returns Turnaround Times</h3>
+        <div class="matrix-wrap">
+          <table class="matrix-table">
+            <thead>
+              <tr>
+                <th>Item Received</th>
+                <th>Gold</th>
+                <th class="col-featured">Platinum</th>
+                <th>Sovereign</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Registered letter acknowledgement</strong></td>
+                <td>15 Business Days</td>
+                <td class="col-featured"><strong>5 Business Days</strong></td>
+                <td><strong>Same Week (by Courier)</strong></td>
+              </tr>
+              <tr>
+                <td><strong>Printed XML review &amp; written opinion</strong></td>
+                <td>Next Quarter</td>
+                <td class="col-featured"><strong>30 Days</strong></td>
+                <td><strong>10 Days</strong></td>
+              </tr>
+              <tr>
+                <td><strong>Microfiche EBCDIC dump analysis</strong></td>
+                <td>Upon Reader Availability</td>
+                <td class="col-featured"><strong>21 Days</strong></td>
+                <td><strong>7 Days</strong></td>
+              </tr>
+              <tr>
+                <td><strong>Hardware RMA inspection &amp; return shipment</strong></td>
+                <td>90 Days</td>
+                <td class="col-featured"><strong>45 Days</strong></td>
+                <td><strong>14 Days + Loaner Rack</strong></td>
+              </tr>
+              <tr>
+                <td><strong>Mail without return receipt or RMA number</strong></td>
+                <td>Not Processed</td>
+                <td class="col-featured"><strong>Not Processed</strong></td>
+                <td><strong>Not Processed (Courteously)</strong></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- §3 Support FAQ -->
+    <section id="support-faq" class="section" aria-labelledby="support-faq-title">
+      <div class="container">
+        <div class="section-head">
+          <h2 id="support-faq-title">§3 Support Center Frequently Asked Questions</h2>
+          <p>Answers to the questions most frequently faxed to Desk 77-S. Further questions may be submitted on Form 77-S.</p>
+        </div>
+
+        <div class="sc-faq">
+          <details>
+            <summary>Can I email the Support Center instead?</summary>
+            <p>Email is not an authorized channel under MEHA-1999 Article VII. Customers may print the email and fax it to +358 9 1999 0077 with a completed Form 77-S cover sheet.</p>
+          </details>
+          <details>
+            <summary>My office no longer has a fax machine. What should I do?</summary>
+            <p>Order the FAX-GATEWAY-G3™ Group 3 Compliance Transceiver from the <a href="/marketplace.html">Form 88-B Store</a>. Until delivery, tickets may be sent by registered mail to Bunker 4B, Cage 12.</p>
+          </details>
+          <details>
+            <summary>How do I know my fax was received?</summary>
+            <p>You don't, until you send the Form 77-C confirmation fax (step 08) and receive a ticket number in return. The transmission report proves only that your machine was satisfied.</p>
+          </details>
+          <details>
+            <summary>Can I deliver returns to the bunker in person?</summary>
+            <p>No. Bunker 4B has no public entrance, and the lift requires a brass Level 5 key. Returns must arrive by registered post or armored tape van at Courier Dock C, with an RMA number obtained by fax first.</p>
+          </details>
+          <details>
+            <summary>Does paging the pager start the SLA clock?</summary>
+            <p>For Platinum and Sovereign SEV-1 incidents, yes. The clock pauses if the Form 77-S follow-up fax is not received within 1 hour and resumes on the next Tuesday.</p>
+          </details>
+          <details>
+            <summary>Why was my ticket classified SEV-4 even though production is down?</summary>
+            <p>See the Severity Definitions above. Your proxy is still returning <code>HTTP 200 OK</code>, which by contract means everything is fine.</p>
+          </details>
+        </div>
+
+        <div class="teaser-cta-bar">
+          <p><strong>Faster responses start with the right plan.</strong> Platinum customers get a 15-minute pager SLA and fax replies before the thermal paper fades.</p>
+          <a href="#care-plans" class="btn btn-gold">Compare Care+™ Plans ↑</a>
         </div>
       </div>
     </section>

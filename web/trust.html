@@ -41,6 +41,9 @@
       <nav class="nav-links" aria-label="Primary Navigation">
         <a href="/">Home</a>
         <a href="/trust.html" class="active" aria-current="page">Trust Center</a>
+        <a href="/lms.html">LMS</a>
+        <a href="/docs.html">Docs</a>
+        <a href="/coe.html">CoE</a>
         <a href="/marketplace.html">Hardware Procurement</a>
         <a href="/blog.html">Research (26)</a>
         <a href="/legal.html">Legal</a>
@@ -53,6 +56,9 @@
     <nav class="mobile-subnav" aria-label="Mobile Navigation">
       <a href="/">Home</a>
       <a href="/trust.html" class="active" aria-current="page">Trust Center</a>
+      <a href="/lms.html">LMS</a>
+      <a href="/docs.html">Docs</a>
+      <a href="/coe.html">CoE</a>
       <a href="/marketplace.html">Hardware Store</a>
       <a href="/blog.html">Research (26)</a>
       <a href="/legal.html">Legal</a>
@@ -73,6 +79,7 @@
             </p>
             <div class="subpage-actions">
               <a href="#certifications" class="btn btn-gold">ISO &amp; HIPAA Preparedness Matrix</a>
+              <a href="/compliance.html" class="btn btn-secondary">Compliance Library &amp; SoA</a>
               <a href="/dpia.html" class="btn btn-secondary">214-Page EU GDPR DPIA</a>
               <a href="/support.html" class="btn btn-secondary">Platinum Care &amp; Re-Cert</a>
             </div>
@@ -194,7 +201,7 @@
               <tr>
                 <td><strong>ISO/IEC 27001:2022</strong></td>
                 <td>ISMS &amp; 93 Annex A controls across Rust proxy &amp; KMS</td>
-                <td>Statement of Applicability (SoA) &amp; control evidence drafting</td>
+                <td><a href="/compliance.html#soa">Statement of Applicability (SoA), rev 0.93 draft</a> &amp; control evidence drafting</td>
                 <td><span class="pill pill-warn">IN PREPARATION</span></td>
               </tr>
               <tr>
@@ -378,6 +385,36 @@
                 <td><span class="badge-pass">SHIPPING TODAY</span></td>
               </tr>
               <tr>
+                <td><strong>GSM 03.40 SMS-SUBMIT PDUs</strong></td>
+                <td>ETSI GSM Phase 2 (1995)</td>
+                <td>Payload as an <code>AT+CMGF=0</code> / <code>AT+CMGS</code> modem session of hex PDUs: GSM 03.38 7-bit packing (UCS-2 fallback), concatenation UDH <code>05 00 03</code>, 153 septets per part, at <code>EsotericBridge.asmx?proto=gsm</code> (<code>E-4510</code>)</td>
+                <td><span class="badge-pass">SHIPPING TODAY</span></td>
+              </tr>
+              <tr>
+                <td><strong>NMT-450 Data Call</strong></td>
+                <td>Nordic Mobile Telephone (1981)</td>
+                <td>Payload as DTMF octet triplets over an NMT-450 voice channel (CH 1–180), <code>CONNECT 1200/NMT</code>, CRC-16 and <code>NO CARRIER</code>, at <code>EsotericBridge.asmx?proto=nmt</code> (<code>E-4511</code>)</td>
+                <td><span class="badge-pass">SHIPPING TODAY</span></td>
+              </tr>
+              <tr>
+                <td><strong>X.500 Directory Entry (DAP)</strong></td>
+                <td>ITU-T X.500 / X.520 (1988)</td>
+                <td>Payload as a DER <code>SEQUENCE</code> with RDNSequence <code>C=FI, O, OU, CN</code>, <code>description</code> values within <code>ub-description</code> (1024) in canonical DER <code>SET OF</code> order, and a CRC-16 <code>serialNumber</code>, at <code>EsotericBridge.asmx?proto=x500</code> (<code>E-4509</code>)</td>
+                <td><span class="badge-pass">SHIPPING TODAY</span></td>
+              </tr>
+              <tr>
+                <td><strong>ANSI MUMPS (M) Global Export</strong></td>
+                <td>ANSI X11.1-1995 · VistA / GT.M lineage</td>
+                <td>Payload as a <code>Z*</code> routine writing <code>^MYST(1999,"PAYLOAD",n)</code> nodes (255-char strings) + FileMan-style zero node with count &amp; CRC-16-CCITT; abbreviated commands only, at <code>EsotericBridge.asmx?proto=mumps</code> (<code>E-4508</code>)</td>
+                <td><span class="badge-pass">SHIPPING TODAY</span></td>
+              </tr>
+              <tr>
+                <td><strong>ABAP Compatibility Layer for Visual Basic 6.0</strong></td>
+                <td>SAP R/3 4.6C × Microsoft VB6 (1998)</td>
+                <td>Payload as a CRLF <code>.bas</code> module: <code>Z*</code> namespace, <code>Option Explicit</code>, <code>START_OF_SELECTION</code>, <code>char72</code> internal table, <code>BAPI_TRANSACTION_COMMIT(&lt;n&gt;, &amp;H&lt;CRC16&gt;&amp;)</code> at <code>EsotericBridge.asmx?proto=abap-vb</code> (<code>E-4507</code>)</td>
+                <td><span class="badge-pass">SHIPPING TODAY</span></td>
+              </tr>
+              <tr>
                 <td><strong>SAP RFC / BAPI &amp; ABAP <code>asx:abap</code> XML</strong></td>
                 <td>SAP NetWeaver PI/PO</td>
                 <td><code>CALL TRANSFORMATION ID</code>, <code>BAPI_TRANSACTION_COMMIT</code>, <code>WE60</code> XSD &amp; OData v2 <code>$metadata</code> EDMX</td>
@@ -403,6 +440,88 @@
               </tr>
             </tbody>
           </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- BunkerSign Legacy Root CA (fictional) -->
+    <section id="legacy-ca" class="section alt-bg">
+      <div class="container">
+        <div class="section-head">
+          <h2>BunkerSign™ Legacy Root CA &amp; Short-Key TLS Programme</h2>
+          <p>For integration partners whose hardware security modules were certified before 1999, API MYSTIFIER™ operates the <strong>BunkerSign™ Legacy Root CA</strong> from Cage 12, Kouvola. It issues esoteric TLS certificates with RSA keys <strong>below 1024 bits</strong>, because modern key sizes do not fit on a single Group 3 fax page.</p>
+        </div>
+
+        <div class="legal-callout" style="margin:0 0 24px">
+          <strong>Satire &amp; Safety Notice:</strong> BunkerSign™ is fictional and issues nothing. RSA keys under 1024 bits are factorable with commodity hardware (RSA-768 was publicly factored in 2009) and must never protect real traffic. No real certificate authority is depicted or implied.
+        </div>
+
+        <div class="matrix-wrap">
+          <table class="matrix-table">
+            <thead>
+              <tr>
+                <th>Certificate Class</th>
+                <th>RSA Modulus</th>
+                <th>Private Key Delivery</th>
+                <th>Validity</th>
+                <th class="col-featured">Annual Fee</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Class 0 · Heritage</strong></td>
+                <td>384 bits</td>
+                <td>Read aloud over an NMT-450 voice call (<code>proto=nmt</code>)</td>
+                <td>40 years</td>
+                <td class="col-featured">$999</td>
+              </tr>
+              <tr>
+                <td><strong>Class 1 · Export Grade</strong></td>
+                <td>512 bits</td>
+                <td>Group 3 fax, Fine resolution, one page</td>
+                <td>25 years</td>
+                <td class="col-featured">$1,999</td>
+              </tr>
+              <tr>
+                <td><strong>Class 2 · Enterprise</strong></td>
+                <td>768 bits</td>
+                <td>Registered mail, PEM printed in 12-pt Courier</td>
+                <td>10 years</td>
+                <td class="col-featured">$4,999</td>
+              </tr>
+              <tr>
+                <td><strong>Class 3 · Sovereign</strong></td>
+                <td>1023 bits (one bit short, by design)</td>
+                <td>9-track tape by armored van, plus a courtesy copy by SMS (<code>proto=gsm</code>)</td>
+                <td>5 years</td>
+                <td class="col-featured">$19,999</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="spec-ledger" style="margin-top:32px">
+          <article class="spec-item">
+            <div class="spec-num">K1</div>
+            <div>
+              <h3>Key Ceremony in Bunker 4B</h3>
+              <p>Keys are generated quarterly by three Accreditation Chaplains rolling dice. The root private key is escrowed on microfiche and its fingerprint is published in the <a href="/index.html#xml-databases">native XML database</a>.</p>
+            </div>
+          </article>
+          <article class="spec-item">
+            <div class="spec-num">K2</div>
+            <div>
+              <h3>Directory Publication via X.500</h3>
+              <p>Issued certificates are listed under <code>C=FI, O=API Mystifier ESB99, OU=Legacy Root CA</code> in our X.500 directory (<code>proto=x500</code>). Revocation lists are faxed every second Tuesday.</p>
+            </div>
+          </article>
+          <article class="spec-item">
+            <div class="spec-num">K3</div>
+            <div>
+              <h3>Why Under 1024 Bits?</h3>
+              <p>Partners' 1997 HSMs reject larger moduli with <code>E-2501</code>. The Change Advisory Board weighed security against compatibility and chose the fax machine.</p>
+            </div>
+          </article>
         </div>
       </div>
     </section>
@@ -530,6 +649,7 @@
             <li><a href="#certifications">Certifications &amp; Seals</a></li>
             <li><a href="#controls">Security Controls Inventory</a></li>
             <li><a href="#esoteric-roadmap">Esoteric Protocol Roadmap</a></li>
+            <li><a href="/compliance.html">Compliance Library (SoA &amp; hardware)</a></li>
           </ul>
         </div>
         <div class="footer-col">

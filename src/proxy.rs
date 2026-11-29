@@ -29,8 +29,8 @@ use crate::crypto::{base64_encode, hex_encode_upper, md2, md4, md5};
 use crate::encoding::{decode_cursed_request, encode_cursed_response, resolve_active_mode};
 use crate::esoteric_wire::{
     decode_edifact, decode_hl7_mllp, decode_iso8583, decode_owl2_rdf_xml, decode_sap_idoc,
-    decode_sputnik_nip16, encode_edifact, encode_hl7_mllp, encode_iso8583, encode_owl2_rdf_xml,
-    encode_sap_idoc, encode_sputnik_nip16, EsotericProtocol,
+    decode_abap_vb6, decode_mumps, decode_sputnik_nip16, encode_abap_vb6, encode_mumps, encode_edifact, encode_hl7_mllp,
+    encode_iso8583, encode_owl2_rdf_xml, encode_sap_idoc, encode_sputnik_nip16, EsotericProtocol,
 };
 use crate::pqtls::{validate_edge_pqc_policy, PqTlsStream};
 use crate::protocol::{
@@ -1347,10 +1347,10 @@ fn handle_esoteric_bridge<S: Write>(
                 "E-4501",
                 Vec::new(),
                 &format!(
-                    "Unsupported esoteric protocol '{}'. Supported: edifact, hl7, iso8583.",
+                    "Unsupported esoteric protocol '{}'. Supported: edifact, hl7, iso8583, owl, sap-idoc, sputnik, abap-vb, mumps.",
                     proto_param
                 ),
-                "Specify ?proto=edifact, ?proto=hl7, or ?proto=iso8583.",
+                "Specify ?proto=edifact, hl7, iso8583, owl, sap-idoc, sputnik, abap-vb, or mumps.",
                 None,
                 &[],
             );
@@ -1437,6 +1437,8 @@ fn handle_esoteric_bridge<S: Write>(
                 }
             },
             EsotericProtocol::SputnikNip16 => encode_sputnik_nip16(&val).into_bytes(),
+            EsotericProtocol::AbapVb6 => encode_abap_vb6(&val).into_bytes(),
+            EsotericProtocol::Mumps => encode_mumps(&val).into_bytes(),
         };
 
         let md4_hex = hex_encode_upper(&md4(&wire_bytes));
@@ -1489,6 +1491,20 @@ fn handle_esoteric_bridge<S: Write>(
                 Err(_) => Err((
                     "E-4506",
                     "Sputnik NIP-16 telemetry frame is not valid ASCII/UTF-8.".to_string(),
+                )),
+            },
+            EsotericProtocol::AbapVb6 => match std::str::from_utf8(&req.body) {
+                Ok(s) => decode_abap_vb6(s),
+                Err(_) => Err((
+                    "E-4507",
+                    "ABAP-VB6 module is not valid ANSI/ASCII text.".to_string(),
+                )),
+            },
+            EsotericProtocol::Mumps => match std::str::from_utf8(&req.body) {
+                Ok(s) => decode_mumps(s),
+                Err(_) => Err((
+                    "E-4508",
+                    "MUMPS routine is not valid ASCII text.".to_string(),
                 )),
             },
         };

@@ -11,6 +11,9 @@
 //   - ANY  /api/*                                     -> Rejects direct REST access with opaque Trace ID (E-1003)
 
 import crypto from "node:crypto";
+import { rsEncode, rsDecode, lzwCompress, lzwDecompress, afskModulate, afskDemodulate, ac3Frame, ac3Unframe, painfulStackEncode, painfulStackDecode } from "../lib/wire_codecs.mjs";
+import { runLegacyMiddleware, LEGACY_SAMPLES } from "../lib/legacy_middleware.mjs";
+import { FORMATS as DATE_FORMATS, transcodeJson, untranscodeJson, y2kRollover } from "../lib/esoteric_dates.mjs";
 
 const SECRET = process.env.MYSTIFIER_HMAC_SECRET || "ENTERPRISE-1999-DO-NOT-ROTATE-EVER";
 const VARIAATTORI_UPSTREAM = process.env.VARIAATTORI_UPSTREAM || "http://mkvl.mf.variaattori.fi";
@@ -580,6 +583,35 @@ const CATALOG = {
   "E-4504": ["W3C-OWL2-WEB3", "Semantic Web 3.0 OWL 2 DL Ontology Or Restriction Violation", "Bind xmlns:owl=\"http://www.w3.org/2002/07/owl#\", declare <owl:Ontology> and <owl:Restriction>, and avoid blockchain impostors."],
   "E-4505": ["SAP-R3-IDOC", "SAP R/3 EDI_DC40 (524B) Or EDI_DD40 (1,063B) Fixed-Width SDATA Fracture", "Right-pad EDI_DC40 to exact 524 bytes and every EDI_DD40 Z1MYST_FIELD record to exact 1,063 bytes (63B header + 1,000B SDATA)."],
   "E-4506": ["SPUTNIK-NIP16", "Soviet NIP-16 Groundstation Telemetry Or Sputnik-1 20.005 MHz Pulse-Frame Collapse", "Send PS1-NIP16|20.005MHz|40.002MHz|ORBIT:1957|BEEP:0.3s-0.3s-0.3s|TELEM:<HEX>|CRC16:<4HEX>|END:OKB1."],
+  "E-4507": ["ABAP-VB6-COMPAT", "ABAP Compatibility Layer For Visual Basic 6.0 Module Or LUW Commit Violation", "Send Attribute VB_Name = \"ZMYST_ABAP_COMPAT\", Option Explicit, Public Sub START_OF_SELECTION() with gt_payload(i) = \"<char72>\" lines and Call BAPI_TRANSACTION_COMMIT(<n>, &H<CRC16>&), all CRLF."],
+  "E-4508": ["MUMPS-M-GLOBALS", "ANSI MUMPS Routine Or ^MYST Global Zero-Node Violation", "Send a Z-namespace routine (max 8 chars), every line starting with one space, abbreviated commands (S, K, Q), ^MYST(1999,\"PAYLOAD\",0)=\"MYST PAYLOAD^1999.4^<n>^<CRC16>\", nodes 1..n of <= 255 chars, and a final Q."],
+  "E-4509": ["X500-DIRECTORY", "X.500 Directory Entry DER, Distinguished Name Or Attribute Bound Violation", "Send -----BEGIN X.500 DIRECTORY ENTRY----- with a DN: line, base64 DER of { RDNSequence C/O/OU/CN, description values <= 1024 chars in DER SET OF order, serialNumber = CRC-16 }."],
+  "E-4510": ["GSM-03.40-SMS", "GSM 03.40 SMS-SUBMIT PDU, 7-Bit Packing Or Concatenation Header Violation", "Send AT+CMGF=0, then per part AT+CMGS=<TPDU octets>, the hex PDU and Ctrl-Z; GSM 03.38 7-bit (or UCS-2), 8-bit concatenation UDH 05 00 03 <ref> <total> <seq>."],
+  "E-4511": ["NMT-450", "NMT-450 DTMF Data Call Channel, Frame Or Carrier Violation", "Dial on an NMT-450 channel 1..180, CONNECT 1200/NMT, send DTMF frames of 3-digit octets separated by *, end with #, CRC:<4HEX>, NO CARRIER."],
+  "E-4512": ["ESOTERIC-DATES", "Esoteric Date Format, Calendar Range Or Y2K Remediation Violation", "Send ISO 8601 dates in JSON and pick format= julian, jdn, mjd, lilian, yyddd, cyyddd, yyyyddd, yymmdd, mmddyy, ddmmyy, excel1900, excel1904, unix32, vms, comp3, ebcdic-zoned, roman or french-republican. Two-digit years always mean 19xx."],
+  "E-4513": ["REED-SOLOMON", "Reed-Solomon RS(255,223) Codeword Uncorrectable Or Container Header Violation", "Send the RS255 container: magic RS255, uint32 BE length, then codewords of <= 223 data + 32 parity bytes over GF(2^8)/0x11D. At most 16 corrupted bytes per codeword are forgiven."],
+  "E-4514": ["LZW-COMPRESS", "Unix compress(1) .Z LZW Stream Or Decompression Bomb Guard Violation", "Send magic 1F 9D, block mode 0x90, 9..16-bit codes with CLEAR 256; output is capped at 8 MiB."],
+  "E-4515": ["PCM-AFSK-ULAW", "Bell 202 AFSK G.711 mu-law PCM Carrier, Framing Or Payload Size Violation", "Send RIFF/WAVE, format tag 7 (mu-law), mono, 8000 Hz, 1200 baud mark 1200 Hz / space 2200 Hz, 8N1 framing, <= 4096 payload bytes. Optional nr=dolby-b adds an unofficial Dolby-B-style emulation chunk 'nrsy'."],
+  "E-4516": ["AC3-SYNCFRAME", "AC-3-Style Sync Frame Syncword 0x0B77, CRC1/CRC2 Or Sequence Violation", "Send 128-byte frames: 0x0B77, CRC1 (poly 0x8005) over bytes 4..79, fscod/bsid 00 40, uint16 sequence, length <= 115, flags, payload, CRC2 over bytes 80..125. Not real AC-3 audio and not licensed."],
+  "E-4517": ["PAINFUL-STACK", "Painful Wire Stack (LZW, Reed-Solomon, AC-3 Frames, AFSK mu-law WAV) Collapse", "Decode the stack in reverse order: demodulate the WAV, unframe AC-3 syncframes, correct Reed-Solomon codewords, then uncompress LZW."],
+  "E-4701": ["LEGACY-MIDDLEWARE", "Legacy Middleware Script Exceeds 8 KiB Or 200 Lines", "Keep VBScript, ABAP and CFML middleware under 8 KiB and 200 lines; split policies with a CAB ticket."],
+  "E-4702": ["LEGACY-MIDDLEWARE", "Legacy Middleware Syntax Or Compile Error", "Fix the statement on the reported line; ABAP statements end with a period, VBScript blocks need End If/Next, CFML tags must close."],
+  "E-4703": ["LEGACY-MIDDLEWARE", "Undeclared Or Undefined Variable", "Declare with Dim (Option Explicit), DATA (ABAP) or cfset before use."],
+  "E-4704": ["LEGACY-MIDDLEWARE", "Interpreter Step Budget Exhausted", "Middleware may evaluate at most 10,000 steps per request; remove unbounded loops."],
+  "E-4705": ["LEGACY-MIDDLEWARE", "Response Header Refused", "Header names must match X-[A-Za-z0-9-]{1,60}; at most 16 headers per policy."],
+  "E-4706": ["LEGACY-MIDDLEWARE", "Legacy Runtime Error (Type Mismatch, Overflow, Division By Zero)", "Use On Error Resume Next (VBScript), check sy-subrc (ABAP) or guard with cfif (CFML)."],
+  "E-4707": ["LEGACY-MIDDLEWARE", "Unknown Function, Object, Member Or Class", "Use the documented built-ins; COM objects, BAPIs and CFX tags are not installed."],
+  "E-4708": ["LEGACY-MIDDLEWARE", "Statement Outside The Supported Legacy Subset", "Set, arrays, SELECT, string templates, cfquery and list loops require a CAB ticket."],
+  "E-4709": ["LEGACY-MIDDLEWARE", "Path Rewrite Refused", "Redirect targets must start with /, contain printable ASCII without spaces and be at most 256 characters."],
+  "E-4710": ["VBSCRIPT-ASP", "Request Rejected By Classic ASP Middleware", "Satisfy the policy: no unhandled Err.Raise and no Response.Status >= 400."],
+  "E-4720": ["ABAP-46C", "Request Rejected By ABAP Middleware (MESSAGE TYPE E)", "Satisfy the policy or ask Basis to transport a relaxed version to client 800."],
+  "E-4730": ["COLDFUSION-CFML", "Request Rejected By ColdFusion Middleware (cfthrow)", "Satisfy the Application.cfm policy or route through the Allaire Spectra portal."],
+  "E-4799": ["LEGACY-MIDDLEWARE", "Legacy Interpreter Internal Fault", "This should never happen; please fax the Trace ID."],
+  "E-4601": ["PERL-PECL", "Perl Middleware Script Structure Or Syntax Violation", "Start with #!/usr/bin/perl, declare use strict;, keep one statement per line ending in ';', and end the script with 1;."],
+  "E-4602": ["PERL-PECL", "Global Symbol Requires Explicit Package Name (use strict vars)", "Declare every scalar with my $name = ...; before using it."],
+  "E-4603": ["PERL-PECL", "PCRE Backtracking Disabled By Change Advisory Board", "Use literal s/old/new/ and tr/a-z/A-Z/ only; regex metacharacters and escapes require CAB ticket PCRE-1999."],
+  "E-4604": ["PERL-PECL", "PECL Extension Not Loaded Into The PHP Host Interpreter", "Add use PECL::perl; (pecl install perl) and only load approved extensions: perl, apcu, xdebug, mailparse."],
+  "E-4605": ["PERL-PECL", "Request Rejected By Perl Middleware die()", "Satisfy the middleware predicate or ask the Change Advisory Board to comment out the die line."],
   "E-5001": ["SOAP-XML", "XML Prolog, DTD Ritual, Or 12-Namespace Non-Conformity", "Include <?xml version=\"1.0\"?>, <!DOCTYPE ... &corp;>, all 12 custom namespaces, WS-Addressing, ebXML 2.0, ESB RoutingSlip, Governance, Legacy, Audit, and RedundantAck."],
   "E-5002": ["SOAP-XML", "Alphabetical Or Non-Reverse Envelope Attribute Ordering", "Sort all 12 xmlns:* attributes on <soapenv:Envelope> strictly Z-to-A."],
   "E-5003": ["WS-SECURITY", "WS-Security Timestamp, Nonce Replay, Or Principal Fault", "Provide fresh Base64 wsse:Nonce, strict .000Z timestamps, and soapenv:mustUnderstand=\"1\"."],
@@ -603,6 +635,9 @@ const WARNINGS = {
   "W-250": "Post-Quantum Lattice Shield Confirmed (Safe from 2040 quantum computers; still tunneling 1989 MD2 inside!).",
   "W-303": "Asymmetric Wire Endianness Flip: Request UTF-16LE -> Response UTF-16BE.",
   "W-409": "Approaching Unspecified Random Session Expiration.",
+  "W-460": "Perl 5.005_03 middleware executed inside PHP 4.4.9 through the PECL perl extension (double interpreter overhead certified).",
+  "W-470": "Request middleware executed by a legacy runtime (VBScript/ASP 3.0, ABAP 4.6C or ColdFusion 4.5); vendor support ended last millennium.",
+  "W-2000": "Two-digit years in this payload are interpreted as 19xx. Y2K remediation was descoped by the Change Advisory Board.",
   "W-450": "Esoteric Mainframe Wire Format Certified (UN/EDIFACT D.96A, HL7 v2.3 MLLP, ISO 8583, W3C OWL 2 Web 3.0, or SAP R/3 1,063B IDoc).",
   "W-512": "Acceptable Cryptographic Obsolescence Confirmed (MD2/MD4/MD5/SHA-1).",
   "W-650": "Sudoku Aptitude Provisionally Acknowledged for this single call.",
@@ -1374,6 +1409,995 @@ export function decodeSputnikNip16(input) {
   }
 }
 
+// ABAP Compatibility Layer for Visual Basic 6.0 (E-4507): JSON as an ABAP-style VB6 .bas module.
+const ABAP_VB_LINE_WIDTH = 72;
+const ABAP_VB_MODULE = "ZMYST_ABAP_COMPAT";
+
+function jsonAsciiOnly(json) {
+  return json.replace(/[^\x00-\x7f]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+}
+
+export function encodeAbapVb6(val) {
+  const json = jsonAsciiOnly(JSON.stringify(val));
+  const chunks = [];
+  for (let i = 0; i < json.length; i += ABAP_VB_LINE_WIDTH) chunks.push(json.slice(i, i + ABAP_VB_LINE_WIDTH));
+  const n = chunks.length;
+  const crc = crc16Ccitt(Buffer.from(json, "ascii")).toString(16).toUpperCase().padStart(4, "0");
+  const lines = [
+    `Attribute VB_Name = "${ABAP_VB_MODULE}"`,
+    "' *&---------------------------------------------------------------------*",
+    `' *& Report  ${ABAP_VB_MODULE}  (ABAP 4.6C compatibility layer for VB6)`,
+    "' *&---------------------------------------------------------------------*",
+    "Option Explicit",
+    "Option Base 0",
+    "",
+    `Private gt_payload(0 To ${n - 1}) As String  ' DATA gt_payload TYPE STANDARD TABLE OF char72.`,
+    "Private sy_subrc As Integer              ' sy-subrc",
+    "",
+    "Public Sub START_OF_SELECTION()",
+    ...chunks.map((c, i) => `    gt_payload(${i}) = "${c.replace(/"/g, '""')}"`),
+    `    Call BAPI_TRANSACTION_COMMIT(${n}, &H${crc}&)`,
+    '    If sy_subrc <> 0 Then Err.Raise vbObjectError + 4507, "ZMYST", "MESSAGE e001(zmyst)."',
+    "End Sub",
+  ];
+  return lines.join("\r\n") + "\r\n";
+}
+
+export function decodeAbapVb6(input) {
+  const s = String(input || "");
+  const err = (m) => ({ err: ["E-4507", m] });
+  if (!s.includes("\r\n") || s.replace(/\r\n/g, "").includes("\n")) {
+    return err("VB6 .bas modules require CRLF line endings (bare LF detected).");
+  }
+  if (/[^\x00-\x7f]/.test(s)) {
+    return err("VB6 module contains non-ANSI bytes; escape them as \\uXXXX inside the JSON.");
+  }
+  const lines = s.replace(/(\r\n)+$/, "").split("\r\n");
+  const m = /^Attribute VB_Name = "(.*)"$/.exec(lines[0] || "");
+  if (!m) return err('First line must be \'Attribute VB_Name = "Z..."\'.');
+  const name = m[1];
+  if (!/^[ZY]/.test(name) || name.length > 30) {
+    return err(`Module '${name}' is outside the ABAP customer namespace (must start with Z or Y, max 30 chars).`);
+  }
+  if (!lines.some((l) => l.trim() === "Option Explicit")) {
+    return err("Missing 'Option Explicit' (implicit Variants violate ABAP strict typing).");
+  }
+  const start = lines.findIndex((l) => l.trim() === "Public Sub START_OF_SELECTION()");
+  if (start < 0) return err("Missing 'Public Sub START_OF_SELECTION()' event block.");
+  const endRel = lines.slice(start).findIndex((l) => l.trim() === "End Sub");
+  if (endRel < 0) return err("START_OF_SELECTION is not closed with 'End Sub'.");
+  const end = start + endRel;
+
+  let payload = "";
+  let count = 0;
+  let commit = null;
+  for (const line of lines.slice(start + 1, end)) {
+    const t = line.trim();
+    if (t.startsWith("gt_payload(")) {
+      if (commit) return err("APPEND to gt_payload after BAPI_TRANSACTION_COMMIT.");
+      const rest = t.slice("gt_payload(".length);
+      const sep = rest.indexOf(") = ");
+      if (sep < 0) return err(`Malformed payload line '${t}'.`);
+      const idx = rest.slice(0, sep);
+      const lit = rest.slice(sep + 4);
+      if (!/^\d+$/.test(idx) || Number(idx) !== count) {
+        return err(`gt_payload index ${idx} out of sequence (expected ${count}).`);
+      }
+      if (lit.length < 2 || !lit.startsWith('"') || !lit.endsWith('"')) {
+        return err(`Payload line ${count} is not a VB string literal.`);
+      }
+      const inner = lit.slice(1, -1);
+      if (inner.replace(/""/g, "").includes('"')) return err(`Unescaped quote in payload line ${count} (use "").`);
+      const chunk = inner.replace(/""/g, '"');
+      if (chunk.length > ABAP_VB_LINE_WIDTH) {
+        return err(`Payload line ${count} is ${chunk.length} chars; char72 allows ${ABAP_VB_LINE_WIDTH}.`);
+      }
+      payload += chunk;
+      count += 1;
+    } else if (t.startsWith("Call BAPI_TRANSACTION_COMMIT(")) {
+      const args = t.slice("Call BAPI_TRANSACTION_COMMIT(".length);
+      if (!args.endsWith(")")) return err("Malformed BAPI_TRANSACTION_COMMIT call.");
+      const parts = args.slice(0, -1).split(", &H");
+      if (parts.length !== 2) return err("BAPI_TRANSACTION_COMMIT needs (<lines>, &H<CRC16>&).");
+      if (!parts[1].endsWith("&")) return err("CRC literal must carry the VB Long suffix '&' (&HFFFF alone is -1).");
+      const crcHex = parts[1].slice(0, -1);
+      if (!/^\d+$/.test(parts[0])) return err(`Bad line count '${parts[0]}'.`);
+      if (!/^[0-9A-Fa-f]{1,4}$/.test(crcHex)) return err(`Bad CRC-16 literal '${crcHex}'.`);
+      commit = { n: Number(parts[0]), crc: parseInt(crcHex, 16) };
+    }
+  }
+  if (!commit) return err("Missing BAPI_TRANSACTION_COMMIT (LUW never committed).");
+  if (count === 0) return err("Internal table gt_payload is empty (sy-subrc = 4).");
+  if (commit.n !== count) return err(`BAPI_TRANSACTION_COMMIT declares ${commit.n} lines but gt_payload has ${count}.`);
+  const decl = `Private gt_payload(0 To ${count - 1}) As String`;
+  if (!lines.some((l) => l.startsWith(decl))) return err(`Missing or wrong declaration '${decl}'.`);
+  const actual = crc16Ccitt(Buffer.from(payload, "ascii"));
+  if (actual !== commit.crc) {
+    const h = (x) => x.toString(16).toUpperCase().padStart(4, "0");
+    return err(`CRC-16-CCITT mismatch: declared ${h(commit.crc)}, actual ${h(actual)} (transport request corrupted).`);
+  }
+  try {
+    return { value: JSON.parse(payload) };
+  } catch (e) {
+    return err(`gt_payload JSON invalid: ${e.message}`);
+  }
+}
+
+// ANSI MUMPS (M) global export (E-4508): JSON stored as ^MYST(1999,"PAYLOAD",n) nodes.
+const MUMPS_CHUNK = 200;
+const MUMPS_ROUTINE = "ZMYSTGBL";
+
+export function encodeMumps(val) {
+  const json = jsonAsciiOnly(JSON.stringify(val));
+  const chunks = [];
+  for (let i = 0; i < json.length; i += MUMPS_CHUNK) chunks.push(json.slice(i, i + MUMPS_CHUNK));
+  const crc = crc16Ccitt(Buffer.from(json, "ascii")).toString(16).toUpperCase().padStart(4, "0");
+  const q = (v) => `"${v.replace(/"/g, '""')}"`;
+  return [
+    `${MUMPS_ROUTINE} ;API MYSTIFIER/ESB99;GLOBAL PAYLOAD EXPORT;;1999.4;ANSI X11.1-1995`,
+    " ;;Z namespace = site-specific. Do not distribute via KIDS.",
+    ' K ^MYST(1999,"PAYLOAD")',
+    ` S ^MYST(1999,"PAYLOAD",0)=${q(`MYST PAYLOAD^1999.4^${chunks.length}^${crc}`)}`,
+    ...chunks.map((c, i) => ` S ^MYST(1999,"PAYLOAD",${i + 1})=${q(c)}`),
+    " Q",
+    "",
+  ].join("\n");
+}
+
+export function decodeMumps(input) {
+  const err = (m) => ({ err: ["E-4508", m] });
+  const s = String(input || "").replace(/\r\n/g, "\n");
+  if (/[^\x00-\x7f]/.test(s)) return err("MUMPS routine contains non-ASCII bytes; escape them as \\uXXXX inside the JSON.");
+  const lines = s.replace(/\n+$/, "").split("\n");
+  const head = /^([%A-Z][A-Z0-9]*)( |$)/.exec(lines[0] || "");
+  if (!head) return err("Line 1 must start with an uppercase routine label.");
+  if (!head[1].startsWith("Z") || head[1].length > 8) {
+    return err(`Routine '${head[1]}' must be in the site-local Z namespace and at most 8 characters.`);
+  }
+  if (lines[lines.length - 1] !== " Q") return err("Routine must end with ' Q' (falls off the end into the next routine).");
+  let zero = null;
+  const nodes = [];
+  for (let n = 1; n < lines.length; n++) {
+    const line = lines[n];
+    if (!/^ [^ \t]/.test(line)) return err(`Line ${n + 1}: every line after the label must start with exactly one space (linestart).`);
+    const body = line.slice(1);
+    if (body.startsWith(";")) continue;
+    const word = /^([A-Za-z]+)/.exec(body)?.[1] || "";
+    if (word.length > 1) return err(`Line ${n + 1}: command '${word}' must be abbreviated (S, K, Q). Nobody types SET.`);
+    if (body === "Q") continue;
+    if (body.startsWith('K ^MYST(1999,"PAYLOAD")')) continue;
+    const m = /^S \^MYST\(1999,"PAYLOAD",(\d+)\)="((?:[^"]|"")*)"$/.exec(body);
+    if (!m) return err(`Line ${n + 1}: expected S ^MYST(1999,"PAYLOAD",n)="...".`);
+    const value = m[2].replace(/""/g, '"');
+    if (value.length > 255) return err(`Line ${n + 1}: string of ${value.length} chars exceeds the 255-character M string limit.`);
+    const sub = Number(m[1]);
+    if (sub === 0) {
+      zero = value;
+    } else {
+      if (sub !== nodes.length + 1) return err(`Line ${n + 1}: node ${sub} out of $ORDER sequence (expected ${nodes.length + 1}).`);
+      nodes.push(value);
+    }
+  }
+  if (zero === null) return err('Missing zero node ^MYST(1999,"PAYLOAD",0).');
+  const zp = zero.split("^");
+  if (zp.length !== 4 || zp[0] !== "MYST PAYLOAD" || !/^\d+$/.test(zp[2]) || !/^[0-9A-F]{4}$/.test(zp[3])) {
+    return err(`Zero node '${zero}' is not "MYST PAYLOAD^<version>^<count>^<CRC16>".`);
+  }
+  if (Number(zp[2]) !== nodes.length) return err(`Zero node declares ${zp[2]} nodes but the global has ${nodes.length}.`);
+  if (nodes.length === 0) return err("Global ^MYST(1999,\"PAYLOAD\") has no data nodes ($DATA=1).");
+  const payload = nodes.join("");
+  const actual = crc16Ccitt(Buffer.from(payload, "ascii")).toString(16).toUpperCase().padStart(4, "0");
+  if (actual !== zp[3]) return err(`CRC-16-CCITT mismatch: zero node says ${zp[3]}, global holds ${actual} (journal corruption).`);
+  try {
+    return { value: JSON.parse(payload) };
+  } catch (e) {
+    return err(`^MYST payload JSON invalid: ${e.message}`);
+  }
+}
+
+// ============================================================================
+// X.500 Directory Entry (DER) (E-4509)
+// ============================================================================
+const X500_OID = { C: "2.5.4.6", O: "2.5.4.10", OU: "2.5.4.11", CN: "2.5.4.3", serialNumber: "2.5.4.5", description: "2.5.4.13" };
+const X500_UB_DESCRIPTION = 1024;
+const X500_CHUNK = 1000; // leaves room for the "NNNN " sequence prefix
+
+function derLen(n) {
+  if (n < 0x80) return Buffer.from([n]);
+  const bytes = [];
+  for (let v = n; v > 0; v >>= 8) bytes.unshift(v & 0xff);
+  return Buffer.from([0x80 | bytes.length, ...bytes]);
+}
+function derTlv(tag, content) {
+  return Buffer.concat([Buffer.from([tag]), derLen(content.length), content]);
+}
+function derOid(oid) {
+  const parts = oid.split(".").map(Number);
+  const out = [40 * parts[0] + parts[1]];
+  for (const p of parts.slice(2)) {
+    const stack = [p & 0x7f];
+    for (let v = p >> 7; v > 0; v >>= 7) stack.unshift(0x80 | (v & 0x7f));
+    out.push(...stack);
+  }
+  return derTlv(0x06, Buffer.from(out));
+}
+function derSetOf(items) {
+  // DER: SET OF elements sorted by their encodings (shorter padded with zeros)
+  const sorted = [...items].sort((a, b) => {
+    const n = Math.max(a.length, b.length);
+    for (let i = 0; i < n; i++) {
+      const x = a[i] ?? 0, y = b[i] ?? 0;
+      if (x !== y) return x - y;
+    }
+    return 0;
+  });
+  return derTlv(0x31, Buffer.concat(sorted));
+}
+const derSeq = (...items) => derTlv(0x30, Buffer.concat(items));
+const derAva = (type, tag, value) => derSeq(derOid(X500_OID[type]), derTlv(tag, Buffer.from(value, "utf8")));
+
+export function encodeX500(val) {
+  const json = JSON.stringify(val);
+  const crc = crc16Ccitt(Buffer.from(json, "utf8")).toString(16).toUpperCase().padStart(4, "0");
+  const chars = [...json];
+  const chunks = [];
+  for (let i = 0; i < chars.length; i += X500_CHUNK) chunks.push(chars.slice(i, i + X500_CHUNK).join(""));
+  const rdn = [
+    ["C", 0x13, "FI"],
+    ["O", 0x0c, "API Mystifier ESB99"],
+    ["OU", 0x0c, "Middleware Directory"],
+    ["CN", 0x0c, `Payload ${crc}`],
+  ];
+  const name = derSeq(...rdn.map(([t, tag, v]) => derSetOf([derAva(t, tag, v)])));
+  const attrs = derSeq(
+    derSeq(derOid(X500_OID.serialNumber), derSetOf([derTlv(0x13, Buffer.from(crc, "ascii"))])),
+    derSeq(
+      derOid(X500_OID.description),
+      derSetOf(chunks.map((c, i) => derTlv(0x0c, Buffer.from(`${String(i + 1).padStart(4, "0")} ${c}`, "utf8"))))
+    )
+  );
+  const der = derSeq(name, attrs);
+  const b64 = der.toString("base64").match(/.{1,64}/g).join("\n");
+  const dn = `CN=Payload ${crc}, OU=Middleware Directory, O=API Mystifier ESB99, C=FI`;
+  return `-----BEGIN X.500 DIRECTORY ENTRY-----\nDN: ${dn}\n\n${b64}\n-----END X.500 DIRECTORY ENTRY-----\n`;
+}
+
+function derRead(buf, pos, expectTag, what) {
+  if (pos + 2 > buf.length) throw `truncated ${what}`;
+  const tag = buf[pos];
+  if (expectTag !== undefined && tag !== expectTag) throw `${what}: expected tag 0x${expectTag.toString(16)}, got 0x${tag.toString(16)}`;
+  let len = buf[pos + 1];
+  let hdr = 2;
+  if (len & 0x80) {
+    const n = len & 0x7f;
+    if (n === 0 || n > 3) throw `${what}: unsupported length form`;
+    len = 0;
+    for (let i = 0; i < n; i++) len = (len << 8) | buf[pos + 2 + i];
+    hdr += n;
+    if (len < 0x80 || (n > 1 && buf[pos + 2] === 0)) throw `${what}: non-minimal DER length encoding`;
+  }
+  const end = pos + hdr + len;
+  if (end > buf.length) throw `${what}: length overruns buffer`;
+  return { tag, start: pos + hdr, end, raw: buf.subarray(pos, end), content: buf.subarray(pos + hdr, end) };
+}
+function derParseChildren(buf, start, end, what) {
+  const out = [];
+  for (let p = start; p < end; ) {
+    const c = derRead(buf, p, undefined, what);
+    if (c.end > end) throw `${what}: child overruns parent`;
+    out.push(c);
+    p = c.end;
+  }
+  return out;
+}
+function derOidString(content) {
+  const parts = [Math.floor(content[0] / 40), content[0] % 40];
+  let v = 0;
+  for (const b of content.subarray(1)) {
+    v = (v << 7) | (b & 0x7f);
+    if (!(b & 0x80)) { parts.push(v); v = 0; }
+  }
+  return parts.join(".");
+}
+function derIsSorted(buf, children) {
+  for (let i = 1; i < children.length; i++) {
+    const a = children[i - 1].raw, b = children[i].raw;
+    const n = Math.max(a.length, b.length);
+    for (let k = 0; k < n; k++) {
+      const x = a[k] ?? 0, y = b[k] ?? 0;
+      if (x < y) break;
+      if (x > y) return false;
+    }
+  }
+  return true;
+}
+
+export function decodeX500(input) {
+  const err = (m) => ({ err: ["E-4509", m] });
+  const s = String(input || "").replace(/\r\n/g, "\n").trim();
+  const m = /^-----BEGIN X\.500 DIRECTORY ENTRY-----\nDN: ([^\n]*)\n\n([A-Za-z0-9+/=\n]+)\n-----END X\.500 DIRECTORY ENTRY-----$/.exec(s);
+  if (!m) return err("Missing -----BEGIN/END X.500 DIRECTORY ENTRY----- armour, DN: line or blank separator.");
+  const der = Buffer.from(m[2].replace(/\n/g, ""), "base64");
+  try {
+    const top = derRead(der, 0, 0x30, "DirectoryEntry");
+    if (top.end !== der.length) throw "trailing bytes after DirectoryEntry";
+    const [nameEl, attrsEl, ...extra] = derParseChildren(der, top.start, top.end, "DirectoryEntry");
+    if (!nameEl || !attrsEl || extra.length) throw "DirectoryEntry must be SEQUENCE { Name, Attributes }";
+    if (nameEl.tag !== 0x30 || attrsEl.tag !== 0x30) throw "Name and Attributes must be SEQUENCEs";
+    const rdns = {};
+    const order = [];
+    for (const set of derParseChildren(der, nameEl.start, nameEl.end, "RDNSequence")) {
+      if (set.tag !== 0x31) throw "RelativeDistinguishedName must be a SET";
+      const avas = derParseChildren(der, set.start, set.end, "RDN");
+      if (avas.length !== 1) throw "multi-valued RDNs are not approved by the Directory Management Domain";
+      const [oidEl, valEl] = derParseChildren(der, avas[0].start, avas[0].end, "AttributeTypeAndValue");
+      if (!oidEl || oidEl.tag !== 0x06 || !valEl) throw "AttributeTypeAndValue must be { OID, value }";
+      const type = Object.keys(X500_OID).find((k) => X500_OID[k] === derOidString(oidEl.content));
+      if (!type || !["C", "O", "OU", "CN"].includes(type)) throw `unexpected RDN attribute ${derOidString(oidEl.content)}`;
+      if (type === "C" && (valEl.tag !== 0x13 || !/^[A-Z]{2}$/.test(valEl.content.toString("ascii")))) {
+        throw "countryName must be a 2-letter PrintableString (X.520 ub-country-code)";
+      }
+      rdns[type] = valEl.content.toString("utf8");
+      order.push(type);
+    }
+    if (order.join(",") !== "C,O,OU,CN") throw `RDNSequence must be C, O, OU, CN (got ${order.join(", ")})`;
+    const dn = `CN=${rdns.CN}, OU=${rdns.OU}, O=${rdns.O}, C=${rdns.C}`;
+    if (m[1] !== dn) throw `DN: line '${m[1]}' does not match the encoded name '${dn}'`;
+    let serial = null;
+    let chunks = null;
+    for (const attr of derParseChildren(der, attrsEl.start, attrsEl.end, "Attributes")) {
+      const [oidEl, setEl] = derParseChildren(der, attr.start, attr.end, "Attribute");
+      if (!oidEl || oidEl.tag !== 0x06 || !setEl || setEl.tag !== 0x31) throw "Attribute must be { OID, SET OF value }";
+      const values = derParseChildren(der, setEl.start, setEl.end, "AttributeValues");
+      if (!derIsSorted(der, values)) throw "SET OF values are not in DER canonical order";
+      const oid = derOidString(oidEl.content);
+      if (oid === X500_OID.serialNumber) {
+        serial = values[0]?.content.toString("ascii");
+      } else if (oid === X500_OID.description) {
+        chunks = values.map((v) => {
+          if (v.tag !== 0x0c) throw "description values must be UTF8String";
+          const t = v.content.toString("utf8");
+          if ([...t].length > X500_UB_DESCRIPTION) throw `description value exceeds ub-description (${X500_UB_DESCRIPTION})`;
+          const mm = /^(\d{4}) ([\s\S]*)$/.exec(t);
+          if (!mm) throw "description value lacks the NNNN sequence prefix";
+          return [Number(mm[1]), mm[2]];
+        });
+      } else {
+        throw `unexpected attribute ${oid}`;
+      }
+    }
+    if (!serial || !chunks || !chunks.length) throw "entry needs serialNumber and description attributes";
+    chunks.sort((a, b) => a[0] - b[0]);
+    chunks.forEach(([n], i) => { if (n !== i + 1) throw `description sequence gap at ${i + 1}`; });
+    const json = chunks.map(([, t]) => t).join("");
+    const crc = crc16Ccitt(Buffer.from(json, "utf8")).toString(16).toUpperCase().padStart(4, "0");
+    if (serial !== crc || rdns.CN !== `Payload ${crc}`) throw `serialNumber/CN CRC-16 ${serial} does not match payload ${crc}`;
+    return { value: JSON.parse(json) };
+  } catch (e) {
+    return err(typeof e === "string" ? e : `X.500 entry invalid: ${e.message}`);
+  }
+}
+
+// ============================================================================
+// GSM 03.40 SMS-SUBMIT PDUs over an AT modem session (E-4510)
+// ============================================================================
+const GSM7_BASIC =
+  "@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞ\x1bÆæßÉ !\"#¤%&'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà";
+const GSM7_EXT = { "\f": 0x0a, "^": 0x14, "{": 0x28, "}": 0x29, "\\": 0x2f, "[": 0x3c, "~": 0x3d, "]": 0x3e, "|": 0x40, "€": 0x65 };
+const GSM_DA = "19990"; // API Mystifier SMS gateway short code
+const GSM_EXT_REV = Object.fromEntries(Object.entries(GSM7_EXT).map(([k, v]) => [v, k]));
+
+function gsm7Septets(text) {
+  // returns array of "units" (each unit = 1 or 2 septets, never split across parts) or null
+  const units = [];
+  for (const ch of text) {
+    const i = GSM7_BASIC.indexOf(ch);
+    if (i >= 0 && ch !== "\x1b") units.push([i]);
+    else if (ch in GSM7_EXT) units.push([0x1b, GSM7_EXT[ch]]);
+    else return null;
+  }
+  return units;
+}
+
+function packSeptets(septets, bitOffset) {
+  const out = new Uint8Array(Math.ceil((bitOffset + septets.length * 7) / 8) - Math.floor(bitOffset / 8));
+  septets.forEach((v, i) => {
+    for (let b = 0; b < 7; b++) {
+      if ((v >> b) & 1) {
+        const bit = bitOffset + i * 7 + b - Math.floor(bitOffset / 8) * 8;
+        out[bit >> 3] |= 1 << (bit & 7);
+      }
+    }
+  });
+  return out;
+}
+
+function unpackSeptets(bytes, count, bitOffset) {
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    let v = 0;
+    for (let b = 0; b < 7; b++) {
+      const bit = bitOffset + i * 7 + b;
+      if (bit >> 3 >= bytes.length) throw "user data shorter than UDL";
+      if ((bytes[bit >> 3] >> (bit & 7)) & 1) v |= 1 << b;
+    }
+    out.push(v);
+  }
+  return out;
+}
+
+function semiOctets(digits) {
+  const d = digits.length % 2 ? digits + "F" : digits;
+  let out = "";
+  for (let i = 0; i < d.length; i += 2) out += d[i + 1] + d[i];
+  return out;
+}
+
+export function encodeGsmSms(val) {
+  const text = JSON.stringify(val);
+  const units = gsm7Septets(text);
+  const ucs2 = units === null;
+  const parts = [];
+  if (!ucs2) {
+    let cur = [];
+    let n = 0;
+    for (const u of units) {
+      if (n + u.length > 153) { parts.push(cur); cur = []; n = 0; }
+      cur.push(...u); n += u.length;
+    }
+    parts.push(cur);
+  } else {
+    const chars = [...text];
+    let cur = "";
+    for (const ch of chars) {
+      if (cur.length + ch.length > 67) { parts.push(cur); cur = ""; }
+      cur += ch;
+    }
+    parts.push(cur);
+  }
+  if (parts.length > 255) throw new Error("payload needs more than 255 SMS parts");
+  const ref = crc16Ccitt(Buffer.from(text, "utf8")) & 0xff;
+  const lines = ["AT+CMGF=0", "AT+CSMS=0"];
+  parts.forEach((part, idx) => {
+    const udh = [0x05, 0x00, 0x03, ref, parts.length, idx + 1];
+    let ud;
+    let udl;
+    if (!ucs2) {
+      const packed = packSeptets(part, 7 * 7); // 6 UDH octets + 1 fill bit = 7 septets
+      ud = Buffer.concat([Buffer.from(udh), Buffer.from(packed)]);
+      udl = 7 + part.length;
+    } else {
+      const be = Buffer.alloc(part.length * 2);
+      for (let i = 0; i < part.length; i++) be.writeUInt16BE(part.charCodeAt(i), i * 2);
+      ud = Buffer.concat([Buffer.from(udh), be]);
+      udl = ud.length;
+    }
+    const tpdu =
+      "41" + // SMS-SUBMIT, UDHI, no VP
+      "00" + // TP-MR
+      GSM_DA.length.toString(16).padStart(2, "0").toUpperCase() + "81" + semiOctets(GSM_DA) +
+      "00" + // TP-PID
+      (ucs2 ? "08" : "00") + // TP-DCS
+      udl.toString(16).padStart(2, "0").toUpperCase() +
+      ud.toString("hex").toUpperCase();
+    lines.push(`AT+CMGS=${tpdu.length / 2}`);
+    lines.push(`00${tpdu}\x1a`);
+  });
+  return lines.join("\r") + "\r";
+}
+
+export function decodeGsmSms(input) {
+  const err = (m) => ({ err: ["E-4510", m] });
+  const lines = String(input || "").split("\r").filter((l) => l.length);
+  if (lines[0] !== "AT+CMGF=0") return err("Session must start with AT+CMGF=0 (PDU mode); text mode is for consumers.");
+  const parts = new Map();
+  let total = null;
+  let ref = null;
+  let dcsSeen = null;
+  try {
+    for (let i = 1; i < lines.length; i++) {
+      if (lines[i] === "AT+CSMS=0") continue;
+      const m = /^AT\+CMGS=(\d+)$/.exec(lines[i]);
+      if (!m) throw `line ${i + 1}: expected AT+CMGS=<length>`;
+      const pduLine = lines[++i] || "";
+      if (!pduLine.endsWith("\x1a")) throw `line ${i + 1}: PDU must be terminated with Ctrl-Z (0x1A)`;
+      const hex = pduLine.slice(0, -1);
+      if (!/^([0-9A-F]{2})+$/.test(hex)) throw `line ${i + 1}: PDU is not uppercase hex octets`;
+      const b = Buffer.from(hex, "hex");
+      let p = 0;
+      const smscLen = b[p++];
+      p += smscLen;
+      if (b.length - p !== Number(m[1])) throw `AT+CMGS=${m[1]} but the TPDU has ${b.length - p} octets`;
+      const fo = b[p++];
+      if ((fo & 0x03) !== 0x01) throw "TP-MTI is not SMS-SUBMIT";
+      if ((fo & 0x18) !== 0) throw "TP-VPF must be 0 (validity periods require a CAB ticket)";
+      const udhi = (fo & 0x40) !== 0;
+      p++; // TP-MR
+      const daDigits = b[p++];
+      const toa = b[p++];
+      const daOct = Math.ceil(daDigits / 2);
+      let da = "";
+      for (const o of b.subarray(p, p + daOct)) da += (o & 0x0f).toString(16) + (o >> 4).toString(16);
+      da = da.slice(0, daDigits).toUpperCase();
+      p += daOct;
+      if (toa !== 0x81 || da !== GSM_DA) throw `destination ${da} is not the approved short code ${GSM_DA}`;
+      if (b[p++] !== 0x00) throw "TP-PID must be 0x00";
+      const dcs = b[p++];
+      if (dcs !== 0x00 && dcs !== 0x08) throw `TP-DCS 0x${dcs.toString(16)} is neither GSM 7-bit nor UCS-2`;
+      if (dcsSeen !== null && dcs !== dcsSeen) throw "mixed data coding schemes across parts";
+      dcsSeen = dcs;
+      const udl = b[p++];
+      const ud = b.subarray(p);
+      if (!udhi || ud[0] !== 0x05 || ud[1] !== 0x00 || ud[2] !== 0x03) throw "missing 8-bit concatenation UDH (05 00 03)";
+      const [r, t, seq] = [ud[3], ud[4], ud[5]];
+      if (ref === null) { ref = r; total = t; }
+      if (r !== ref || t !== total) throw "parts disagree on concatenation reference or total";
+      if (seq < 1 || seq > total || parts.has(seq)) throw `bad or duplicate part sequence ${seq}`;
+      if (dcs === 0x00) {
+        if (udl < 7 || udl > 160) throw `UDL ${udl} out of range for GSM 7-bit`;
+        const expectLen = Math.ceil((udl * 7) / 8);
+        if (ud.length !== expectLen) throw `user data is ${ud.length} octets, UDL ${udl} needs ${expectLen}`;
+        const septets = unpackSeptets(ud, udl - 7, 49);
+        let text = "";
+        for (let k = 0; k < septets.length; k++) {
+          const v = septets[k];
+          if (v === 0x1b) {
+            const e = GSM_EXT_REV[septets[++k]];
+            if (e === undefined) throw "escape sequence split across parts or unknown extension character";
+            text += e;
+          } else {
+            text += GSM7_BASIC[v];
+          }
+        }
+        parts.set(seq, text);
+      } else {
+        if (udl !== ud.length || (udl - 6) % 2) throw "UCS-2 user data length mismatch";
+        let text = "";
+        for (let k = 6; k < ud.length; k += 2) text += String.fromCharCode(ud.readUInt16BE(k));
+        parts.set(seq, text);
+      }
+    }
+    if (total === null) throw "no AT+CMGS parts in session";
+    if (parts.size !== total) throw `received ${parts.size} of ${total} parts`;
+    const text = [...parts.keys()].sort((a, b) => a - b).map((k) => parts.get(k)).join("");
+    if ((crc16Ccitt(Buffer.from(text, "utf8")) & 0xff) !== ref) throw "concatenation reference does not match payload checksum";
+    return { value: JSON.parse(text) };
+  } catch (e) {
+    return err(typeof e === "string" ? e : `SMS payload invalid: ${e.message}`);
+  }
+}
+
+// ============================================================================
+// NMT-450 DTMF data call (E-4511)
+// ============================================================================
+export function encodeNmt450(val) {
+  const bytes = Buffer.from(JSON.stringify(val), "utf8");
+  const crc = crc16Ccitt(bytes);
+  const channel = (crc % 180) + 1;
+  const frames = [];
+  for (let i = 0; i < bytes.length; i += 16) {
+    frames.push([...bytes.subarray(i, i + 16)].map((b) => String(b).padStart(3, "0")).join(""));
+  }
+  return [
+    "NMT450 MTX:KOUVOLA-1 AREA:19",
+    `CH:${channel}`,
+    "ATDT 019990",
+    "CONNECT 1200/NMT",
+    `DTMF:${frames.join("*")}#`,
+    `CRC:${crc.toString(16).toUpperCase().padStart(4, "0")}`,
+    "NO CARRIER",
+    "",
+  ].join("\n");
+}
+
+export function decodeNmt450(input) {
+  const err = (m) => ({ err: ["E-4511", m] });
+  const lines = String(input || "").replace(/\r\n/g, "\n").replace(/\n+$/, "").split("\n");
+  if (!/^NMT450 MTX:[A-Z0-9-]+ AREA:\d{1,2}$/.test(lines[0] || "")) return err("First line must be 'NMT450 MTX:<exchange> AREA:<traffic area>'.");
+  const ch = /^CH:(\d+)$/.exec(lines[1] || "");
+  if (!ch || Number(ch[1]) < 1 || Number(ch[1]) > 180) return err("Channel must be CH:1..180 (NMT-450 25 kHz raster).");
+  if (!/^ATDT \d+$/.test(lines[2] || "")) return err("Missing ATDT dial line.");
+  if (lines[3] !== "CONNECT 1200/NMT") return err("Missing 'CONNECT 1200/NMT' (modem never trained).");
+  const d = /^DTMF:([0-9*]+)#$/.exec(lines[4] || "");
+  if (!d) return err("DTMF line must be DTMF:<digits and * separators>#.");
+  const c = /^CRC:([0-9A-F]{4})$/.exec(lines[5] || "");
+  if (!c) return err("Missing CRC:<4HEX> line.");
+  if (lines[6] !== "NO CARRIER" || lines.length !== 7) return err("Call must end with NO CARRIER (and nothing after it).");
+  const bytes = [];
+  for (const frame of d[1].split("*")) {
+    if (!frame || frame.length % 3 || frame.length > 48) return err("Each DTMF frame must be 1..16 octets of exactly 3 digits.");
+    for (let i = 0; i < frame.length; i += 3) {
+      const v = Number(frame.slice(i, i + 3));
+      if (v > 255) return err(`DTMF octet ${frame.slice(i, i + 3)} exceeds 255.`);
+      bytes.push(v);
+    }
+  }
+  const buf = Buffer.from(bytes);
+  const crc = crc16Ccitt(buf);
+  if (crc.toString(16).toUpperCase().padStart(4, "0") !== c[1]) return err(`CRC mismatch: declared ${c[1]} (fading on the 450 MHz band).`);
+  if ((crc % 180) + 1 !== Number(ch[1])) return err(`Payload checksum assigns channel ${(crc % 180) + 1}, call used CH:${ch[1]}.`);
+  try {
+    return { value: JSON.parse(buf.toString("utf8")) };
+  } catch (e) {
+    return err(`NMT payload JSON invalid: ${e.message}`);
+  }
+}
+
+// ============================================================================
+// Perl & PECL Middleware Layer (E-4601..E-4605)
+// ============================================================================
+// Request middleware written in a strict Perl 5.005 subset, executed "inside PHP" via the
+// PECL perl extension. No user-supplied regular expressions are ever compiled: s/// and
+// tr/// are literal-only, so scripts cannot trigger catastrophic backtracking.
+
+export const PERL_PECL_SAMPLE = `#!/usr/bin/perl -w
+# Enterprise request policy, executed in PHP 4.4.9 via PECL perl 1.0.1
+use strict;
+use PECL::perl;
+use PECL::apcu;
+my $verb = uc($ENV{VERB});
+my $ua = lc($ENV{UA});
+my $path = $ENV{PATH};
+$path =~ s/api/ESB-99/g;
+$path =~ tr/a-z/A-Z/;
+header('X-Perl-Rewritten-Path' => $path);
+header('X-Perl-Reversed-Verb' => reverse($verb));
+header('X-Perl-Body-Length' => length($ENV{BODY}));
+print STDERR "Policy evaluated for $verb $path";
+die "REST tooling detected" if index($ua, 'postman') >= 0;
+1;`;
+
+const PECL_EXTENSIONS = {
+  perl: "1.0.1",
+  apcu: "5.1.0-1999",
+  xdebug: "2.0.0-beta",
+  mailparse: "2.1.6",
+};
+const PERL_LIMITS = { script: 4096, statements: 64, value: 4096, body: 8192 };
+
+export function runPerlPeclMiddleware(script, ctx = {}) {
+  const err = (code, msg) => ({ err: [code, msg] });
+  const src = String(script || "");
+  if (src.length > PERL_LIMITS.script) return err("E-4601", `Script is ${src.length} chars; the mainframe allows ${PERL_LIMITS.script}.`);
+  const env = {
+    VERB: String(ctx.verb || "POST"),
+    PATH: String(ctx.path || "/api/v1/items"),
+    UA: String(ctx.ua || ""),
+    BODY: String(ctx.body || "").slice(0, PERL_LIMITS.body),
+  };
+  const lines = src.replace(/\r\n/g, "\n").split("\n");
+  if (!lines[0] || !lines[0].startsWith("#!/usr/bin/perl")) {
+    return err("E-4601", "Line 1 must be the shebang #!/usr/bin/perl (found '" + (lines[0] || "") + "').");
+  }
+  const vars = new Map();
+  const headers = [];
+  const trace = [];
+  const loaded = new Set();
+  let strict = false;
+  let lastStmt = "";
+  let count = 0;
+  const cap = (v) => String(v).slice(0, PERL_LIMITS.value);
+
+  // ---- expressions: term ('.' term)* --------------------------------------
+  function parseExpr(text, lineNo) {
+    let i = 0;
+    const t = text;
+    const ws = () => { while (i < t.length && /\s/.test(t[i])) i++; };
+    const fail = (m) => { throw { code: "E-4601", msg: `line ${lineNo}: ${m}` }; };
+    function scalar(name) {
+      if (!vars.has(name)) throw { code: "E-4602", msg: `line ${lineNo}: Global symbol "$${name}" requires explicit package name.` };
+      return vars.get(name);
+    }
+    function envVar(key) {
+      if (!(key in env)) fail(`unknown %ENV key '${key}' (VERB, PATH, UA, BODY)`);
+      return env[key];
+    }
+    function interpolate(str) {
+      return str.replace(/\$ENV\{(\w+)\}|\$(\w+)/g, (_, k, n) => (k ? envVar(k) : scalar(n)));
+    }
+    function term() {
+      ws();
+      const c = t[i];
+      if (c === "'" || c === '"') {
+        const q = c;
+        let out = "";
+        i++;
+        while (i < t.length && t[i] !== q) {
+          if (t[i] === "\\" && i + 1 < t.length) {
+            const n = t[i + 1];
+            out += q === '"' ? ({ n: "\n", t: "\t" }[n] ?? n) : n === "'" || n === "\\" ? n : "\\" + n;
+            i += 2;
+          } else {
+            out += t[i++];
+          }
+        }
+        if (t[i] !== q) fail("unterminated string literal");
+        i++;
+        return cap(q === '"' ? interpolate(out) : out);
+      }
+      if (/[0-9-]/.test(c || "")) {
+        const m = /^-?\d+(\.\d+)?/.exec(t.slice(i));
+        if (!m) fail("bad number");
+        i += m[0].length;
+        return Number(m[0]);
+      }
+      if (c === "$") {
+        const m = /^\$ENV\{(\w+)\}|^\$(\w+)/.exec(t.slice(i));
+        if (!m) fail("bad scalar");
+        i += m[0].length;
+        return m[1] ? envVar(m[1]) : scalar(m[2]);
+      }
+      const fm = /^(length|uc|lc|reverse|index|substr|join)\s*\(/.exec(t.slice(i));
+      if (fm) {
+        i += fm[0].length;
+        const args = [];
+        ws();
+        if (t[i] !== ")") {
+          for (;;) {
+            args.push(expr());
+            ws();
+            if (t[i] === ",") { i++; continue; }
+            break;
+          }
+        }
+        ws();
+        if (t[i] !== ")") fail(`missing ')' after ${fm[1]}(`);
+        i++;
+        const a = args.map((x) => String(x));
+        switch (fm[1]) {
+          case "length": return a[0].length;
+          case "uc": return a[0].toUpperCase();
+          case "lc": return a[0].toLowerCase();
+          case "reverse": return [...a.join("")].reverse().join("");
+          case "index": return a[0].indexOf(a[1] ?? "");
+          case "substr": return a[0].substr(Number(args[1]) || 0, args[2] === undefined ? undefined : Number(args[2]));
+          case "join": return cap(a.slice(1).join(a[0]));
+        }
+      }
+      fail(`unexpected '${t.slice(i, i + 12)}'`);
+    }
+    function expr() {
+      let v = term();
+      for (;;) {
+        ws();
+        if (t[i] === "." && t[i + 1] !== ".") { i++; v = cap(String(v) + String(term())); continue; }
+        return v;
+      }
+    }
+    const v = expr();
+    ws();
+    if (i !== t.length) fail(`trailing garbage '${t.slice(i, i + 20)}'`);
+    return v;
+  }
+
+  function splitTopLevel(text, sep) {
+    // split on a separator that is not inside a quoted string
+    let q = null;
+    for (let i = 0; i <= text.length - sep.length; i++) {
+      const c = text[i];
+      if (q) { if (c === "\\") i++; else if (c === q) q = null; continue; }
+      if (c === "'" || c === '"') { q = c; continue; }
+      if (text.startsWith(sep, i)) return [text.slice(0, i), text.slice(i + sep.length)];
+    }
+    return null;
+  }
+
+  function evalCond(text, lineNo) {
+    for (const op of [" eq ", " ne ", " >= ", " <= ", " == ", " != ", " > ", " < "]) {
+      const parts = splitTopLevel(text, op);
+      if (!parts) continue;
+      const a = parseExpr(parts[0].trim(), lineNo);
+      const b = parseExpr(parts[1].trim(), lineNo);
+      switch (op.trim()) {
+        case "eq": return String(a) === String(b);
+        case "ne": return String(a) !== String(b);
+        case "==": return Number(a) === Number(b);
+        case "!=": return Number(a) !== Number(b);
+        case ">": return Number(a) > Number(b);
+        case "<": return Number(a) < Number(b);
+        case ">=": return Number(a) >= Number(b);
+        case "<=": return Number(a) <= Number(b);
+      }
+    }
+    throw { code: "E-4601", msg: `line ${lineNo}: condition needs eq, ne, ==, !=, <, >, <= or >=` };
+  }
+
+  const expandTr = (set) => set.replace(/(.)-(.)/g, (_, a, b) => {
+    let out = "";
+    for (let c = a.charCodeAt(0); c <= b.charCodeAt(0) && out.length < 256; c++) out += String.fromCharCode(c);
+    return out;
+  });
+  const needPerl = (lineNo) => {
+    if (!loaded.has("perl")) throw { code: "E-4604", msg: `line ${lineNo}: Perl statement before 'use PECL::perl;' — the PHP host has no Perl interpreter loaded.` };
+  };
+
+  try {
+    for (let n = 1; n < lines.length; n++) {
+      const lineNo = n + 1;
+      const line = lines[n].trim();
+      if (!line || line.startsWith("#")) continue;
+      if (!line.endsWith(";")) throw { code: "E-4601", msg: `line ${lineNo}: syntax error, missing ';'.` };
+      if (++count > PERL_LIMITS.statements) throw { code: "E-4601", msg: `More than ${PERL_LIMITS.statements} statements.` };
+      const st = line.slice(0, -1).trim();
+      lastStmt = st;
+      if (loaded.has("xdebug")) trace.push(`xdebug: line ${lineNo}: ${st}`);
+      let m;
+      if (st === "use strict" || st === "use warnings") {
+        if (st === "use strict") strict = true;
+      } else if ((m = /^use PECL::(\w+)$/.exec(st))) {
+        const ext = m[1].toLowerCase();
+        if (ext === "yaml") throw { code: "E-4604", msg: `line ${lineNo}: PECL::yaml refused: YAML is not XML.` };
+        if (!PECL_EXTENSIONS[ext]) throw { code: "E-4604", msg: `line ${lineNo}: pecl install ${ext} failed: package not on the approved Form 88-B extension list.` };
+        loaded.add(ext);
+      } else if (st === "1") {
+        // module return value
+      } else if (!strict) {
+        throw { code: "E-4601", msg: `line ${lineNo}: 'use strict;' must come before any statement.` };
+      } else if ((m = /^my \$(\w+)\s*=\s*(.+)$/.exec(st))) {
+        needPerl(lineNo);
+        vars.set(m[1], parseExpr(m[2], lineNo));
+      } else if ((m = /^\$(\w+)\s*=~\s*(s|tr)\/(.*)$/.exec(st))) {
+        needPerl(lineNo);
+        if (!vars.has(m[1])) throw { code: "E-4602", msg: `line ${lineNo}: Global symbol "$${m[1]}" requires explicit package name.` };
+        const parts = m[3].split("/");
+        if (parts.length !== 3) throw { code: "E-4603", msg: `line ${lineNo}: ${m[2]}/// must be literal with exactly three '/' delimiters.` };
+        const [from, to, flags] = parts;
+        if (/[\\.*+?()[\]{}|^$]/.test(from + to)) {
+          throw { code: "E-4603", msg: `line ${lineNo}: regex metacharacters in ${m[2]}/${from}/${to}/ (PCRE ticket required).` };
+        }
+        const cur = String(vars.get(m[1]));
+        if (m[2] === "s") {
+          if (!/^g?$/.test(flags)) throw { code: "E-4603", msg: `line ${lineNo}: only the /g flag is approved.` };
+          if (!from) throw { code: "E-4603", msg: `line ${lineNo}: empty pattern.` };
+          vars.set(m[1], cap(flags === "g" ? cur.split(from).join(to) : cur.replace(from, () => to)));
+        } else {
+          if (flags) throw { code: "E-4603", msg: `line ${lineNo}: tr/// flags are not approved.` };
+          const f = expandTr(from);
+          const tt = expandTr(to);
+          vars.set(m[1], [...cur].map((ch) => {
+            const k = f.indexOf(ch);
+            return k < 0 ? ch : tt[Math.min(k, tt.length - 1)] ?? ch;
+          }).join(""));
+        }
+      } else if ((m = /^\$(\w+)\s*=\s*(.+)$/.exec(st))) {
+        needPerl(lineNo);
+        if (!vars.has(m[1])) throw { code: "E-4602", msg: `line ${lineNo}: Global symbol "$${m[1]}" requires explicit package name.` };
+        vars.set(m[1], parseExpr(m[2], lineNo));
+      } else if ((m = /^header\(\s*'(X-[A-Za-z0-9-]{1,40})'\s*=>\s*(.+)\)$/.exec(st))) {
+        needPerl(lineNo);
+        if (headers.length >= 16) throw { code: "E-4601", msg: `line ${lineNo}: at most 16 headers.` };
+        headers.push([m[1], String(parseExpr(m[2], lineNo)).replace(/[\r\n]+/g, " ").slice(0, 512)]);
+      } else if ((m = /^print STDERR (.+)$/.exec(st))) {
+        needPerl(lineNo);
+        trace.push(String(parseExpr(m[1], lineNo)));
+      } else if ((m = /^die (.+)$/.exec(st))) {
+        needPerl(lineNo);
+        const parts = splitTopLevel(m[1], " if ");
+        const msgExpr = parts ? parts[0] : m[1];
+        if (!parts || evalCond(parts[1].trim(), lineNo)) {
+          return { err: ["E-4605", `${String(parseExpr(msgExpr.trim(), lineNo))} at middleware.pl line ${lineNo}.`], trace };
+        }
+      } else {
+        throw { code: "E-4601", msg: `line ${lineNo}: unsupported statement '${st.slice(0, 40)}'.` };
+      }
+    }
+  } catch (e) {
+    if (e && e.code) return { err: [e.code, e.msg], trace };
+    throw e;
+  }
+  if (!strict) return err("E-4601", "Script never declared 'use strict;'.");
+  if (!loaded.has("perl")) return err("E-4604", "use PECL::perl; missing — pecl install perl.");
+  if (lastStmt !== "1") return err("E-4601", "middleware.pl did not return a true value (last statement must be 1;).");
+  const ext = [...loaded].map((x) => `pecl/${x}-${PECL_EXTENSIONS[x]}`);
+  if (loaded.has("apcu")) headers.push(["X-APCu-Cache", "HIT (warm since 1999)"]);
+  if (loaded.has("mailparse")) headers.push(["X-Mailparse", "RFC 822 compliant (envelope faxed)"]);
+  return { headers, trace, extensions: ext };
+}
+
+async function handlePerlMiddleware(req) {
+  if (req.method === "GET") {
+    return new Response(PERL_PECL_SAMPLE + "\n", {
+      status: 200,
+      headers: { "Content-Type": "text/x-perl; charset=us-ascii", "X-Perl-Version": "5.005_03", "X-PECL-Host": "PHP/4.4.9" },
+    });
+  }
+  if (req.method !== "POST") return opaqueFault("E-1002", "middleware.pl only accepts POST (or GET for the sample policy).");
+  const raw = Buffer.from(await req.arrayBuffer()).toString("utf8");
+  let script = raw;
+  let reqInfo = {};
+  const trimmed = raw.trim();
+  if (trimmed.startsWith("{")) {
+    try {
+      const j = JSON.parse(trimmed);
+      script = String(j.script || "");
+      reqInfo = j.request && typeof j.request === "object" ? j.request : {};
+    } catch (e) {
+      return opaqueFault("E-4002", `middleware.pl JSON envelope parse error: ${e.message}`);
+    }
+  }
+  if (!script.trim()) script = PERL_PECL_SAMPLE;
+  const out = runPerlPeclMiddleware(script, {
+    verb: reqInfo.verb || "POST",
+    path: reqInfo.path || "/api/v1/items",
+    ua: reqInfo.ua ?? req.headers.get("user-agent") ?? "",
+    body: reqInfo.body || "",
+  });
+  if (out.err) {
+    return opaqueFault(out.err[0], out.err[1], ["W-460"], { "X-Perl-Version": "5.005_03", "X-PECL-Host": "PHP/4.4.9" });
+  }
+  const headers = {
+    "Content-Type": "text/plain; charset=us-ascii",
+    "X-Perl-Version": "5.005_03",
+    "X-PECL-Host": "PHP/4.4.9",
+    "X-PECL-Extensions": out.extensions.join(", "),
+    "X-Enterprise-Warnings": "W-460",
+    "Cache-Control": "no-store",
+  };
+  for (const [k, v] of out.headers) headers[k] = v;
+  const body = [
+    "Perl 5.005_03 middleware executed inside PHP/4.4.9 via PECL perl-1.0.1",
+    `Extensions: ${out.extensions.join(", ")}`,
+    `Injected headers: ${out.headers.map(([k, v]) => `${k}: ${v}`).join(" | ") || "(none)"}`,
+    "STDERR:",
+    ...out.trace.map((l) => `  ${l}`),
+    "",
+  ].join("\n");
+  return new Response(body, { status: 200, headers });
+}
+
+// Legacy middleware runtimes: VBScript (Classic ASP 3.0), ABAP (R/3 4.6C), ColdFusion CFML (4.5).
+const LEGACY_ENDPOINTS = {
+  "/cgi-bin/middleware.asp": { language: "vbscript", ct: "text/vbscript; charset=windows-1252", hdr: { "X-AspNet-Version": "none (Classic ASP 3.0)", "Server": "Microsoft-IIS/5.0" }, banner: "VBScript 5.6 middleware executed by asp.dll on IIS 5.0" },
+  "/cgi-bin/middleware.abap": { language: "abap", ct: "text/x-abap; charset=iso-8859-1", hdr: { "X-SAP-Release": "4.6C", "X-SAP-Client": "800" }, banner: "ABAP middleware executed in SAP R/3 4.6C, client 800, transport MYSK900042" },
+  "/cgi-bin/middleware.cfm": { language: "cfml", ct: "text/x-cfml; charset=iso-8859-1", hdr: { "X-CF-Server": "Allaire ColdFusion 4.5.1 SP2" }, banner: "CFML middleware executed by Allaire ColdFusion Server 4.5.1" },
+};
+
+async function handleLegacyMiddleware(req, endpoint) {
+  const { language, ct, hdr, banner } = LEGACY_ENDPOINTS[endpoint];
+  if (req.method === "GET") {
+    return new Response(LEGACY_SAMPLES[language] + "\n", { status: 200, headers: { "Content-Type": ct, ...hdr } });
+  }
+  if (req.method !== "POST") return opaqueFault("E-1002", `${endpoint} only accepts POST (or GET for the sample policy).`);
+  const raw = Buffer.from(await req.arrayBuffer()).toString("utf8");
+  let script = raw;
+  let reqInfo = {};
+  if (raw.trim().startsWith("{")) {
+    try {
+      const j = JSON.parse(raw.trim());
+      script = String(j.script || "");
+      reqInfo = j.request && typeof j.request === "object" ? j.request : {};
+    } catch (e) {
+      return opaqueFault("E-4002", `${endpoint} JSON envelope parse error: ${e.message}`);
+    }
+  }
+  if (!script.trim()) script = LEGACY_SAMPLES[language];
+  const out = runLegacyMiddleware(language, script, {
+    verb: String(reqInfo.verb || "POST"),
+    path: String(reqInfo.path || "/api/v1/items"),
+    ua: String(reqInfo.ua ?? req.headers.get("user-agent") ?? ""),
+    body: String(reqInfo.body || ""),
+  });
+  if (!out.ok) {
+    return opaqueFault(out.code, `${out.message}${out.line ? ` (line ${out.line})` : ""}`, ["W-470"], hdr);
+  }
+  if (out.rejected) {
+    return opaqueFault(out.rejectionCode, out.rejected, ["W-470"], hdr);
+  }
+  const headers = { "Content-Type": "text/plain; charset=us-ascii", ...hdr, "X-Legacy-Runtime": language.toUpperCase(), "X-Legacy-Steps": String(out.steps), "X-Enterprise-Warnings": "W-470", "Cache-Control": "no-store" };
+  if (out.rewrittenPath) headers["X-Legacy-Rewritten-Path"] = out.rewrittenPath;
+  for (const [k, v] of out.headers) headers[k] = v;
+  const body = [
+    banner,
+    `Steps: ${out.steps}`,
+    `Injected headers: ${out.headers.map(([k, v]) => `${k}: ${v}`).join(" | ") || "(none)"}`,
+    out.rewrittenPath ? `Rewritten path: ${out.rewrittenPath}` : null,
+    "Trace:",
+    ...out.trace.map((l) => `  ${l}`),
+    "",
+  ].filter((l) => l !== null).join("\n");
+  return new Response(body, { status: 200, headers });
+}
+
 async function handleEsotericBridge(req, url) {
   if (req.method !== "POST") {
     return opaqueFault("E-1002", "EsotericBridge transcoding requires HTTP POST.");
@@ -1400,13 +2424,59 @@ async function handleEsotericBridge(req, url) {
     ps1: ["SPUTNIK-PS1-NIP16-20MHZ", 'application/x-sputnik-nip16; freq="20.005MHz"'],
     nip16: ["SPUTNIK-PS1-NIP16-20MHZ", 'application/x-sputnik-nip16; freq="20.005MHz"'],
     soviet: ["SPUTNIK-PS1-NIP16-20MHZ", 'application/x-sputnik-nip16; freq="20.005MHz"'],
+    "abap-vb": ["ABAP-VB6-COMPAT-46C", 'text/x-vb6-bas; charset="windows-1252"; abap="46C"'],
+    abap: ["ABAP-VB6-COMPAT-46C", 'text/x-vb6-bas; charset="windows-1252"; abap="46C"'],
+    vb6: ["ABAP-VB6-COMPAT-46C", 'text/x-vb6-bas; charset="windows-1252"; abap="46C"'],
+    vba: ["ABAP-VB6-COMPAT-46C", 'text/x-vb6-bas; charset="windows-1252"; abap="46C"'],
+    "visual-basic": ["ABAP-VB6-COMPAT-46C", 'text/x-vb6-bas; charset="windows-1252"; abap="46C"'],
+    mumps: ["MUMPS-ANSI-X11.1-GLOBALS", 'text/x-mumps-routine; charset="us-ascii"; standard="X11.1-1995"'],
+    m: ["MUMPS-ANSI-X11.1-GLOBALS", 'text/x-mumps-routine; charset="us-ascii"; standard="X11.1-1995"'],
+    vista: ["MUMPS-ANSI-X11.1-GLOBALS", 'text/x-mumps-routine; charset="us-ascii"; standard="X11.1-1995"'],
+    gsm: ["GSM-03.40-SMS-PDU", 'application/x-gsm-at-session; pdu="03.40"'],
+    sms: ["GSM-03.40-SMS-PDU", 'application/x-gsm-at-session; pdu="03.40"'],
+    "3gpp": ["GSM-03.40-SMS-PDU", 'application/x-gsm-at-session; pdu="03.40"'],
+    nmt: ["NMT-450-DTMF-DATACALL", 'text/x-nmt450-call; band="450MHz"'],
+    nmt450: ["NMT-450-DTMF-DATACALL", 'text/x-nmt450-call; band="450MHz"'],
+    x500: ["X500-DAP-DIRECTORY-ENTRY", 'application/x-x500-directory-entry; encoding="DER"'],
+    "x.500": ["X500-DAP-DIRECTORY-ENTRY", 'application/x-x500-directory-entry; encoding="DER"'],
+    dap: ["X500-DAP-DIRECTORY-ENTRY", 'application/x-x500-directory-entry; encoding="DER"'],
+    directory: ["X500-DAP-DIRECTORY-ENTRY", 'application/x-x500-directory-entry; encoding="DER"'],
+    gtm: ["MUMPS-ANSI-X11.1-GLOBALS", 'text/x-mumps-routine; charset="us-ascii"; standard="X11.1-1995"'],
+    "reed-solomon": ["REED-SOLOMON-RS255-223", 'application/x-reed-solomon; n="255"; k="223"'],
+    rs: ["REED-SOLOMON-RS255-223", 'application/x-reed-solomon; n="255"; k="223"'],
+    rs255: ["REED-SOLOMON-RS255-223", 'application/x-reed-solomon; n="255"; k="223"'],
+    lzw: ["LZW-UNIX-COMPRESS-Z", "application/x-compress"],
+    compress: ["LZW-UNIX-COMPRESS-Z", "application/x-compress"],
+    "lempel-ziv": ["LZW-UNIX-COMPRESS-Z", "application/x-compress"],
+    pcm: ["PCM-BELL202-AFSK-ULAW", "audio/wav; codec=ulaw; rate=8000"],
+    afsk: ["PCM-BELL202-AFSK-ULAW", "audio/wav; codec=ulaw; rate=8000"],
+    bell202: ["PCM-BELL202-AFSK-ULAW", "audio/wav; codec=ulaw; rate=8000"],
+    modem: ["PCM-BELL202-AFSK-ULAW", "audio/wav; codec=ulaw; rate=8000"],
+    dolby: ["PCM-BELL202-AFSK-ULAW", "audio/wav; codec=ulaw; rate=8000"],
+    ac3: ["AC3-STYLE-SYNCFRAME", "application/x-ac3-style-syncframes"],
+    "ac-3": ["AC3-STYLE-SYNCFRAME", "application/x-ac3-style-syncframes"],
+    "painful-stack": ["PAINFUL-WIRE-STACK", "audio/wav; codec=ulaw; rate=8000; stack=lzw+rs+ac3+afsk"],
+    stack: ["PAINFUL-WIRE-STACK", "audio/wav; codec=ulaw; rate=8000; stack=lzw+rs+ac3+afsk"],
+    painful: ["PAINFUL-WIRE-STACK", "audio/wav; codec=ulaw; rate=8000; stack=lzw+rs+ac3+afsk"],
+    dates: ["ESOTERIC-DATES-NO-Y2K", 'application/json; charset="utf-8"'],
+    date: ["ESOTERIC-DATES-NO-Y2K", 'application/json; charset="utf-8"'],
+    y2k: ["ESOTERIC-DATES-NO-Y2K", 'application/json; charset="utf-8"'],
+    julian: ["ESOTERIC-DATES-NO-Y2K", 'application/json; charset="utf-8"'],
+    calendar: ["ESOTERIC-DATES-NO-Y2K", 'application/json; charset="utf-8"'],
   };
   const spec = protoMap[protoRaw];
   if (!spec) {
-    return opaqueFault("E-4501", `Unsupported esoteric protocol '${protoRaw}'. Use proto=edifact, hl7, iso8583, owl, or sap-idoc.`);
+    return opaqueFault("E-4501", `Unsupported esoteric protocol '${protoRaw}'. Use proto=edifact, hl7, iso8583, owl, sap-idoc, sputnik, abap-vb, mumps, x500, gsm, nmt, dates, reed-solomon, lzw, pcm, dolby, ac3, or painful-stack.`);
   }
   const [canonicalName, wireCt] = spec;
   const rawBuf = Buffer.from(await req.arrayBuffer());
+
+  if (canonicalName === "ESOTERIC-DATES-NO-Y2K") {
+    return handleEsotericDates(rawBuf, op, url, canonicalName);
+  }
+  if (WIRE_CODECS[canonicalName]) {
+    return handleWireCodec(rawBuf, op, url, canonicalName, wireCt, protoRaw);
+  }
 
   if (op === "encode") {
     let parsed;
@@ -1429,6 +2499,20 @@ async function handleEsotericBridge(req, url) {
       outBuf = Buffer.from(encodeOwl2RdfXml(parsed), "utf8");
     } else if (canonicalName === "SPUTNIK-PS1-NIP16-20MHZ") {
       outBuf = Buffer.from(encodeSputnikNip16(parsed), "utf8");
+    } else if (canonicalName === "ABAP-VB6-COMPAT-46C") {
+      outBuf = Buffer.from(encodeAbapVb6(parsed), "latin1");
+    } else if (canonicalName === "MUMPS-ANSI-X11.1-GLOBALS") {
+      outBuf = Buffer.from(encodeMumps(parsed), "latin1");
+    } else if (canonicalName === "X500-DAP-DIRECTORY-ENTRY") {
+      outBuf = Buffer.from(encodeX500(parsed), "ascii");
+    } else if (canonicalName === "GSM-03.40-SMS-PDU") {
+      try {
+        outBuf = Buffer.from(encodeGsmSms(parsed), "latin1");
+      } catch (e) {
+        return opaqueFault("E-4510", e.message, [], { "X-Esoteric-Protocol": canonicalName });
+      }
+    } else if (canonicalName === "NMT-450-DTMF-DATACALL") {
+      outBuf = Buffer.from(encodeNmt450(parsed), "ascii");
     } else {
       const res = encodeSapIdoc(parsed);
       if (res.err) return opaqueFault(res.err[0], res.err[1], [], { "X-Esoteric-Protocol": canonicalName });
@@ -1459,6 +2543,16 @@ async function handleEsotericBridge(req, url) {
       dec = decodeOwl2RdfXml(rawBuf.toString("utf8"));
     } else if (canonicalName === "SPUTNIK-PS1-NIP16-20MHZ") {
       dec = decodeSputnikNip16(rawBuf.toString("utf8"));
+    } else if (canonicalName === "ABAP-VB6-COMPAT-46C") {
+      dec = decodeAbapVb6(rawBuf.toString("latin1"));
+    } else if (canonicalName === "MUMPS-ANSI-X11.1-GLOBALS") {
+      dec = decodeMumps(rawBuf.toString("latin1"));
+    } else if (canonicalName === "X500-DAP-DIRECTORY-ENTRY") {
+      dec = decodeX500(rawBuf.toString("ascii"));
+    } else if (canonicalName === "GSM-03.40-SMS-PDU") {
+      dec = decodeGsmSms(rawBuf.toString("latin1"));
+    } else if (canonicalName === "NMT-450-DTMF-DATACALL") {
+      dec = decodeNmt450(rawBuf.toString("ascii"));
     } else {
       dec = decodeSapIdoc(rawBuf.toString("utf8"));
     }
@@ -1481,6 +2575,110 @@ async function handleEsotericBridge(req, url) {
   }
 
   return opaqueFault("E-4501", `Unknown EsotericBridge op '${op}'. Use op=encode or op=decode.`);
+}
+
+// Wire encoding suite: byte-level codecs on the raw request body (an empty body encodes a
+// sample JSON order). Decoding returns the original bytes.
+const WIRE_CODECS = {
+  "REED-SOLOMON-RS255-223": { code: "E-4513", encode: (b) => rsEncode(b), decode: (b) => rsDecode(b) },
+  "LZW-UNIX-COMPRESS-Z": { code: "E-4514", encode: (b) => lzwCompress(b), decode: (b) => ({ data: lzwDecompress(b) }) },
+  "PCM-BELL202-AFSK-ULAW": { code: "E-4515", encode: (b, nr) => afskModulate(b, { noiseReduction: nr }), decode: (b) => ({ data: afskDemodulate(b) }) },
+  "AC3-STYLE-SYNCFRAME": { code: "E-4516", encode: (b) => ac3Frame(b), decode: (b) => ({ data: ac3Unframe(b) }) },
+  "PAINFUL-WIRE-STACK": { code: "E-4517", encode: (b, nr) => painfulStackEncode(b, { noiseReduction: nr }), decode: (b) => ({ data: painfulStackDecode(b) }) },
+};
+
+function handleWireCodec(rawBuf, op, url, canonicalName, wireCt, protoRaw) {
+  const codec = WIRE_CODECS[canonicalName];
+  const nrParam = (url.searchParams.get("nr") || (protoRaw === "dolby" ? "dolby-b" : "none")).trim().toLowerCase();
+  const nr = nrParam === "dolby" || nrParam === "dolby-b" ? "dolby-b" : nrParam === "none" ? "none" : null;
+  if (!nr) return opaqueFault(codec.code, `Unknown noise reduction '${nrParam}'. Use nr=none or nr=dolby-b (unofficial Dolby-B-style emulation).`, [], { "X-Esoteric-Protocol": canonicalName });
+  const common = {
+    "X-Esoteric-Protocol": canonicalName,
+    "X-Esoteric-Operation": op.toUpperCase(),
+    "X-Enterprise-Warnings": "W-450",
+    "X-Powered-By": "COBOL-CGI/0.94b (Netlify-Mainframe-Edge)",
+    "Cache-Control": "no-store",
+  };
+  try {
+    if (op === "encode") {
+      const input = rawBuf.length ? rawBuf : Buffer.from(JSON.stringify({ order_id: 1999, customer: "Acme Corp", total: 42.95, priority: true }), "utf8");
+      const out = codec.encode(input, nr);
+      return new Response(out, {
+        status: 200,
+        headers: {
+          ...common,
+          "Content-Type": wireCt,
+          "Content-Disposition": `inline; filename="mystifier-${protoRaw}.${wireCt.startsWith("audio/") ? "wav" : canonicalName.startsWith("LZW") ? "Z" : "bin"}"`,
+          "X-Wire-Input-Bytes": String(input.length),
+          "X-Wire-Output-Bytes": String(out.length),
+          "X-Wire-Expansion-Ratio": (out.length / Math.max(1, input.length)).toFixed(2),
+          ...(wireCt.startsWith("audio/") ? { "X-Noise-Reduction": nr === "dolby-b" ? "Dolby-B-style (unofficial emulation)" : "none" } : {}),
+          "X-Content-MD4": md4Bytes(out).toString("hex").toUpperCase(),
+        },
+      });
+    }
+    if (op === "decode") {
+      const res = codec.decode(rawBuf);
+      const data = Buffer.from(res.data);
+      const isText = !data.includes(0) && Buffer.from(data.toString("utf8"), "utf8").equals(data);
+      return new Response(data, {
+        status: 200,
+        headers: {
+          ...common,
+          "Content-Type": isText ? 'text/plain; charset="utf-8"' : "application/octet-stream",
+          "X-Wire-Input-Bytes": String(rawBuf.length),
+          "X-Wire-Output-Bytes": String(data.length),
+          ...(typeof res.corrected === "number" ? { "X-Reed-Solomon-Corrected-Symbols": String(res.corrected) } : {}),
+          "X-Content-MD4": md4Bytes(data).toString("hex").toUpperCase(),
+        },
+      });
+    }
+  } catch (e) {
+    return opaqueFault(codec.code, `${canonicalName} ${op} failed: ${e.message}`, [], { "X-Esoteric-Protocol": canonicalName });
+  }
+  return opaqueFault("E-4501", `Unknown EsotericBridge op '${op}'. Use op=encode or op=decode.`);
+}
+
+// Esoteric date formats: ISO 8601 dates inside a JSON payload <-> Julian calendar, JDN,
+// YYDDD, two-digit years without a Y2K window, Excel 1900 (leap-year bug), COMP-3 ...
+const asciiHeader = (s) => String(s).normalize("NFKD").replace(/[^\x20-\x7E]/g, "").slice(0, 400);
+
+function handleEsotericDates(rawBuf, op, url, canonicalName) {
+  const format = (url.searchParams.get("format") || "yymmdd").trim().toLowerCase();
+  const fmt = DATE_FORMATS.find((f) => f.id === format);
+  if (!fmt) {
+    return opaqueFault("E-4512", `Unknown date format '${format}'. Use format=${DATE_FORMATS.map((f) => f.id).join(", ")}.`, [], { "X-Esoteric-Protocol": canonicalName });
+  }
+  if (op !== "encode" && op !== "decode") {
+    return opaqueFault("E-4501", `Unknown EsotericBridge op '${op}'. Use op=encode or op=decode.`);
+  }
+  let parsed;
+  try {
+    const txt = rawBuf.toString("utf8").trim();
+    parsed = txt ? JSON.parse(txt) : { order_id: 1999, order_date: "1999-12-31", ship_date: "2000-01-01", invoice: { due: "2000-02-29" } };
+  } catch (e) {
+    return opaqueFault("E-4002", `EsotericBridge dates JSON parse error: ${e.message}`);
+  }
+  const res = op === "encode" ? transcodeJson(parsed, format) : untranscodeJson(parsed, format);
+  const roll = y2kRollover("1999-12-31", format);
+  const outBuf = Buffer.from(JSON.stringify(res.value), "utf8");
+  const headers = {
+    "Content-Type": `application/json; charset="utf-8"; date-format="${format}"`,
+    "X-Esoteric-Protocol": canonicalName,
+    "X-Esoteric-Operation": op.toUpperCase(),
+    "X-Date-Format": asciiHeader(fmt.name),
+    "X-Date-Y2K-Compliance": fmt.y2k === "broken" ? "NOT-REMEDIATED (two-digit year, always 19xx)" : "OK",
+    "X-Dates-Converted": String(res.converted),
+    "X-Dates-Skipped": String(res.skipped.length),
+    "X-Y2K-Rollover-Verdict": asciiHeader(roll.verdict),
+    "X-Enterprise-Warnings": fmt.y2k === "broken" ? "W-450, W-2000" : "W-450",
+    "X-Content-MD4": md4Bytes(outBuf).toString("hex").toUpperCase(),
+    "X-Powered-By": "COBOL-CGI/0.94b (Netlify-Mainframe-Edge)",
+  };
+  if (res.skipped.length) {
+    headers["X-Dates-Skipped-Detail"] = asciiHeader(res.skipped.slice(0, 3).map((x) => `${x.path}: ${x.error}`).join(" | "));
+  }
+  return new Response(outBuf, { status: 200, headers });
 }
 
 // ============================================================================
@@ -1628,6 +2826,14 @@ export default async function handler(req) {
       req.headers.get("content-type"),
       mystify
     );
+  }
+
+  // 0b. Perl & PECL Middleware Layer
+  if (path === "/cgi-bin/middleware.pl") {
+    return handlePerlMiddleware(req);
+  }
+  if (LEGACY_ENDPOINTS[path]) {
+    return handleLegacyMiddleware(req, path);
   }
 
   // 1. WSDL 1.1 Contract

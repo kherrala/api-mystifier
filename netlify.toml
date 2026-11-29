@@ -111,6 +111,16 @@
   status = 200
 
 [[redirects]]
+  from = "/coe"
+  to = "/coe.html"
+  status = 200
+
+[[redirects]]
+  from = "/partners"
+  to = "/coe.html"
+  status = 200
+
+[[redirects]]
   from = "/learn"
   to = "/academy.html"
   status = 200
@@ -164,3 +174,13 @@
   for = "/images/*"
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"
+
+[[redirects]]
+  from = "/docs"
+  to = "/docs.html"
+  status = 200
+
+[[redirects]]
+  from = "/compliance"
+  to = "/compliance.html"
+  status = 200

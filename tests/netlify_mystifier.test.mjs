@@ -19,6 +19,18 @@ import handler, {
   decodeSapIdoc,
   encodeSputnikNip16,
   decodeSputnikNip16,
+  encodeAbapVb6,
+  decodeAbapVb6,
+  runPerlPeclMiddleware,
+  PERL_PECL_SAMPLE,
+  encodeMumps,
+  decodeMumps,
+  encodeX500,
+  decodeX500,
+  encodeGsmSms,
+  decodeGsmSms,
+  encodeNmt450,
+  decodeNmt450,
 } from "../netlify/functions/mystifier.mjs";
 import orderHandler, {
   config as orderConfig,
@@ -573,6 +585,46 @@ test("EsotericBridge (/cgi-bin/EsotericBridge.asmx) round-trips UN/EDIFACT D.96A
   assert.ok(spWire.endsWith("|END:OKB1"));
   assert.deepEqual(decodeSputnikNip16(spWire).value, sample);
 
+  const vbWire = encodeAbapVb6(sample);
+  assert.ok(vbWire.startsWith('Attribute VB_Name = "ZMYST_ABAP_COMPAT"\r\n'));
+  assert.ok(vbWire.includes("Public Sub START_OF_SELECTION()\r\n"));
+  assert.match(vbWire, /Call BAPI_TRANSACTION_COMMIT\(\d+, &H[0-9A-F]{4}&\)/);
+  assert.deepEqual(decodeAbapVb6(vbWire).value, sample);
+  const umlauts = { asiakas: 'Ääkkönen "Acme" Oy', emoji: "🛰️", long: "x".repeat(200) };
+  const umlautWire = encodeAbapVb6(umlauts);
+  assert.ok(/^[\x00-\x7f]*$/.test(umlautWire));
+  assert.deepEqual(decodeAbapVb6(umlautWire).value, umlauts);
+  assert.equal(decodeAbapVb6(vbWire.replace(/\r\n/g, "\n")).err[0], "E-4507");
+  assert.equal(decodeAbapVb6(vbWire.replace("ZMYST_ABAP_COMPAT", "MYST_ABAP")).err[0], "E-4507");
+  assert.equal(decodeAbapVb6(vbWire.replace("Option Explicit\r\n", "")).err[0], "E-4507");
+
+  const mWire = encodeMumps(umlauts);
+  assert.ok(mWire.startsWith("ZMYSTGBL ;"));
+  assert.ok(mWire.endsWith("\n Q\n"));
+  assert.deepEqual(decodeMumps(mWire).value, umlauts);
+  assert.equal(decodeMumps(mWire.replace("ZMYSTGBL", "MYSTGBL")).err[0], "E-4508");
+  assert.equal(decodeMumps(mWire.replace(/\n Q\n$/, "\n")).err[0], "E-4508");
+
+  const bigEntry = { ...umlauts, filler: "q".repeat(2600) };
+  const xWire = encodeX500(bigEntry);
+  assert.ok(xWire.startsWith("-----BEGIN X.500 DIRECTORY ENTRY-----\nDN: CN=Payload "));
+  assert.deepEqual(decodeX500(xWire).value, bigEntry);
+  assert.equal(decodeX500(xWire.replace("X.500 DIRECTORY", "X.509 DIRECTORY")).err[0], "E-4509");
+
+  // GSM 03.40: 7-bit multipart with escape characters at every part boundary, and UCS-2 fallback
+  for (let k = 140; k < 160; k++) {
+    const v = { s: "a".repeat(k) + "{}{}[]~" + "b".repeat(200), fi: "Äänekoski Öljy Åström" };
+    assert.deepEqual(decodeGsmSms(encodeGsmSms(v)).value, v);
+  }
+  const smsUcs2 = encodeGsmSms(umlauts);
+  assert.ok(smsUcs2.startsWith("AT+CMGF=0\r"));
+  assert.deepEqual(decodeGsmSms(smsUcs2).value, umlauts);
+
+  const nmtCall = encodeNmt450(bigEntry);
+  assert.ok(nmtCall.endsWith("\nNO CARRIER\n"));
+  assert.deepEqual(decodeNmt450(nmtCall).value, bigEntry);
+  assert.equal(decodeNmt450(nmtCall.replace(/CRC:[0-9A-F]{4}/, "CRC:0000")).err[0], "E-4511");
+
   // HTTP endpoint round-trips + W-450 warning for all 6 protocols
   for (const [proto, expectedHeader] of [
     ["edifact", "UN/EDIFACT-D.96A"],
@@ -581,6 +633,11 @@ test("EsotericBridge (/cgi-bin/EsotericBridge.asmx) round-trips UN/EDIFACT D.96A
     ["owl", "W3C-OWL2-RDF-XML"],
     ["sap-idoc", "SAP-R3-IDOC-46C"],
     ["sputnik", "SPUTNIK-PS1-NIP16-20MHZ"],
+    ["abap-vb", "ABAP-VB6-COMPAT-46C"],
+    ["mumps", "MUMPS-ANSI-X11.1-GLOBALS"],
+    ["x500", "X500-DAP-DIRECTORY-ENTRY"],
+    ["gsm", "GSM-03.40-SMS-PDU"],
+    ["nmt", "NMT-450-DTMF-DATACALL"],
   ]) {
     const encRes = await handler(
       new Request(`${ORIGIN}/cgi-bin/EsotericBridge.asmx?proto=${proto}&op=encode`, {
@@ -614,6 +671,11 @@ test("EsotericBridge (/cgi-bin/EsotericBridge.asmx) round-trips UN/EDIFACT D.96A
     ["owl", '{"wallet":"0x1999","ethereum":"fake-web3"}', "E-4504"],
     ["sap-idoc", `${sapLines[0]}\n${sapLines[1].slice(0, 1062)}`, "E-4505"],
     ["sputnik", spWire.replace(/CRC16:[0-9A-F]{4}/, "CRC16:DEAD"), "E-4506"],
+    ["abap-vb", vbWire.replace(/, &H[0-9A-F]{4}&\)/, ", &H1&)"), "E-4507"],
+    ["mumps", encodeMumps(sample).replace(' S ^MYST(1999,"PAYLOAD",1)', ' SET ^MYST(1999,"PAYLOAD",1)'), "E-4508"],
+    ["x500", encodeX500(sample).replace(", C=FI\n", ", C=SE\n"), "E-4509"],
+    ["gsm", encodeGsmSms(sample).replace("AT+CMGF=0", "AT+CMGF=1"), "E-4510"],
+    ["nmt", encodeNmt450(sample).replace(/CH:\d+/, "CH:181"), "E-4511"],
   ]) {
     const badRes = await handler(
       new Request(`${ORIGIN}/cgi-bin/EsotericBridge.asmx?proto=${proto}&op=decode`, {
@@ -632,4 +694,50 @@ test("EsotericBridge (/cgi-bin/EsotericBridge.asmx) round-trips UN/EDIFACT D.96A
     );
     assert.equal(lk.headers.get("x-primary-error-code"), expectedCode);
   }
+});
+
+test("Perl & PECL middleware layer runs strict literal-only Perl and rejects unsafe scripts", async () => {
+  const ok = runPerlPeclMiddleware(PERL_PECL_SAMPLE, { verb: "post", path: "/api/v1/items", ua: "Mozilla", body: "abc" });
+  assert.equal(ok.err, undefined);
+  const hdr = Object.fromEntries(ok.headers);
+  assert.equal(hdr["X-Perl-Rewritten-Path"], "/ESB-99/V1/ITEMS");
+  assert.equal(hdr["X-Perl-Reversed-Verb"], "TSOP");
+  assert.equal(hdr["X-Perl-Body-Length"], "3");
+
+  const wrap = (body) => `#!/usr/bin/perl\nuse strict;\nuse PECL::perl;\n${body}\n1;`;
+  for (const [script, code] of [
+    [PERL_PECL_SAMPLE.replace("use strict;\n", ""), "E-4601"],
+    [PERL_PECL_SAMPLE.replace(/\n1;$/, ""), "E-4601"],
+    [wrap("$x = 1;"), "E-4602"],
+    [wrap("my $x = 'aaaa';\n$x =~ s/(a+)+$/b/;"), "E-4603"],
+    [wrap("use PECL::yaml;"), "E-4604"],
+    [wrap("system('rm -rf /');"), "E-4601"],
+  ]) {
+    assert.equal(runPerlPeclMiddleware(script).err[0], code);
+  }
+
+  const res = await handler(
+    new Request(`${ORIGIN}/cgi-bin/middleware.pl`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ script: PERL_PECL_SAMPLE, request: { ua: "COBOL-HttpClient/1.0" } }),
+    })
+  );
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("x-perl-version"), "5.005_03");
+  assert.equal(res.headers.get("x-enterprise-warnings"), "W-460");
+
+  const rejected = await handler(
+    new Request(`${ORIGIN}/cgi-bin/middleware.pl`, {
+      method: "POST",
+      body: JSON.stringify({ script: PERL_PECL_SAMPLE, request: { ua: "PostmanRuntime/7.39" } }),
+    })
+  );
+  const lk = await handler(
+    new Request(`${ORIGIN}/cgi-bin/TraceOracle.asmx?op=LookupTrace`, {
+      method: "POST",
+      headers: { "X-Trace-Id": rejected.headers.get("x-trace-id"), "X-Oracle-Format": "LEGACY-XML" },
+    })
+  );
+  assert.equal(lk.headers.get("x-primary-error-code"), "E-4605");
 });
