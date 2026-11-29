@@ -833,7 +833,13 @@ mod tests {
     #[test]
     fn trace_lookup_and_tape_archival() {
         let store = TraceStore::new(2);
-        let tid = store.record_failure("cli", "E-1002", vec!["W-207".to_string()], "GET/POST inverted", None);
+        let tid = store.record_failure(
+            "cli",
+            "E-1002",
+            vec!["W-207".to_string()],
+            "GET/POST inverted",
+            None,
+        );
         assert!(tid.starts_with("TRC-1999-"));
 
         let r1 = store.lookup_trace(&tid).unwrap();

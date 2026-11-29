@@ -8,9 +8,7 @@ use api_mystifier::config::{
     DigestIntegrityMode, EncodingMode, HmacAlgorithm, HmacHeaderMode, PqSuite, PqTlsMode,
     XmlDsigAlgorithm,
 };
-use api_mystifier::crypto::{
-    base64_encode, encode_cursed_verb, hex_encode_upper, md2, md4, md5,
-};
+use api_mystifier::crypto::{base64_encode, encode_cursed_verb, hex_encode_upper, md2, md4, md5};
 use api_mystifier::encoding::{decode_cursed_response, encode_cursed_request, resolve_active_mode};
 use api_mystifier::pqtls::{PqTlsStream, REQUIRED_QUANTUM_PLEDGE};
 use api_mystifier::protocol::{
@@ -306,7 +304,10 @@ fn run_penitent_send(args: &[String]) {
     let client_id = "PENITENT-CLI-01";
     let mut session_tokens: Option<(String, String)> = None;
 
-    let use_native_pq = matches!(pq_tls_mode, PqTlsMode::NativeLattice | PqTlsMode::HybridDual);
+    let use_native_pq = matches!(
+        pq_tls_mode,
+        PqTlsMode::NativeLattice | PqTlsMode::HybridDual
+    );
     let send_wire = |bytes: &[u8]| -> Vec<u8> {
         if use_native_pq {
             send_pqtls_tcp(&proxy, pq_suite, bytes)
@@ -328,11 +329,15 @@ fn run_penitent_send(args: &[String]) {
             client_id, client_nonce
         );
         let p1_resp = String::from_utf8_lossy(&send_wire(p1_req.as_bytes())).to_string();
-        let pending_id = extract_header(&p1_resp, "X-Session-Pending-Id").expect("missing Pending-Id");
+        let pending_id =
+            extract_header(&p1_resp, "X-Session-Pending-Id").expect("missing Pending-Id");
         let server_salt = extract_header(&p1_resp, "X-Server-Salt").expect("missing Server-Salt");
         let puzzle = extract_header(&p1_resp, "X-Handshake-Puzzle").expect("missing Puzzle");
         let (seed_s, mod_s) = puzzle.split_once(':').expect("bad puzzle spec");
-        println!("[Phase 1/4] HELLO_INIT      -> pending={}, puzzle={}", pending_id, puzzle);
+        println!(
+            "[Phase 1/4] HELLO_INIT      -> pending={}, puzzle={}",
+            pending_id, puzzle
+        );
 
         let proof = compute_puzzle_proof(
             &secret,
@@ -346,9 +351,14 @@ fn run_penitent_send(args: &[String]) {
             client_id, pending_id, proof
         );
         let p2_resp = String::from_utf8_lossy(&send_wire(p2_req.as_bytes())).to_string();
-        let key_frag = extract_header(&p2_resp, "X-Ephemeral-Key-Fragment").expect("missing Key-Fragment");
-        let suite = extract_header(&p2_resp, "X-Required-Cipher-Suite").expect("missing Cipher-Suite");
-        println!("[Phase 2/4] CHALLENGE_SOLVE -> key_frag={}, suite={}", key_frag, suite);
+        let key_frag =
+            extract_header(&p2_resp, "X-Ephemeral-Key-Fragment").expect("missing Key-Fragment");
+        let suite =
+            extract_header(&p2_resp, "X-Required-Cipher-Suite").expect("missing Cipher-Suite");
+        println!(
+            "[Phase 2/4] CHALLENGE_SOLVE -> key_frag={}, suite={}",
+            key_frag, suite
+        );
 
         let ctx_sig = compute_context_signature(&secret, &pending_id, &key_frag, client_id);
         let p3_req = format!(
@@ -356,8 +366,12 @@ fn run_penitent_send(args: &[String]) {
             client_id, pending_id, ctx_sig, suite, REQUIRED_SESSION_PLEDGE
         );
         let p3_resp = String::from_utf8_lossy(&send_wire(p3_req.as_bytes())).to_string();
-        let act_code = extract_header(&p3_resp, "X-Activation-Code").expect("missing Activation-Code");
-        println!("[Phase 3/4] BIND_CONTEXT    -> activation_code={}", act_code);
+        let act_code =
+            extract_header(&p3_resp, "X-Activation-Code").expect("missing Activation-Code");
+        println!(
+            "[Phase 3/4] BIND_CONTEXT    -> activation_code={}",
+            act_code
+        );
 
         let p4_req = format!(
             "POST /cgi-bin/GatewayServlet.asmx HTTP/1.0\r\nX-Client-Identity: {}\r\nX-Session-Phase: ACTIVATE_LEASE\r\nX-Session-Pending-Id: {}\r\nX-Activation-Code: {}\r\nContent-Length: 0\r\n\r\n",
@@ -365,8 +379,12 @@ fn run_penitent_send(args: &[String]) {
         );
         let p4_resp = String::from_utf8_lossy(&send_wire(p4_req.as_bytes())).to_string();
         let sess_tok = extract_header(&p4_resp, "X-Session-Token").expect("missing Session-Token");
-        let step_tok = extract_header(&p4_resp, "X-Next-Session-Step-Token").expect("missing Step-Token");
-        println!("[Phase 4/4] ACTIVATE_LEASE  -> session={}, step={}", sess_tok, step_tok);
+        let step_tok =
+            extract_header(&p4_resp, "X-Next-Session-Step-Token").expect("missing Step-Token");
+        println!(
+            "[Phase 4/4] ACTIVATE_LEASE  -> session={}, step={}",
+            sess_tok, step_tok
+        );
         session_tokens = Some((sess_tok, step_tok));
     }
 
@@ -378,8 +396,10 @@ fn run_penitent_send(args: &[String]) {
             client_id
         );
         let s_resp = String::from_utf8_lossy(&send_wire(s_req.as_bytes())).to_string();
-        let cid = extract_header(&s_resp, "X-Sudoku-Challenge-Id").expect("missing Sudoku Challenge-Id");
-        let piped = extract_header(&s_resp, "X-Sudoku-Piped-Grid").expect("missing Sudoku Piped-Grid");
+        let cid =
+            extract_header(&s_resp, "X-Sudoku-Challenge-Id").expect("missing Sudoku Challenge-Id");
+        let piped =
+            extract_header(&s_resp, "X-Sudoku-Piped-Grid").expect("missing Sudoku Piped-Grid");
         let grid = parse_piped_sudoku(&piped).expect("invalid server Sudoku grid");
         let mut solved = solve_sudoku_grid(&grid).expect("server Sudoku unsolvable");
         if sabotage.as_deref() == Some("bad-sudoku") {
@@ -467,12 +487,21 @@ fn run_penitent_send(args: &[String]) {
         ("X-Client-Identity".to_string(), client_id.to_string()),
         (
             "Content-Type".to_string(),
-            format!("text/xml; charset=\"{}\"", active_mode.expected_charset_param()),
+            format!(
+                "text/xml; charset=\"{}\"",
+                active_mode.expected_charset_param()
+            ),
         ),
         ("SOAPAction".to_string(), REQUIRED_SOAP_ACTION.to_string()),
-        ("X-Original-Verb-Encoded".to_string(), encode_cursed_verb(&method)),
+        (
+            "X-Original-Verb-Encoded".to_string(),
+            encode_cursed_verb(&method),
+        ),
         ("Date".to_string(), format_rfc850_date(now)),
-        ("X-Client-Date-Roman".to_string(), format_roman_utc_date(now)),
+        (
+            "X-Client-Date-Roman".to_string(),
+            format_roman_utc_date(now),
+        ),
         ("Content-MD5".to_string(), content_md5),
     ];
 
@@ -480,7 +509,10 @@ fn run_penitent_send(args: &[String]) {
     match digest_mode {
         DigestIntegrityMode::Md5Only => {}
         DigestIntegrityMode::Md4AndMd5 => {
-            hdrs.push(("X-Content-MD4".to_string(), hex_encode_upper(&md4(&wire_body))));
+            hdrs.push((
+                "X-Content-MD4".to_string(),
+                hex_encode_upper(&md4(&wire_body)),
+            ));
         }
         DigestIntegrityMode::Md2AndMd5 => {
             let mut m2 = hex_encode_upper(&md2(soap_xml.as_bytes()));
@@ -490,7 +522,10 @@ fn run_penitent_send(args: &[String]) {
             hdrs.push(("X-Content-MD2".to_string(), m2));
         }
         DigestIntegrityMode::HolyTrinity => {
-            hdrs.push(("X-Content-MD4".to_string(), hex_encode_upper(&md4(&wire_body))));
+            hdrs.push((
+                "X-Content-MD4".to_string(),
+                hex_encode_upper(&md4(&wire_body)),
+            ));
             let mut m2 = hex_encode_upper(&md2(inner_payload.as_bytes()));
             if sabotage.as_deref() == Some("bad-md2") {
                 m2 = "00000000000000000000000000000000".to_string();
@@ -527,7 +562,10 @@ fn run_penitent_send(args: &[String]) {
         hdrs.push(("User-Agent".to_string(), "curl/8.5.0".to_string()));
         hdrs.push(("Accept".to_string(), "application/json".to_string()));
     } else {
-        hdrs.push(("User-Agent".to_string(), DEFAULT_LEGACY_USER_AGENT.to_string()));
+        hdrs.push((
+            "User-Agent".to_string(),
+            DEFAULT_LEGACY_USER_AGENT.to_string(),
+        ));
         hdrs.push(("Accept".to_string(), REQUIRED_ACCEPT_HEADER.to_string()));
         hdrs.push(("Expect".to_string(), REQUIRED_EXPECT_HEADER.to_string()));
     }
@@ -635,7 +673,10 @@ fn run_penitent_send(args: &[String]) {
             .unwrap_or(&payload_inner);
         println!("\n=== EXTRACTED JSN-99 PAYLOAD ===\n{}", jsn99);
         if let Ok(ast) = parse_cursed_json(jsn99) {
-            println!("\n=== CLEAN TRANSLATED JSON ===\n{}", emit_standard_json(&ast));
+            println!(
+                "\n=== CLEAN TRANSLATED JSON ===\n{}",
+                emit_standard_json(&ast)
+            );
         }
     }
 }
@@ -656,7 +697,9 @@ fn send_raw_tcp(addr: &str, bytes: &[u8]) -> Vec<u8> {
     stream.write_all(bytes).expect("Failed to write to proxy");
     stream.flush().ok();
     let mut out = Vec::new();
-    stream.read_to_end(&mut out).expect("Failed to read from proxy");
+    stream
+        .read_to_end(&mut out)
+        .expect("Failed to read from proxy");
     out
 }
 

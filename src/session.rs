@@ -389,8 +389,9 @@ impl StatefulSessionManager {
 
                 let session_token = format!(
                     "SESS-1999-{}",
-                    &hex_encode_upper(&sha1(format!("{}-{:016x}", pending_id, tok_seed).as_bytes()))
-                        [..18]
+                    &hex_encode_upper(&sha1(
+                        format!("{}-{:016x}", pending_id, tok_seed).as_bytes()
+                    ))[..18]
                 );
                 let initial_step_token = format!("STEP-{:016X}", step_seed);
 
@@ -425,18 +426,24 @@ impl StatefulSessionManager {
         session_token: Option<&str>,
         step_token: Option<&str>,
     ) -> Result<(String, Vec<String>), SessionError> {
-        let token = session_token.map(str::trim).filter(|s| !s.is_empty()).ok_or_else(|| {
-            SessionError::new(
-                "E-6001",
-                "Missing X-Session-Token; complete the 4-phase stateful handshake first",
-            )
-        })?;
-        let provided_step = step_token.map(str::trim).filter(|s| !s.is_empty()).ok_or_else(|| {
-            SessionError::new(
-                "E-6004",
-                "Missing rolling X-Session-Step-Token from previous response",
-            )
-        })?;
+        let token = session_token
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| {
+                SessionError::new(
+                    "E-6001",
+                    "Missing X-Session-Token; complete the 4-phase stateful handshake first",
+                )
+            })?;
+        let provided_step = step_token
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| {
+                SessionError::new(
+                    "E-6004",
+                    "Missing rolling X-Session-Step-Token from previous response",
+                )
+            })?;
 
         let mut guard = self.inner.lock().unwrap();
         let now = Instant::now();
@@ -508,7 +515,9 @@ mod tests {
         let secret = "SECRET-1999";
         let mgr = StatefulSessionManager::new(secret.to_string(), 30, 60, 0);
 
-        let p1 = mgr.phase1_hello_init("cli-1", "client-nonce-12345").unwrap();
+        let p1 = mgr
+            .phase1_hello_init("cli-1", "client-nonce-12345")
+            .unwrap();
         let (seed_s, mod_s) = p1.puzzle_spec.split_once(':').unwrap();
         let proof = compute_puzzle_proof(
             secret,
@@ -517,7 +526,9 @@ mod tests {
             seed_s.parse().unwrap(),
             mod_s.parse().unwrap(),
         );
-        let p2 = mgr.phase2_challenge_solve("cli-1", &p1.pending_id, &proof).unwrap();
+        let p2 = mgr
+            .phase2_challenge_solve("cli-1", &p1.pending_id, &proof)
+            .unwrap();
         let ctx_sig = compute_context_signature(secret, &p1.pending_id, &p2.key_fragment, "cli-1");
         let act_code = mgr
             .phase3_bind_context(
@@ -534,13 +545,21 @@ mod tests {
 
         // Call 1 succeeds and rotates step token
         let (step2, warns) = mgr
-            .validate_and_advance("cli-1", Some(&active.session_token), Some(&active.initial_step_token))
+            .validate_and_advance(
+                "cli-1",
+                Some(&active.session_token),
+                Some(&active.initial_step_token),
+            )
             .unwrap();
         assert!(warns.contains(&"W-409".to_string()));
 
         // Reusing old step token fails!
         let err = mgr
-            .validate_and_advance("cli-1", Some(&active.session_token), Some(&active.initial_step_token))
+            .validate_and_advance(
+                "cli-1",
+                Some(&active.session_token),
+                Some(&active.initial_step_token),
+            )
             .unwrap_err();
         assert_eq!(err.error_code, "E-6004");
 
@@ -564,7 +583,9 @@ mod tests {
             seed_s.parse().unwrap(),
             mod_s.parse().unwrap(),
         );
-        let p2 = mgr.phase2_challenge_solve("cli-2", &p1.pending_id, &proof).unwrap();
+        let p2 = mgr
+            .phase2_challenge_solve("cli-2", &p1.pending_id, &proof)
+            .unwrap();
         let ctx_sig = compute_context_signature(secret, &p1.pending_id, &p2.key_fragment, "cli-2");
         let act_code = mgr
             .phase3_bind_context(
@@ -581,7 +602,11 @@ mod tests {
 
         // Call #1 succeeds
         let (step2, _) = mgr
-            .validate_and_advance("cli-2", Some(&active.session_token), Some(&active.initial_step_token))
+            .validate_and_advance(
+                "cli-2",
+                Some(&active.session_token),
+                Some(&active.initial_step_token),
+            )
             .unwrap();
 
         // Call #2 spontaneously combusts!

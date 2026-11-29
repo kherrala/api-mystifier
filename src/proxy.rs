@@ -255,10 +255,8 @@ fn handle_connection(raw_stream: TcpStream, peer: SocketAddr, state: &SharedStat
     // 2. Legacy WSDL discovery endpoint (?WSDL)
     if let Some(q) = req.query_string() {
         if q.eq_ignore_ascii_case("wsdl") {
-            let wsdl = generate_legacy_wsdl(
-                &state.cfg.gateway_path,
-                &state.cfg.listen_addr.to_string(),
-            );
+            let wsdl =
+                generate_legacy_wsdl(&state.cfg.gateway_path, &state.cfg.listen_addr.to_string());
             let _ = write_legacy_http_response(
                 &mut stream,
                 200,
@@ -653,7 +651,10 @@ fn handle_connection(raw_stream: TcpStream, peer: SocketAddr, state: &SharedStat
         };
         ("mkvl.mf.variaattori.fi:80", sub.to_string())
     } else {
-        (state.cfg.upstream_addr.as_str(), soap_req.target_path.clone())
+        (
+            state.cfg.upstream_addr.as_str(),
+            soap_req.target_path.clone(),
+        )
     };
 
     let upstream_resp = match forward_to_upstream(
@@ -717,7 +718,10 @@ fn handle_connection(raw_stream: TcpStream, peer: SocketAddr, state: &SharedStat
     let mut extra_headers = vec![
         (
             "Content-Type",
-            format!("text/xml; charset=\"{}\"", active_mode.expected_charset_param()),
+            format!(
+                "text/xml; charset=\"{}\"",
+                active_mode.expected_charset_param()
+            ),
         ),
         ("Content-MD5", response_md5),
         ("X-Content-MD4", response_md4),
@@ -761,7 +765,10 @@ fn handle_connection(raw_stream: TcpStream, peer: SocketAddr, state: &SharedStat
     }
 
     // Attach contradictory/hostile response caching headers
-    extra_headers.extend(build_hostile_response_cache_headers(meta.is_write, &wire_body));
+    extra_headers.extend(build_hostile_response_cache_headers(
+        meta.is_write,
+        &wire_body,
+    ));
 
     let _ = write_legacy_http_response(
         &mut stream,
@@ -864,7 +871,10 @@ fn handle_secret_variaattori<S: Write>(stream: &mut S, req: &RawHttpRequest, sta
             }
         }
         Err(e) => {
-            let msg = format!("{{\"error\":\"Variaattori upstream error\",\"detail\":\"{}\"}}", e);
+            let msg = format!(
+                "{{\"error\":\"Variaattori upstream error\",\"detail\":\"{}\"}}",
+                e
+            );
             let _ = write_legacy_http_response(
                 stream,
                 502,
@@ -1012,10 +1022,7 @@ fn handle_trace_oracle<S: Write>(stream: &mut S, req: &RawHttpRequest, state: &S
                     ("X-Trace-Id", record.trace_id),
                     ("X-Primary-Error-Code", record.error_code),
                     ("X-Warning-Codes", record.warning_codes.join(",")),
-                    (
-                        "X-Lookups-Remaining",
-                        record.lookups_remaining.to_string(),
-                    ),
+                    ("X-Lookups-Remaining", record.lookups_remaining.to_string()),
                     ("Cache-Control", "no-store, must-revalidate".to_string()),
                 ],
                 report_xml.as_bytes(),
@@ -1354,7 +1361,9 @@ fn handle_esoteric_bridge<S: Write>(
     if op_param.eq_ignore_ascii_case("encode") {
         let raw_str = match std::str::from_utf8(&req.body) {
             Ok(s) if !s.trim().is_empty() => s,
-            Ok(_) => "{\"order_id\":1999,\"customer\":\"Acme Corp\",\"total\":42.95,\"priority\":true}",
+            Ok(_) => {
+                "{\"order_id\":1999,\"customer\":\"Acme Corp\",\"total\":42.95,\"priority\":true}"
+            }
             Err(_) => {
                 emit_failure(
                     stream,
@@ -1542,7 +1551,10 @@ fn handle_esoteric_bridge<S: Write>(
             client_key,
             "E-4501",
             Vec::new(),
-            &format!("Unknown EsotericBridge op '{}'. Use op=encode or op=decode.", op_param),
+            &format!(
+                "Unknown EsotericBridge op '{}'. Use op=encode or op=decode.",
+                op_param
+            ),
             "Pass ?op=encode or ?op=decode.",
             None,
             &[],

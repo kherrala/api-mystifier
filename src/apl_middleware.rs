@@ -185,7 +185,7 @@ pub fn eval_apl_expr(expr: &str, env: &HashMap<String, AplValue>) -> Result<AplV
     }
 
     // Reduction operators (`+/`, `×/`, `⌈/`, `⌊/`)
-    for (op, init_kind) in [("+/","add"), ("×/","mul"), ("⌈/","max"), ("⌊/","min")] {
+    for (op, init_kind) in [("+/", "add"), ("×/", "mul"), ("⌈/", "max"), ("⌊/", "min")] {
         if let Some(rhs) = s.strip_prefix(op) {
             let v = eval_apl_expr(rhs, env)?;
             return apply_reduce(init_kind, v);
@@ -212,7 +212,9 @@ pub fn eval_apl_expr(expr: &str, env: &HashMap<String, AplValue>) -> Result<AplV
 }
 
 fn find_first_dyadic(s: &str) -> Option<(&str, char, &str)> {
-    let dyadics = ['∊', '↑', '↓', ',', '+', '-', '×', '÷', '=', '≠', '≡', '∧', '∨', '>', '<', '≥', '≤'];
+    let dyadics = [
+        '∊', '↑', '↓', ',', '+', '-', '×', '÷', '=', '≠', '≡', '∧', '∨', '>', '<', '≥', '≤',
+    ];
     let mut in_str = false;
     let mut depth = 0usize;
     for (idx, ch) in s.char_indices() {
@@ -361,7 +363,11 @@ fn apply_dyadic(op: char, lhs: AplValue, rhs: AplValue) -> Result<AplValue, Stri
         ',' => Ok(AplValue::Str(format!("{}{}", lhs, rhs))),
         '∊' => match (&lhs, &rhs) {
             (AplValue::Str(needle), AplValue::Str(hay)) => {
-                Ok(AplValue::Num(if hay.contains(needle.as_str()) { 1.0 } else { 0.0 }))
+                Ok(AplValue::Num(if hay.contains(needle.as_str()) {
+                    1.0
+                } else {
+                    0.0
+                }))
             }
             (AplValue::Num(x), AplValue::Vec(xs)) => {
                 Ok(AplValue::Num(if xs.contains(x) { 1.0 } else { 0.0 }))
@@ -392,19 +398,57 @@ fn apply_dyadic(op: char, lhs: AplValue, rhs: AplValue) -> Result<AplValue, Stri
         },
         '=' | '≡' => Ok(AplValue::Num(if lhs == rhs { 1.0 } else { 0.0 })),
         '≠' => Ok(AplValue::Num(if lhs != rhs { 1.0 } else { 0.0 })),
-        '∧' => Ok(AplValue::Num(if lhs.is_truthy() && rhs.is_truthy() { 1.0 } else { 0.0 })),
-        '∨' => Ok(AplValue::Num(if lhs.is_truthy() || rhs.is_truthy() { 1.0 } else { 0.0 })),
+        '∧' => Ok(AplValue::Num(if lhs.is_truthy() && rhs.is_truthy() {
+            1.0
+        } else {
+            0.0
+        })),
+        '∨' => Ok(AplValue::Num(if lhs.is_truthy() || rhs.is_truthy() {
+            1.0
+        } else {
+            0.0
+        })),
         '+' | '-' | '×' | '÷' | '>' | '<' | '≥' | '≤' => match (lhs, rhs) {
             (AplValue::Num(a), AplValue::Num(b)) => {
                 let r = match op {
                     '+' => a + b,
                     '-' => a - b,
                     '×' => a * b,
-                    '÷' => if b == 0.0 { 0.0 } else { a / b },
-                    '>' => if a > b { 1.0 } else { 0.0 },
-                    '<' => if a < b { 1.0 } else { 0.0 },
-                    '≥' => if a >= b { 1.0 } else { 0.0 },
-                    '≤' => if a <= b { 1.0 } else { 0.0 },
+                    '÷' => {
+                        if b == 0.0 {
+                            0.0
+                        } else {
+                            a / b
+                        }
+                    }
+                    '>' => {
+                        if a > b {
+                            1.0
+                        } else {
+                            0.0
+                        }
+                    }
+                    '<' => {
+                        if a < b {
+                            1.0
+                        } else {
+                            0.0
+                        }
+                    }
+                    '≥' => {
+                        if a >= b {
+                            1.0
+                        } else {
+                            0.0
+                        }
+                    }
+                    '≤' => {
+                        if a <= b {
+                            1.0
+                        } else {
+                            0.0
+                        }
+                    }
                     _ => 0.0,
                 };
                 Ok(AplValue::Num(r))
@@ -438,8 +482,14 @@ SUM ← +/⍳10
         };
         let res = run_apl_middleware(script, &ok_ctx).unwrap();
         assert!(res.rejected_reason.is_none());
-        assert_eq!(res.injected_headers[0], ("X-APL-Rev-Verb".to_string(), "TSOP".to_string()));
-        assert_eq!(res.injected_headers[1], ("X-APL-Iota-Sum".to_string(), "55".to_string()));
+        assert_eq!(
+            res.injected_headers[0],
+            ("X-APL-Rev-Verb".to_string(), "TSOP".to_string())
+        );
+        assert_eq!(
+            res.injected_headers[1],
+            ("X-APL-Iota-Sum".to_string(), "55".to_string())
+        );
 
         let bad_ctx = AplRequestContext {
             verb: "GET",

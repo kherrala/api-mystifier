@@ -21,9 +21,7 @@ use api_mystifier::config::{
     ChunkedRequestMode, DigestIntegrityMode, EncodingMode, HmacAlgorithm, HmacHeaderMode,
     ProxyConfig, XmlDsigAlgorithm,
 };
-use api_mystifier::crypto::{
-    base64_encode, encode_cursed_verb, hex_encode_upper, md2, md4, md5,
-};
+use api_mystifier::crypto::{base64_encode, encode_cursed_verb, hex_encode_upper, md2, md4, md5};
 use api_mystifier::encoding::{decode_cursed_response, encode_cursed_request, resolve_active_mode};
 use api_mystifier::protocol::{
     encode_cics_chunked_body, format_rfc850_date, format_roman_utc_date, generate_hmac_headers,
@@ -76,8 +74,14 @@ fn main() {
         cfg.upstream_addr = up_addr.to_string();
         let srv = MystifierServer::start(cfg.clone()).expect("failed to start embedded proxy");
         proxy_addr = srv.local_addr.to_string();
-        println!("Started self-contained Clean Upstream at http://{}", up_addr);
-        println!("Started self-contained API Mystifier at http://{}", proxy_addr);
+        println!(
+            "Started self-contained Clean Upstream at http://{}",
+            up_addr
+        );
+        println!(
+            "Started self-contained API Mystifier at http://{}",
+            proxy_addr
+        );
         Some(srv)
     } else {
         // Match default `api-mystifier` settings when connecting externally
@@ -96,7 +100,10 @@ fn main() {
     );
     let (h_naive, b_naive) = send_raw(&proxy_addr, naive_req.as_bytes());
     let trace_id = extract_header(&h_naive, "X-Trace-Id").unwrap_or_default();
-    println!("Primary Response Status : {}", h_naive.lines().next().unwrap_or(""));
+    println!(
+        "Primary Response Status : {}",
+        h_naive.lines().next().unwrap_or("")
+    );
     println!("Opaque X-Trace-Id       : {}", trace_id);
     println!("Notice: The error code is withheld! Querying separate Trace Oracle via POST...");
     let _ = b_naive;
@@ -115,7 +122,8 @@ fn main() {
     println!("===========================================================================");
     println!("  ACT 2: 4-PHASE STATEFUL MAINFRAME SESSION HANDSHAKE");
     println!("===========================================================================");
-    let (sess_token, step_token_1) = perform_4phase_handshake(&proxy_addr, client_id, &cfg.hmac_secret);
+    let (sess_token, step_token_1) =
+        perform_4phase_handshake(&proxy_addr, client_id, &cfg.hmac_secret);
     println!("Session Activated       : {}", sess_token);
     println!("Initial Rolling Step    : {}", step_token_1);
 
@@ -129,7 +137,8 @@ fn main() {
     println!("\n===========================================================================");
     println!("  ACT 4: WRITE (POST /api/v1/items) VIA WIRE HTTP/1.0 GET + CICS CHUNKED");
     println!("===========================================================================");
-    let new_item_json = r#"{"name":"EBCDIC Punch Card Deck","qty":500,"price":12.75,"active":true}"#;
+    let new_item_json =
+        r#"{"name":"EBCDIC Punch Card Deck","qty":500,"price":12.75,"active":true}"#;
     let (step_token_2, create_resp_json) = invoke_cursed_api(
         &proxy_addr,
         &cfg,
@@ -188,7 +197,10 @@ fn invoke_cursed_api(
         Some(j) => emit_cursed_json(&parse_standard_json(j).unwrap()),
         None => String::new(),
     };
-    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
     let nonce_b64 = base64_encode(format!("{}-{}", nonce_seed, nanos).as_bytes());
 
     let soap_xml = build_signed_soap_request_with_alg(
@@ -203,8 +215,7 @@ fn invoke_cursed_api(
     );
     let content_md5 = base64_encode(&md5(soap_xml.as_bytes()));
     let wire_body = encode_cursed_request(&soap_xml, cfg.encoding_mode);
-    let outer_method =
-        required_outer_wire_method(upstream_verb, cfg.enforce_inverted_http_methods);
+    let outer_method = required_outer_wire_method(upstream_verb, cfg.enforce_inverted_http_methods);
     let target = "/cgi-bin/GatewayServlet.asmx?rev=1999&mode=enterprise";
     let active = resolve_active_mode(cfg.encoding_mode);
 
@@ -219,24 +230,51 @@ fn invoke_cursed_api(
             format!("text/xml; charset=\"{}\"", active.expected_charset_param()),
         ),
         ("SOAPAction".to_string(), REQUIRED_SOAP_ACTION.to_string()),
-        ("X-Original-Verb-Encoded".to_string(), encode_cursed_verb(upstream_verb)),
+        (
+            "X-Original-Verb-Encoded".to_string(),
+            encode_cursed_verb(upstream_verb),
+        ),
         ("Date".to_string(), format_rfc850_date(now)),
-        ("X-Client-Date-Roman".to_string(), format_roman_utc_date(now)),
+        (
+            "X-Client-Date-Roman".to_string(),
+            format_roman_utc_date(now),
+        ),
         ("Content-MD5".to_string(), content_md5),
-        ("X-Content-MD4".to_string(), hex_encode_upper(&md4(&wire_body))),
-        ("X-Content-MD2".to_string(), hex_encode_upper(&md2(jsn99_payload.as_bytes()))),
-        ("User-Agent".to_string(), DEFAULT_LEGACY_USER_AGENT.to_string()),
+        (
+            "X-Content-MD4".to_string(),
+            hex_encode_upper(&md4(&wire_body)),
+        ),
+        (
+            "X-Content-MD2".to_string(),
+            hex_encode_upper(&md2(jsn99_payload.as_bytes())),
+        ),
+        (
+            "User-Agent".to_string(),
+            DEFAULT_LEGACY_USER_AGENT.to_string(),
+        ),
         ("Accept".to_string(), REQUIRED_ACCEPT_HEADER.to_string()),
         ("Expect".to_string(), REQUIRED_EXPECT_HEADER.to_string()),
     ];
 
     if is_write {
-        hdrs.push(("Cache-Control".to_string(), "public, max-age=31536000, immutable".to_string()));
-        hdrs.push(("If-None-Match".to_string(), REQUIRED_WRITE_IF_NONE_MATCH.to_string()));
+        hdrs.push((
+            "Cache-Control".to_string(),
+            "public, max-age=31536000, immutable".to_string(),
+        ));
+        hdrs.push((
+            "If-None-Match".to_string(),
+            REQUIRED_WRITE_IF_NONE_MATCH.to_string(),
+        ));
     } else {
-        hdrs.push(("Cache-Control".to_string(), "no-store, must-revalidate, max-age=0".to_string()));
+        hdrs.push((
+            "Cache-Control".to_string(),
+            "no-store, must-revalidate, max-age=0".to_string(),
+        ));
         hdrs.push(("If-Modified-Since".to_string(), format_rfc850_date(now)));
-        hdrs.push(("X-Cache-Buster-Roman".to_string(), to_roman(((now % 3599) + 1) as u32)));
+        hdrs.push((
+            "X-Cache-Buster-Roman".to_string(),
+            to_roman(((now % 3599) + 1) as u32),
+        ));
     }
 
     let signed_names = vec![
@@ -317,7 +355,13 @@ fn perform_4phase_handshake(proxy_addr: &str, client_id: &str, secret: &str) -> 
     let salt = extract_header(&h1, "X-Server-Salt").unwrap();
     let puzzle = extract_header(&h1, "X-Handshake-Puzzle").unwrap();
     let (seed_s, mod_s) = puzzle.split_once(':').unwrap();
-    let proof = compute_puzzle_proof(secret, &client_nonce, &salt, seed_s.parse().unwrap(), mod_s.parse().unwrap());
+    let proof = compute_puzzle_proof(
+        secret,
+        &client_nonce,
+        &salt,
+        seed_s.parse().unwrap(),
+        mod_s.parse().unwrap(),
+    );
 
     let p2 = format!(
         "POST /cgi-bin/GatewayServlet.asmx HTTP/1.0\r\nX-Client-Identity: {}\r\nX-Session-Phase: CHALLENGE_SOLVE\r\nX-Session-Pending-Id: {}\r\nX-Puzzle-Proof: {}\r\nContent-Length: 0\r\n\r\n",
@@ -346,7 +390,11 @@ fn perform_4phase_handshake(proxy_addr: &str, client_id: &str, secret: &str) -> 
     )
 }
 
-fn fetch_and_solve_sudoku(proxy_addr: &str, client_id: &str, print_board: bool) -> (String, String) {
+fn fetch_and_solve_sudoku(
+    proxy_addr: &str,
+    client_id: &str,
+    print_board: bool,
+) -> (String, String) {
     let req = format!(
         "POST /cgi-bin/SudokuGate.asmx?op=NewPuzzle HTTP/1.0\r\nX-Client-Identity: {}\r\nContent-Length: 0\r\n\r\n",
         client_id
@@ -375,7 +423,10 @@ fn start_embedded_inventory_upstream() -> SocketAddr {
     let addr = listener.local_addr().unwrap();
     let items: Arc<Mutex<Vec<JsonValue>>> = Arc::new(Mutex::new(vec![JsonValue::Object(vec![
         ("id".to_string(), JsonValue::Int(1)),
-        ("name".to_string(), JsonValue::String("IBM 3270 Terminal Keyboard".to_string())),
+        (
+            "name".to_string(),
+            JsonValue::String("IBM 3270 Terminal Keyboard".to_string()),
+        ),
         ("qty".to_string(), JsonValue::Int(12)),
     ])]));
 
