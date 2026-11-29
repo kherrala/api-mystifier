@@ -790,9 +790,24 @@ impl<'a> StdJsonParser<'a> {
                         }
                         let hex = std::str::from_utf8(&self.src[self.pos..self.pos + 4])
                             .map_err(|_| "Bad UTF-8 in \\u".to_string())?;
-                        let cp = u32::from_str_radix(hex, 16)
+                        let mut cp = u32::from_str_radix(hex, 16)
                             .map_err(|_| "Invalid hex in \\u".to_string())?;
                         self.pos += 4;
+                        // RFC 8259 section 7: a character outside the BMP is a UTF-16
+                        // surrogate pair of two \u escapes (JSON.stringify emits these).
+                        if (0xD800..0xDC00).contains(&cp)
+                            && self.src[self.pos..].starts_with(b"\\u")
+                            && self.pos + 6 <= self.src.len()
+                        {
+                            let low = std::str::from_utf8(&self.src[self.pos + 2..self.pos + 6])
+                                .ok()
+                                .and_then(|h| u32::from_str_radix(h, 16).ok())
+                                .filter(|lo| (0xDC00..0xE000).contains(lo));
+                            if let Some(lo) = low {
+                                cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00);
+                                self.pos += 6;
+                            }
+                        }
                         if let Some(ch) = char::from_u32(cp) {
                             out.push(ch);
                         }
@@ -897,5 +912,27 @@ mod tests {
         let parsed_back = parse_cursed_json(&cursed).unwrap();
         assert_eq!(parsed_back, ast);
         assert_eq!(emit_standard_json(&parsed_back), std_in);
+    }
+
+    #[test]
+    fn standard_json_decodes_utf16_surrogate_pair_escapes() {
+        // JSON.stringify-style escapes for U+1F6F0 SATELLITE + U+FE0F, as emitted by the
+        // ASCII-only abap-vb and mumps carriers.
+        let parsed = parse_standard_json(r#"{"e":"🛰️","x":"ä"}"#).unwrap();
+        assert_eq!(
+            parsed,
+            JsonValue::Object(vec![
+                (
+                    "e".to_string(),
+                    JsonValue::String("\u{1F6F0}\u{FE0F}".to_string())
+                ),
+                ("x".to_string(), JsonValue::String("\u{e4}".to_string())),
+            ])
+        );
+        // A lone high surrogate is still dropped rather than producing invalid UTF-8.
+        assert_eq!(
+            parse_standard_json(r#""a\ud83db""#).unwrap(),
+            JsonValue::String("ab".to_string())
+        );
     }
 }

@@ -64,6 +64,60 @@ impl fmt::Display for EncodingMode {
 }
 
 /// Transport-level HTTP HMAC Signature verification header mode.
+/// Legacy request-middleware runtimes that can run alongside (after) the APL middleware.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LegacyRuntime {
+    /// Perl 5.005_03 inside PHP 4.4.9 via PECL (`--perl-middleware`, E-46xx).
+    Perl,
+    /// VBScript / Classic ASP 3.0 (`--vbscript-middleware`, E-4710).
+    VbScript,
+    /// ABAP R/3 4.6C (`--abap-middleware`, E-4720).
+    Abap,
+    /// Allaire ColdFusion 4.5 CFML (`--cfml-middleware`, E-4730).
+    Cfml,
+}
+
+impl LegacyRuntime {
+    pub const ALL: [LegacyRuntime; 4] = [Self::Perl, Self::VbScript, Self::Abap, Self::Cfml];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Perl => "PERL-PECL",
+            Self::VbScript => "VBSCRIPT",
+            Self::Abap => "ABAP",
+            Self::Cfml => "CFML",
+        }
+    }
+
+    /// The `/cgi-bin/` sandbox endpoint serving this runtime.
+    pub fn endpoint(self) -> &'static str {
+        match self {
+            Self::Perl => "/cgi-bin/middleware.pl",
+            Self::VbScript => "/cgi-bin/middleware.asp",
+            Self::Abap => "/cgi-bin/middleware.abap",
+            Self::Cfml => "/cgi-bin/middleware.cfm",
+        }
+    }
+
+    pub fn from_endpoint(path: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|r| r.endpoint() == path)
+    }
+
+    /// The CLI flag that installs a script for this runtime.
+    pub fn cli_flag(self) -> &'static str {
+        match self {
+            Self::Perl => "--perl-middleware",
+            Self::VbScript => "--vbscript-middleware",
+            Self::Abap => "--abap-middleware",
+            Self::Cfml => "--cfml-middleware",
+        }
+    }
+
+    pub fn from_cli_flag(flag: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|r| r.cli_flag() == flag)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HmacHeaderMode {
     Disabled,
@@ -356,6 +410,12 @@ pub struct ProxyConfig {
     // --- APL Request Middleware Script ---
     pub apl_middleware_script: Option<String>,
 
+    // --- Legacy Request Middleware (Perl, VBScript, ABAP, CFML), run in order after APL ---
+    pub legacy_middleware: Vec<(LegacyRuntime, String)>,
+
+    // --- Salainen Variaattori upstream (host:port) ---
+    pub variaattori_upstream: String,
+
     // --- Chunked Request Encoding & Antique MD2/MD4 Digests ---
     pub chunked_request_mode: ChunkedRequestMode,
     pub digest_integrity_mode: DigestIntegrityMode,
@@ -415,6 +475,8 @@ impl Default for ProxyConfig {
             pq_tls_mode: PqTlsMode::Disabled,
             pq_suite: PqSuite::HybridX25519MlKem768,
             apl_middleware_script: None,
+            legacy_middleware: Vec::new(),
+            variaattori_upstream: "mkvl.mf.variaattori.fi:80".to_string(),
             chunked_request_mode: ChunkedRequestMode::Optional,
             digest_integrity_mode: DigestIntegrityMode::HolyTrinity,
             xmldsig_algorithm: XmlDsigAlgorithm::Sha1,
@@ -527,5 +589,205 @@ impl ProxyConfig {
             }
         }
         cfg
+    }
+}
+
+impl ProxyConfig {
+    /// Build a configuration from `api-mystifier` command-line flags (without the program
+    /// name). Shared by the native binary and the WebAssembly build. `--help` is not handled.
+    pub fn from_cli_args(args: &[String]) -> Result<ProxyConfig, String> {
+        fn arg<'a>(args: &'a [String], i: usize, msg: &str) -> Result<&'a String, String> {
+            args.get(i + 1).ok_or_else(|| msg.to_string())
+        }
+        let mut cfg = ProxyConfig::default();
+        let mut i = 0;
+        while i < args.len() {
+            if args[i] == "--cruelty" {
+                let val = args
+                    .get(i + 1)
+                    .ok_or_else(|| format!("Missing value for --cruelty"))?;
+                let level: u8 = val
+                    .parse()
+                    .map_err(|_| format!("Invalid cruelty level '{}'; expected 1..=5", val))?;
+                cfg = ProxyConfig::from_cruelty_level(level);
+                i += 2;
+                continue;
+            }
+            i += 1;
+        }
+
+        let mut i = 0;
+        while i < args.len() {
+            match args[i].as_str() {
+                "--cruelty" => i += 2,
+                "--listen" => {
+                    let v = arg(args, i, "missing --listen value")?;
+                    cfg.listen_addr = v
+                        .parse()
+                        .map_err(|e| format!("Invalid --listen '{}': {}", v, e))?;
+                    i += 2;
+                }
+                "--variaattori-upstream" => {
+                    cfg.variaattori_upstream =
+                        arg(args, i, "missing --variaattori-upstream value")?.clone();
+                    i += 2;
+                }
+                "--upstream" => {
+                    cfg.upstream_addr = arg(args, i, "missing --upstream value")?.clone();
+                    i += 2;
+                }
+                "--encoding" => {
+                    let v = arg(args, i, "missing --encoding value")?;
+                    cfg.encoding_mode = EncodingMode::parse(v).map_err(|e| e.to_string())?;
+                    i += 2;
+                }
+                "--hmac-header-mode" => {
+                    let v = arg(args, i, "missing --hmac-header-mode value")?;
+                    cfg.hmac_header_mode = HmacHeaderMode::parse(v).map_err(|e| e.to_string())?;
+                    i += 2;
+                }
+                "--hmac-algorithm" => {
+                    let v = arg(args, i, "missing --hmac-algorithm value")?;
+                    cfg.hmac_header_algorithm =
+                        HmacAlgorithm::parse(v).map_err(|e| e.to_string())?;
+                    i += 2;
+                }
+                "--hmac-header-name" => {
+                    cfg.hmac_header_name = arg(args, i, "missing --hmac-header-name")?.clone();
+                    i += 2;
+                }
+                "--digest-mode" => {
+                    let v = arg(args, i, "missing --digest-mode value")?;
+                    cfg.digest_integrity_mode =
+                        DigestIntegrityMode::parse(v).map_err(|e| e.to_string())?;
+                    i += 2;
+                }
+                "--xmldsig-alg" => {
+                    let v = arg(args, i, "missing --xmldsig-alg value")?;
+                    cfg.xmldsig_algorithm =
+                        XmlDsigAlgorithm::parse(v).map_err(|e| e.to_string())?;
+                    i += 2;
+                }
+                "--chunked-mode" => {
+                    let v = arg(args, i, "missing --chunked-mode value")?;
+                    cfg.chunked_request_mode =
+                        ChunkedRequestMode::parse(v).map_err(|e| e.to_string())?;
+                    i += 2;
+                }
+                "--pq-tls-mode" => {
+                    let v = arg(args, i, "missing --pq-tls-mode value")?;
+                    cfg.pq_tls_mode = PqTlsMode::parse(v).map_err(|e| e.to_string())?;
+                    i += 2;
+                }
+                "--pq-suite" => {
+                    let v = arg(args, i, "missing --pq-suite value")?;
+                    cfg.pq_suite = PqSuite::parse(v).map_err(|e| e.to_string())?;
+                    i += 2;
+                }
+                "--apl-middleware" => {
+                    cfg.apl_middleware_script =
+                        Some(arg(args, i, "missing --apl-middleware script")?.clone());
+                    i += 2;
+                }
+                flag if LegacyRuntime::from_cli_flag(flag).is_some() => {
+                    let runtime = LegacyRuntime::from_cli_flag(flag).unwrap();
+                    let arg = args
+                        .get(i + 1)
+                        .ok_or_else(|| format!("missing {} script (inline text or @file)", flag))?
+                        .clone();
+                    let script = match arg.strip_prefix('@') {
+                        Some(path) => std::fs::read_to_string(path).map_err(|e| {
+                            format!("cannot read {} script '{}': {}", flag, path, e)
+                        })?,
+                        None => arg,
+                    };
+                    cfg.legacy_middleware.push((runtime, script));
+                    i += 2;
+                }
+                "--no-sudoku" => {
+                    cfg.require_sudoku_challenge = false;
+                    i += 1;
+                }
+                "--sudoku-blanks" => {
+                    cfg.sudoku_blanks = arg(args, i, "invalid --sudoku-blanks")?
+                        .parse()
+                        .map_err(|_| "invalid --sudoku-blanks".to_string())?;
+                    i += 2;
+                }
+                "--secret" => {
+                    cfg.hmac_secret = arg(args, i, "missing --secret value")?.clone();
+                    i += 2;
+                }
+                "--stateful-sessions" => {
+                    cfg.enable_stateful_sessions = true;
+                    i += 1;
+                }
+                "--no-stateful-sessions" => {
+                    cfg.enable_stateful_sessions = false;
+                    i += 1;
+                }
+                "--session-min-ttl" => {
+                    cfg.session_min_ttl_secs =
+                        arg(args, i, "invalid --session-min-ttl")?
+                            .parse()
+                            .map_err(|_| "invalid --session-min-ttl".to_string())?;
+                    i += 2;
+                }
+                "--session-max-ttl" => {
+                    cfg.session_max_ttl_secs =
+                        arg(args, i, "invalid --session-max-ttl")?
+                            .parse()
+                            .map_err(|_| "invalid --session-max-ttl".to_string())?;
+                    i += 2;
+                }
+                "--session-random-expire" => {
+                    cfg.session_random_expire_pct =
+                        arg(args, i, "invalid --session-random-expire")?
+                            .parse()
+                            .map_err(|_| "invalid --session-random-expire".to_string())?;
+                    i += 2;
+                }
+                "--no-inverted-methods" => {
+                    cfg.enforce_inverted_http_methods = false;
+                    i += 1;
+                }
+                "--no-hostile-caching" => {
+                    cfg.enforce_hostile_caching_headers = false;
+                    i += 1;
+                }
+                "--no-legacy-ua" => {
+                    cfg.enforce_legacy_user_agent = false;
+                    i += 1;
+                }
+                "--verbose-errors" => {
+                    cfg.opaque_trace_errors = false;
+                    i += 1;
+                }
+                "--max-trace-lookups" => {
+                    cfg.max_trace_lookups = arg(args, i, "invalid --max-trace-lookups")?
+                        .parse()
+                        .map_err(|_| "invalid --max-trace-lookups".to_string())?;
+                    i += 2;
+                }
+                "--workers" => {
+                    cfg.workers = arg(args, i, "invalid --workers integer")?
+                        .parse()
+                        .map_err(|_| "invalid --workers integer".to_string())?;
+                    i += 2;
+                }
+                "--min-gap-ms" => {
+                    cfg.min_request_gap_ms = arg(args, i, "invalid --min-gap-ms integer")?
+                        .parse()
+                        .map_err(|_| "invalid --min-gap-ms integer".to_string())?;
+                    i += 2;
+                }
+                "--no-rate-limit" => {
+                    cfg.enable_rate_limiting = false;
+                    i += 1;
+                }
+                other => return Err(format!("Unknown argument: {}", other)),
+            }
+        }
+        Ok(cfg)
     }
 }

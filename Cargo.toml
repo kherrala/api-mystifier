@@ -8,6 +8,8 @@ license = "MIT"
 [lib]
 name = "api_mystifier"
 path = "src/lib.rs"
+# cdylib: the WebAssembly module for the Netlify Function (make wasm).
+crate-type = ["rlib", "cdylib"]
 
 [[bin]]
 name = "api-mystifier"

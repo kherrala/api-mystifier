@@ -1,0 +1,5 @@
+# WebAssembly build for the Netlify Function (make wasm).
+# The legacy middleware interpreters need a deep stack for the most nested scripts their limits
+# allow; natively they get it from a helper thread, on wasm32 from the linker.
+[target.wasm32-unknown-unknown]
+rustflags = ["-C", "link-arg=-zstack-size=67108864"]

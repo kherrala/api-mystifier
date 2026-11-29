@@ -68,9 +68,11 @@ cargo test
 
 ## Netlify Website & Live Serverless Sample API (`netlify.toml` + `web/` + `netlify/functions/`)
 
-The repository deploys BOTH the high-energy marketing/playground site (`web/`) AND a **live, zero-dependency serverless Sample API** (`netlify/functions/mystifier.mjs`) directly on Netlify via [`netlify.toml`](netlify.toml):
+The repository deploys BOTH the high-energy marketing/playground site (`web/`) AND the **Rust proxy itself, compiled to WebAssembly**, as a Netlify Function via [`netlify.toml`](netlify.toml). There is one implementation: `netlify/functions/mystifier.mjs` is only a shim that turns the Netlify `Request` into raw HTTP bytes, runs them through `InMemoryGateway` in `netlify/wasm/api_mystifier.wasm`, and turns the raw response back into a `Response`. It also gives Rust a clock, entropy and synchronous HTTP for upstream calls (a worker thread runs `fetch` while the function waits on `Atomics.wait`).
+- **Build command**: `make wasm` (`cargo build --lib --release --target wasm32-unknown-unknown`, zero crates, no wasm-bindgen)
 - **Publish directory**: `web`
 - **Functions directory**: `netlify/functions` (zero `npm install` required!)
+- **Proxy flags on Netlify**: `WASM_PROXY_ARGS` in the shim, the same flags as the native binary (`--upstream embedded` serves the reference inventory API in-process)
 - **Live Netlify Sample API Endpoints**:
   - `GET  /cgi-bin/GatewayServlet.asmx?WSDL` — Live WSDL 1.1 contract
   - `POST /cgi-bin/GatewayServlet.asmx` — 4-phase stateful handshake & inverted read calls

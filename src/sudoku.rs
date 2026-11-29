@@ -11,10 +11,11 @@
 //! by `mystifier-client` and our integration tests.
 
 use crate::crypto::{hex_encode_upper, sha1, FastPrng};
+use crate::platform::Instant;
 use crate::soap_xmldsig::xml_escape;
 use std::collections::HashMap;
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 #[derive(Debug, Clone)]
 pub struct SudokuError {
