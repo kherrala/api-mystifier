@@ -28,7 +28,6 @@ use crate::crypto::{
 };
 use std::collections::HashMap;
 use std::sync::Mutex;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 // 12 Mandatory Enterprise Namespaces (ordered Z-to-A by prefix name!)
 pub const NS_WSU: &str =
@@ -1353,10 +1352,7 @@ pub fn xml_unescape(s: &str) -> String {
 // ============================================================================
 
 pub fn current_unix_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
+    crate::platform::unix_time_secs()
 }
 
 pub fn unix_to_utc_parts(secs: u64) -> (i64, u32, u32, u32, u32, u32, u32) {

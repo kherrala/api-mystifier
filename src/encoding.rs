@@ -13,7 +13,6 @@
 //!    - `TemporalRotation`: Active mode rotates every UTC minute (`minute % 4`).
 
 use crate::config::EncodingMode;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const UTF8_BOM: &[u8] = &[0xEF, 0xBB, 0xBF];
 pub const UTF16LE_BOM: &[u8] = &[0xFF, 0xFE];
@@ -49,10 +48,7 @@ pub fn resolve_active_mode(mode: EncodingMode) -> EncodingMode {
     if mode != EncodingMode::TemporalRotation {
         return mode;
     }
-    let secs = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
+    let secs = crate::platform::unix_time_secs();
     let minute = (secs / 60) % 4;
     match minute {
         0 => EncodingMode::StackedUtf16,

@@ -16,9 +16,10 @@
 //! AND have a configurable random chance (`random_expire_pct`) of spontaneously combusting mid-session!
 
 use crate::crypto::{hex_encode, hex_encode_upper, hmac_sha1, hmac_sha256, sha1, FastPrng};
+use crate::platform::Instant;
 use std::collections::HashMap;
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 pub const REQUIRED_SESSION_PLEDGE: &str = "I-ACCEPT-ARBITRARY-EXPIRATION";
 pub const REQUIRED_CIPHER_SUITE: &str = "COBOL-CFB-99";

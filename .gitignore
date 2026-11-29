@@ -13,3 +13,9 @@ Cargo.lock
 
 # Netlify local state
 .netlify/
+
+# Claude Code agent worktrees
+/.claude/worktrees/
+
+# Built by make wasm (Netlify build, CI)
+/netlify/wasm/*.wasm

@@ -3,9 +3,27 @@
 //! Forwards de-mystified, standard RFC 8259 UTF-8 JSON requests to the innocent backend API
 //! and returns the raw HTTP status and body for re-mystification.
 
+use crate::reference_api::{ReferenceInventory, EMBEDDED_UPSTREAM};
+#[cfg(not(target_arch = "wasm32"))]
 use std::io::{Read, Write};
+#[cfg(not(target_arch = "wasm32"))]
 use std::net::TcpStream;
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::Duration;
+
+/// Host of the secret audience-request API behind `/variaattori` gateway targets and the
+/// Salainen Variaattori endpoints.
+pub const VARIAATTORI_HOST: &str = "mkvl.mf.variaattori.fi:80";
+
+/// Gateway target paths `/variaattori` and `/variaattori/<sub>` go to the Variaattori API.
+pub fn variaattori_subpath(path: &str) -> Option<String> {
+    if path == "/variaattori" {
+        Some("/openapi.json".to_string())
+    } else {
+        path.strip_prefix("/variaattori/")
+            .map(|rest| format!("/{}", rest))
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct UpstreamResponse {
@@ -14,7 +32,9 @@ pub struct UpstreamResponse {
     pub body: Vec<u8>,
 }
 
-/// Forward a clean HTTP/1.1 request to `upstream_addr` (`host:port`).
+/// Forward a clean request to `upstream_addr` (`host:port`), to the in-process reference
+/// inventory when the address is [`EMBEDDED_UPSTREAM`], or to the Variaattori API for
+/// `/variaattori` targets.
 pub fn forward_to_upstream(
     upstream_addr: &str,
     method: &str,
@@ -23,16 +43,116 @@ pub fn forward_to_upstream(
     correlation_id: &str,
     timeout_secs: u64,
 ) -> Result<UpstreamResponse, String> {
+    let body_bytes = match method {
+        "GET" | "HEAD" => b"".as_slice(),
+        _ => json_body.map(str::as_bytes).unwrap_or(b""),
+    };
+    if let Some(sub) = variaattori_subpath(path.split('?').next().unwrap_or(path)) {
+        return http_exchange(
+            VARIAATTORI_HOST,
+            method,
+            &sub,
+            body_bytes,
+            correlation_id,
+            timeout_secs,
+        );
+    }
+    if upstream_addr == EMBEDDED_UPSTREAM {
+        let clean_path = path.split('?').next().unwrap_or(path);
+        let (status, _, json) = ReferenceInventory::global().handle(method, clean_path, body_bytes);
+        return Ok(UpstreamResponse {
+            status_code: status,
+            content_type: "application/json; charset=utf-8".to_string(),
+            body: json.into_bytes(),
+        });
+    }
+    http_exchange(
+        upstream_addr,
+        method,
+        path,
+        body_bytes,
+        correlation_id,
+        timeout_secs,
+    )
+}
+
+/// One HTTP exchange. On wasm32 the host performs it (see `host_http_request`).
+#[cfg(target_arch = "wasm32")]
+pub fn http_exchange(
+    addr: &str,
+    method: &str,
+    path: &str,
+    body_bytes: &[u8],
+    correlation_id: &str,
+    _timeout_secs: u64,
+) -> Result<UpstreamResponse, String> {
+    #[link(wasm_import_module = "env")]
+    extern "C" {
+        /// Request: "METHOD\nURL\nCORRELATION-ID\nCONTENT-TYPE\n\n" + body.
+        /// Returns n >= 0 (response length) or -(n + 1) (error message length).
+        fn host_http_request(req_ptr: *const u8, req_len: usize) -> i64;
+        /// Copies the pending response or error message into `dst`.
+        fn host_http_take(dst_ptr: *mut u8);
+    }
+    let host = addr.strip_suffix(":80").unwrap_or(addr);
+    let content_type = if body_bytes.is_empty() {
+        ""
+    } else {
+        "application/json; charset=utf-8"
+    };
+    let mut req = format!(
+        "{}\nhttp://{}{}\n{}\n{}\n\n",
+        method, host, path, correlation_id, content_type
+    )
+    .into_bytes();
+    req.extend_from_slice(body_bytes);
+    // SAFETY: the host reads exactly `req.len()` bytes from `req` during the call.
+    let n = unsafe { host_http_request(req.as_ptr(), req.len()) };
+    let (len, is_err) = if n >= 0 {
+        (n as usize, false)
+    } else {
+        ((-(n + 1)) as usize, true)
+    };
+    let mut buf = vec![0u8; len];
+    // SAFETY: the host writes exactly `len` bytes, the length it reported above.
+    unsafe { host_http_take(buf.as_mut_ptr()) };
+    if is_err {
+        return Err(String::from_utf8_lossy(&buf).into_owned());
+    }
+    // Response: "STATUS\nCONTENT-TYPE\n\n" + body.
+    let sep = buf
+        .windows(2)
+        .position(|w| w == b"\n\n")
+        .ok_or_else(|| "Malformed host HTTP response".to_string())?;
+    let head = String::from_utf8_lossy(&buf[..sep]).into_owned();
+    let mut lines = head.split('\n');
+    let status_code = lines
+        .next()
+        .and_then(|s| s.trim().parse::<u16>().ok())
+        .ok_or_else(|| "Malformed host HTTP status".to_string())?;
+    let content_type = lines.next().unwrap_or("").trim().to_string();
+    Ok(UpstreamResponse {
+        status_code,
+        content_type,
+        body: buf[sep + 2..].to_vec(),
+    })
+}
+
+/// One HTTP/1.1 exchange over a fresh TCP connection.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn http_exchange(
+    upstream_addr: &str,
+    method: &str,
+    path: &str,
+    body_bytes: &[u8],
+    correlation_id: &str,
+    timeout_secs: u64,
+) -> Result<UpstreamResponse, String> {
     let mut stream = TcpStream::connect(upstream_addr)
         .map_err(|e| format!("Failed to connect to upstream '{}': {}", upstream_addr, e))?;
     let timeout = Some(Duration::from_secs(timeout_secs));
     let _ = stream.set_read_timeout(timeout);
     let _ = stream.set_write_timeout(timeout);
-
-    let body_bytes = match method {
-        "GET" | "HEAD" => b"".as_slice(),
-        _ => json_body.map(str::as_bytes).unwrap_or(b""),
-    };
 
     let mut req = String::with_capacity(256 + body_bytes.len());
     req.push_str(&format!("{} {} HTTP/1.1\r\n", method, path));
@@ -109,6 +229,7 @@ pub fn forward_to_upstream(
     })
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn decode_chunked_body(data: &[u8]) -> Result<Vec<u8>, String> {
     let mut out = Vec::new();
     let mut pos = 0;

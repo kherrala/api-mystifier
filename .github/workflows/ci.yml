@@ -32,7 +32,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
       - name: Validate web assets & JS syntax
         run: make web-check
-      - name: Run Netlify serverless sample API tests
+      - name: Run Netlify Function tests (Rust proxy as WebAssembly)
         run: make netlify-test

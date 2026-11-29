@@ -791,10 +791,7 @@ pub struct FastPrng {
 
 impl FastPrng {
     pub fn from_entropy(extra_salt: u64) -> Self {
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos() as u64)
-            .unwrap_or(0x9E37_79B9_7F4A_7C15);
+        let nanos = crate::platform::entropy_u64();
         let mut seed = nanos ^ extra_salt.rotate_left(17) ^ 0xA076_1D64_78BD_642F;
         if seed == 0 {
             seed = 0xD1B5_4A32_D192_ED03;
