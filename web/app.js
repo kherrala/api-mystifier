@@ -78,7 +78,7 @@
 }`;
 
   let activeTab = "jsn99";
-  let lastRendered = { jsn99: "", soap: "", hex: "", edifact: "", hl7: "", iso8583: "", owl: "", sapidoc: "", sputnik: "", meta: "" };
+  let lastRendered = { jsn99: "", soap: "", hex: "", edifact: "", hl7: "", iso8583: "", owl: "", sapidoc: "", sputnik: "", abapvb: "", mumps: "", x500: "", gsm: "", nmt: "", meta: "" };
 
   function crc16Ccitt(bytes) {
     let crc = 0xffff;
@@ -108,6 +108,164 @@
       `  TELEM Hex    : ${bytes.length} UTF-8 bytes (${hex.length} uppercase hex chars)`,
       `  CRC-16-CCITT : 0x${crc} (poly 0x1021, init 0xFFFF — mismatch triggers E-4506)`,
       "  Terminator   : END:OKB1",
+    ].join("\n");
+  }
+
+  // Mirrors encodeAbapVb6 in netlify/functions/mystifier.mjs (E-4507).
+  function toAbapVb6Display(val) {
+    const json = JSON.stringify(val).replace(/[^\x00-\x7f]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+    const chunks = [];
+    for (let i = 0; i < json.length; i += 72) chunks.push(json.slice(i, i + 72));
+    const crc = crc16Ccitt(new TextEncoder().encode(json)).toString(16).toUpperCase().padStart(4, "0");
+    return [
+      'Attribute VB_Name = "ZMYST_ABAP_COMPAT"',
+      "' *&---------------------------------------------------------------------*",
+      "' *& Report  ZMYST_ABAP_COMPAT  (ABAP 4.6C compatibility layer for VB6)",
+      "' *&---------------------------------------------------------------------*",
+      "Option Explicit",
+      "Option Base 0",
+      "",
+      `Private gt_payload(0 To ${chunks.length - 1}) As String  ' DATA gt_payload TYPE STANDARD TABLE OF char72.`,
+      "Private sy_subrc As Integer              ' sy-subrc",
+      "",
+      "Public Sub START_OF_SELECTION()",
+      ...chunks.map((c, i) => `    gt_payload(${i}) = "${c.replace(/"/g, '""')}"`),
+      `    Call BAPI_TRANSACTION_COMMIT(${chunks.length}, &H${crc}&)`,
+      '    If sy_subrc <> 0 Then Err.Raise vbObjectError + 4507, "ZMYST", "MESSAGE e001(zmyst)."',
+      "End Sub",
+      "",
+      "' ABAP-VB6 COMPATIBILITY LAYER (E-4507): CRLF only · Z*/Y* namespace · char72 lines ·",
+      "' COMMIT carries line count + CRC-16-CCITT as a VB Long (&H....&, because &HFFFF alone is -1).",
+    ].join("\n");
+  }
+
+  // Mirrors encodeMumps in netlify/functions/mystifier.mjs (E-4508).
+  function toMumpsDisplay(val) {
+    const json = JSON.stringify(val).replace(/[^\x00-\x7f]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+    const chunks = [];
+    for (let i = 0; i < json.length; i += 200) chunks.push(json.slice(i, i + 200));
+    const crc = crc16Ccitt(new TextEncoder().encode(json)).toString(16).toUpperCase().padStart(4, "0");
+    const q = (v) => `"${v.replace(/"/g, '""')}"`;
+    return [
+      "ZMYSTGBL ;API MYSTIFIER/ESB99;GLOBAL PAYLOAD EXPORT;;1999.4;ANSI X11.1-1995",
+      " ;;Z namespace = site-specific. Do not distribute via KIDS.",
+      ' K ^MYST(1999,"PAYLOAD")',
+      ` S ^MYST(1999,"PAYLOAD",0)=${q(`MYST PAYLOAD^1999.4^${chunks.length}^${crc}`)}`,
+      ...chunks.map((c, i) => ` S ^MYST(1999,"PAYLOAD",${i + 1})=${q(c)}`),
+      " Q",
+      "",
+      "; ANSI MUMPS GLOBAL EXPORT (E-4508): Z* routine (max 8 chars) · one-space linestart ·",
+      "; abbreviated commands only (S/K/Q) · 255-char M strings · zero node carries count + CRC-16-CCITT.",
+    ].join("\n");
+  }
+
+  // Mirrors encodeX500 in netlify/functions/mystifier.mjs (E-4509): DER X.500 directory entry.
+  function toX500Display(val) {
+    const enc = new TextEncoder();
+    const json = JSON.stringify(val);
+    const crc = crc16Ccitt(enc.encode(json)).toString(16).toUpperCase().padStart(4, "0");
+    const cat = (...arrs) => { const out = new Uint8Array(arrs.reduce((n, a) => n + a.length, 0)); let o = 0; for (const a of arrs) { out.set(a, o); o += a.length; } return out; };
+    const len = (n) => { if (n < 0x80) return [n]; const b = []; for (let v = n; v > 0; v >>= 8) b.unshift(v & 0xff); return [0x80 | b.length, ...b]; };
+    const tlv = (tag, c) => cat(new Uint8Array([tag, ...len(c.length)]), c);
+    const oid = (s) => { const p = s.split(".").map(Number); const o = [40 * p[0] + p[1]]; for (const x of p.slice(2)) { const st = [x & 0x7f]; for (let v = x >> 7; v > 0; v >>= 7) st.unshift(0x80 | (v & 0x7f)); o.push(...st); } return tlv(0x06, new Uint8Array(o)); };
+    const setOf = (items) => tlv(0x31, cat(...[...items].sort((a, b) => { const n = Math.max(a.length, b.length); for (let i = 0; i < n; i++) { const x = a[i] ?? 0, y = b[i] ?? 0; if (x !== y) return x - y; } return 0; })));
+    const seq = (...i) => tlv(0x30, cat(...i));
+    const ava = (o, tag, v) => setOf([seq(oid(o), tlv(tag, enc.encode(v)))]);
+    const chars = [...json];
+    const chunks = [];
+    for (let i = 0; i < chars.length; i += 1000) chunks.push(chars.slice(i, i + 1000).join(""));
+    const der = seq(
+      seq(ava("2.5.4.6", 0x13, "FI"), ava("2.5.4.10", 0x0c, "API Mystifier ESB99"), ava("2.5.4.11", 0x0c, "Middleware Directory"), ava("2.5.4.3", 0x0c, `Payload ${crc}`)),
+      seq(
+        seq(oid("2.5.4.5"), setOf([tlv(0x13, enc.encode(crc))])),
+        seq(oid("2.5.4.13"), setOf(chunks.map((c, i) => tlv(0x0c, enc.encode(`${String(i + 1).padStart(4, "0")} ${c}`)))))
+      )
+    );
+    let bin = "";
+    der.forEach((b) => { bin += String.fromCharCode(b); });
+    const b64 = btoa(bin).match(/.{1,64}/g).join("\n");
+    return [
+      "-----BEGIN X.500 DIRECTORY ENTRY-----",
+      `DN: CN=Payload ${crc}, OU=Middleware Directory, O=API Mystifier ESB99, C=FI`,
+      "",
+      b64,
+      "-----END X.500 DIRECTORY ENTRY-----",
+      "",
+      "X.500 DIRECTORY ENTRY (E-4509): DER SEQUENCE { RDNSequence C/O/OU/CN, Attributes }",
+      `  countryName (2.5.4.6)        PrintableString "FI"`,
+      `  serialNumber (2.5.4.5)       CRC-16-CCITT ${crc} (also in the CN)`,
+      `  description (2.5.4.13) × ${chunks.length}   UTF8String, ub-description 1024, "NNNN " sequence prefix`,
+      "  SET OF values are DER-sorted by encoding, so the prefixes restore payload order.",
+      `  DER size: ${der.length} bytes`,
+    ].join("\n");
+  }
+
+  // Mirror encodeGsmSms / encodeNmt450 in netlify/functions/mystifier.mjs (E-4510, E-4511).
+  const GSM7_BASIC = "@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞ\x1bÆæßÉ !\"#¤%&'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà";
+  const GSM7_EXT = { "\f": 0x0a, "^": 0x14, "{": 0x28, "}": 0x29, "\\": 0x2f, "[": 0x3c, "~": 0x3d, "]": 0x3e, "|": 0x40, "€": 0x65 };
+  const hex2 = (n) => n.toString(16).toUpperCase().padStart(2, "0");
+  function toGsmSmsDisplay(val) {
+    const text = JSON.stringify(val);
+    const units = [];
+    let ucs2 = false;
+    for (const ch of text) {
+      const i = GSM7_BASIC.indexOf(ch);
+      if (i >= 0 && ch !== "\x1b") units.push([i]);
+      else if (ch in GSM7_EXT) units.push([0x1b, GSM7_EXT[ch]]);
+      else { ucs2 = true; break; }
+    }
+    const parts = [];
+    if (!ucs2) {
+      let cur = [], n = 0;
+      for (const u of units) { if (n + u.length > 153) { parts.push(cur); cur = []; n = 0; } cur.push(...u); n += u.length; }
+      parts.push(cur);
+    } else {
+      let cur = "";
+      for (const ch of text) { if (cur.length + ch.length > 67) { parts.push(cur); cur = ""; } cur += ch; }
+      parts.push(cur);
+    }
+    const ref = crc16Ccitt(new TextEncoder().encode(text)) & 0xff;
+    const lines = ["AT+CMGF=0", "AT+CSMS=0"];
+    parts.forEach((part, idx) => {
+      const udh = [0x05, 0x00, 0x03, ref, parts.length, idx + 1];
+      let ud, udl;
+      if (!ucs2) {
+        const packed = new Uint8Array(Math.ceil((49 + part.length * 7) / 8) - 6);
+        part.forEach((v, i) => { for (let b = 0; b < 7; b++) if ((v >> b) & 1) { const bit = 1 + i * 7 + b; packed[bit >> 3] |= 1 << (bit & 7); } });
+        ud = [...udh, ...packed];
+        udl = 7 + part.length;
+      } else {
+        ud = [...udh];
+        for (let i = 0; i < part.length; i++) { const c = part.charCodeAt(i); ud.push(c >> 8, c & 0xff); }
+        udl = ud.length;
+      }
+      const tpdu = "41" + "00" + "05" + "81" + "9199F0" + "00" + (ucs2 ? "08" : "00") + hex2(udl) + ud.map(hex2).join("");
+      lines.push(`AT+CMGS=${tpdu.length / 2}`, `00${tpdu}<Ctrl-Z>`);
+    });
+    return [
+      ...lines,
+      "",
+      `GSM 03.40 SMS-SUBMIT SESSION (E-4510): ${parts.length} part(s), ${ucs2 ? "UCS-2 (DCS 0x08)" : "GSM 03.38 7-bit (DCS 0x00)"}, concat ref 0x${hex2(ref)}`,
+      "  Destination: short code 19990 (TON/NPI 0x81) · UDH 05 00 03 <ref> <total> <seq> + 1 fill bit",
+      "  { } [ ] ~ | ^ \\ € cost two septets (ESC 0x1B) and are never split across parts.",
+    ].join("\n");
+  }
+  function toNmt450Display(val) {
+    const bytes = new TextEncoder().encode(JSON.stringify(val));
+    const crc = crc16Ccitt(bytes);
+    const frames = [];
+    for (let i = 0; i < bytes.length; i += 16) frames.push([...bytes.slice(i, i + 16)].map((b) => String(b).padStart(3, "0")).join(""));
+    return [
+      "NMT450 MTX:KOUVOLA-1 AREA:19",
+      `CH:${(crc % 180) + 1}`,
+      "ATDT 019990",
+      "CONNECT 1200/NMT",
+      `DTMF:${frames.join("*")}#`,
+      `CRC:${crc.toString(16).toUpperCase().padStart(4, "0")}`,
+      "NO CARRIER",
+      "",
+      `NMT-450 DTMF DATA CALL (E-4511): ${bytes.length} octets as 3-digit DTMF groups, ${frames.length} frame(s) of <= 16 octets`,
+      `  Channel ${(crc % 180) + 1} of 180 is chosen by the payload checksum · approx. ${Math.ceil((bytes.length * 3 * 0.14) / 60)} min of tones at 70 ms + 70 ms per digit`,
     ].join("\n");
   }
 
@@ -429,6 +587,11 @@ ${fields}
         owl: toOwl2RdfXml(parsed),
         sapidoc: toSapIdocDisplay(parsed),
         sputnik: toSputnikNip16Display(parsed),
+        abapvb: toAbapVb6Display(parsed),
+        mumps: toMumpsDisplay(parsed),
+        x500: toX500Display(parsed),
+        gsm: toGsmSmsDisplay(parsed),
+        nmt: toNmt450Display(parsed),
         meta: `Clean JSON: ${raw.length}B  →  Cursed Wire Payload: ${wireBytes.length}B (${ratio}× enterprise bloat!)`,
       };
       renderTab();
@@ -443,6 +606,11 @@ ${fields}
         owl: `Fix input JSON first: ${e.message}`,
         sapidoc: `Fix input JSON first: ${e.message}`,
         sputnik: `Fix input JSON first: ${e.message}`,
+        abapvb: `Fix input JSON first: ${e.message}`,
+        mumps: `Fix input JSON first: ${e.message}`,
+        x500: `Fix input JSON first: ${e.message}`,
+        gsm: `Fix input JSON first: ${e.message}`,
+        nmt: `Fix input JSON first: ${e.message}`,
         meta: "Input parse error",
       };
       renderTab();
@@ -586,6 +754,22 @@ ${fields}
     ["E-4504", "ERROR", "W3C-OWL2-WEB3", "Semantic Web 3.0 OWL 2 DL Ontology Or Restriction Violation", "Bind xmlns:owl=\"http://www.w3.org/2002/07/owl#\", declare <owl:Ontology> and <owl:Restriction>, and keep blockchain out of Web 3.0."],
     ["E-4505", "ERROR", "SAP-R3-IDOC", "SAP R/3 EDI_DC40 (524B) Or EDI_DD40 (1,063B) Fixed-Width SDATA Fracture", "Right-pad EDI_DC40 to exact 524 bytes and every EDI_DD40 Z1MYST_FIELD segment to exact 1,063 bytes (63B header + 1,000B SDATA)."],
     ["E-4506", "ERROR", "SPUTNIK-NIP16", "Soviet NIP-16 Groundstation Or Sputnik-1 (PS-1) Carrier/CRC-16 Collapse", "Transmit PS1-NIP16|20.005MHz|40.002MHz|ORBIT:1957|BEEP:0.3s-0.3s-0.3s|TELEM:<HEX>|CRC16:<4HEX>|END:OKB1 with valid CRC-16-CCITT (0x1021)."],
+    ["E-4507", "ERROR", "ABAP-VB6-COMPAT", "ABAP Compatibility Layer For Visual Basic 6.0 Module Or LUW Commit Violation", "Send a CRLF VB6 module: Attribute VB_Name = \"Z...\", Option Explicit, START_OF_SELECTION with gt_payload(i) = \"<char72>\" lines, then Call BAPI_TRANSACTION_COMMIT(<n>, &H<CRC16>&)."],
+    ["E-4508", "ERROR", "MUMPS-M-GLOBALS", "ANSI MUMPS Routine Or ^MYST Global Zero-Node Violation", "Send ZMYSTGBL with a zero node MYST PAYLOAD^1999.4^<n>^<CRC16>, nodes 1..n (<= 255 chars), abbreviated S/K commands, one-space linestart and a final Q."],
+    ["E-4509", "ERROR", "X500-DIRECTORY", "X.500 Directory Entry DER, Distinguished Name Or Attribute Bound Violation", "Send the armoured DER entry: RDNSequence C/O/OU/CN, description values <= 1024 chars in DER SET OF order, serialNumber = CRC-16, and a matching DN: line."],
+    ["E-4510", "ERROR", "GSM-03.40-SMS", "GSM 03.40 SMS-SUBMIT PDU, 7-Bit Packing Or Concatenation Header Violation", "AT+CMGF=0, then AT+CMGS=<TPDU octets> + hex PDU + Ctrl-Z per part; GSM 03.38 7-bit or UCS-2 with UDH 05 00 03."],
+    ["E-4511", "ERROR", "NMT-450", "NMT-450 DTMF Data Call Channel, Frame Or Carrier Violation", "CH:1..180, CONNECT 1200/NMT, DTMF 3-digit octet frames separated by *, #, CRC:<4HEX>, NO CARRIER."],
+    ["E-4512", "ERROR", "ESOTERIC-DATES", "Esoteric Date Format, Calendar Range Or Y2K Remediation Violation", "format= julian, jdn, mjd, lilian, yyddd, cyyddd, yymmdd, excel1900, unix32, vms, comp3, roman, french-republican… Two-digit years always mean 19xx."],
+    ["E-4513", "ERROR", "REED-SOLOMON", "Reed-Solomon RS(255,223) Codeword Uncorrectable", "RS255 container, 223 data + 32 parity bytes per codeword over GF(2^8)/0x11D; at most 16 bad bytes per codeword are forgiven."],
+    ["E-4514", "ERROR", "LZW-COMPRESS", "Unix compress(1) .Z LZW Stream Or Decompression Bomb Guard", "Magic 1F 9D, 9..16-bit codes, CLEAR 256; output capped at 8 MiB."],
+    ["E-4515", "ERROR", "PCM-AFSK-ULAW", "Bell 202 AFSK mu-law PCM Carrier Or Framing Violation", "RIFF/WAVE tag 7, 8000 Hz mono, 1200 baud 1200/2200 Hz, 8N1, <= 4096 bytes; nr=dolby-b for the unofficial Dolby-B-style emulation."],
+    ["E-4516", "ERROR", "AC3-SYNCFRAME", "AC-3-Style Sync Frame Syncword Or CRC Violation", "128-byte frames, syncword 0x0B77, CRC1/CRC2 poly 0x8005, contiguous sequence numbers."],
+    ["E-4517", "ERROR", "PAINFUL-STACK", "Painful Wire Stack Collapse", "Decode in reverse: demodulate WAV, unframe AC-3, correct Reed-Solomon, uncompress LZW."],
+    ["E-4601", "ERROR", "PERL-PECL", "Perl Middleware Script Structure Or Syntax Violation", "Start with #!/usr/bin/perl, use strict;, one statement per line, and end with 1;."],
+    ["E-4602", "ERROR", "PERL-PECL", "Global Symbol Requires Explicit Package Name (use strict vars)", "Declare every scalar with my $name = ...; first."],
+    ["E-4603", "ERROR", "PERL-PECL", "PCRE Backtracking Disabled By Change Advisory Board", "Use literal s/old/new/ and tr/a-z/A-Z/ only."],
+    ["E-4604", "ERROR", "PERL-PECL", "PECL Extension Not Loaded Into The PHP Host Interpreter", "use PECL::perl; and only approved extensions: perl, apcu, xdebug, mailparse."],
+    ["E-4605", "ERROR", "PERL-PECL", "Request Rejected By Perl Middleware die()", "Satisfy the middleware predicate or file a CAB ticket."],
     ["E-5002", "ERROR", "SOAP-XML", "Alphabetical Or Non-Reverse Envelope Attribute Ordering", "All 12 xmlns:* attributes on <soapenv:Envelope> must be sorted strictly Z-to-A."],
     ["E-5004", "ERROR", "XML-DSIG", "XML-DSig Canonicalization, Algorithm, Or Signature Failure", "Use Exc-C14N + SHA-1/MD4/MD2 (SHA-256 rejected!) and wrap Base64 SignatureValue every 16 chars with CRLF."],
     ["E-6001", "ERROR", "STATEFUL-SESSION", "Absent Or Unrecognized Mainframe Session Token", "Complete 4-phase handshake: HELLO_INIT -> CHALLENGE_SOLVE -> BIND_CONTEXT -> ACTIVATE_LEASE."],
@@ -714,6 +898,9 @@ X-Lookups-Remaining: ${rec.remaining}
         "x-warning-codes",
         "x-enterprise-warnings",
         "x-esoteric-protocol",
+        "x-perl-version",
+        "x-pecl-extensions",
+        "x-perl-rewritten-path",
         "x-esoteric-operation",
         "x-content-md4",
         "x-lookups-remaining",
@@ -855,6 +1042,140 @@ Deploy this repository on Netlify (or run 'netlify dev') to hit the live serverl
     callLiveEndpoint(
       "POST /cgi-bin/EsotericBridge.asmx?proto=sap-idoc&op=encode (SAP R/3 EDI_DC40 524B + EDI_DD40 1,063B)",
       "/cgi-bin/EsotericBridge.asmx?proto=sap-idoc&op=encode",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: currentWorkbenchJson() }
+    );
+  });
+  // Perl & PECL Middleware Studio (live POST /cgi-bin/middleware.pl)
+  const perlInput = document.getElementById("perlInput");
+  const perlSample = perlInput ? perlInput.value : "";
+  document.getElementById("btnPerlReset")?.addEventListener("click", () => { perlInput.value = perlSample; });
+  document.getElementById("btnRunPerl")?.addEventListener("click", async () => {
+    const out = document.getElementById("perlOutput");
+    const status = document.getElementById("perlStatus");
+    status.textContent = "LOADING PECL perl-1.0.1...";
+    try {
+      const resp = await fetch("/cgi-bin/middleware.pl", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          script: perlInput.value,
+          request: { verb: "POST", path: "/api/v1/items", ua: document.getElementById("perlSimUa").value, body: currentWorkbenchJson() },
+        }),
+      });
+      const text = await resp.text();
+      const hdrs = [...resp.headers].filter(([k]) => /^x-(perl|pecl|apcu|mailparse|enterprise|trace)/.test(k)).map(([k, v]) => `${k}: ${v}`);
+      let lookup = "";
+      const tid = resp.headers.get("x-trace-id");
+      if (tid) {
+        const lk = await fetch("/cgi-bin/TraceOracle.asmx?op=LookupTrace", { method: "POST", headers: { "X-Trace-Id": tid, "X-Oracle-Format": "LEGACY-XML" } });
+        lookup = `\n\nTrace Oracle: ${lk.headers.get("x-primary-error-code") || "?"}\n${(await lk.text()).slice(0, 900)}`;
+      }
+      status.textContent = tid ? "REJECTED (see Trace Oracle)" : `HTTP ${resp.status} OK`;
+      out.textContent = `${hdrs.join("\n")}\n\n${tid ? "(opaque fault body withheld)" : text}${lookup}`;
+    } catch (e) {
+      status.textContent = "OFFLINE";
+      out.textContent = `middleware.pl is served by the Netlify Function; run it on the deployed site or via netlify dev.\n${e.message}`;
+    }
+  });
+  document.getElementById("liveBtnPerl")?.addEventListener("click", () => {
+    callLiveEndpoint(
+      "POST /cgi-bin/middleware.pl (Perl 5.005 via PHP PECL perl)",
+      "/cgi-bin/middleware.pl",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ script: "", request: { path: "/api/v1/items" } }) }
+    );
+  });
+  // Wire encoding suite & esoteric dates (#20-#27): encode, show/play the result, then decode it back.
+  const liveAudio = document.getElementById("liveAudio");
+  let liveAudioUrl = null;
+  const hexDump = (bytes, max = 160) => {
+    const rows = [];
+    for (let i = 0; i < Math.min(bytes.length, max); i += 16) {
+      const row = [...bytes.slice(i, Math.min(i + 16, max))];
+      rows.push(`${i.toString(16).padStart(6, "0")}  ${row.map((b) => b.toString(16).padStart(2, "0")).join(" ").padEnd(48)}  ${row.map((b) => (b >= 32 && b < 127 ? String.fromCharCode(b) : ".")).join("")}`);
+    }
+    return rows.join("\n") + (bytes.length > max ? `\n… ${bytes.length - max} more bytes` : "");
+  };
+  document.querySelectorAll(".live-wire").forEach((btn) => btn.addEventListener("click", async () => {
+    const proto = btn.dataset.proto;
+    const format = btn.dataset.format;
+    const qs = `proto=${encodeURIComponent(proto)}${format ? `&format=${encodeURIComponent(format)}` : ""}`;
+    const body = proto === "dates" ? "" : currentWorkbenchJson();
+    liveStatus.textContent = `CALLING EsotericBridge ${proto}...`;
+    if (liveAudioUrl) { URL.revokeObjectURL(liveAudioUrl); liveAudioUrl = null; }
+    liveAudio.hidden = true;
+    try {
+      const enc = await fetch(`/cgi-bin/EsotericBridge.asmx?${qs}&op=encode`, { method: "POST", body });
+      const encBytes = new Uint8Array(await enc.arrayBuffer());
+      const ct = enc.headers.get("content-type") || "";
+      if (ct.startsWith("text/html")) {
+        liveStatus.textContent = "LOCAL STATIC MODE (NO NETLIFY FUNCTIONS)";
+        liveOut.textContent = "The wire encoding suite runs in the Netlify Function; deploy the site or run 'netlify dev'.";
+        return;
+      }
+      const hdrs = [...enc.headers].filter(([k]) => /^(content-type|x-(esoteric|wire|noise|reed|date|dates|y2k|enterprise|trace|content-md4))/.test(k)).map(([k, v]) => `${k}: ${v}`);
+      const tid = enc.headers.get("x-trace-id");
+      if (tid) {
+        lastLiveTraceId = tid;
+        liveStatus.textContent = "REJECTED (opaque fault, use #2 Trace Oracle)";
+        liveOut.textContent = hdrs.join("\n");
+        return;
+      }
+      const dec = await fetch(`/cgi-bin/EsotericBridge.asmx?${qs}&op=decode`, { method: "POST", body: encBytes });
+      const decText = await dec.text();
+      const isText = ct.startsWith("application/json") || ct.startsWith("text/");
+      if (ct.startsWith("audio/")) {
+        liveAudioUrl = URL.createObjectURL(new Blob([encBytes], { type: "audio/wav" }));
+        liveAudio.src = liveAudioUrl;
+        liveAudio.hidden = false;
+      }
+      const roundTrip = proto === "dates" ? decText : (decText === body ? "OK: decoded bytes match the original request body" : `MISMATCH: ${decText.slice(0, 200)}`);
+      liveStatus.textContent = `HTTP ${enc.status} OK (${encBytes.length} bytes on the wire)`;
+      liveOut.textContent = [
+        `POST /cgi-bin/EsotericBridge.asmx?${qs}&op=encode`,
+        ...hdrs,
+        "",
+        isText ? new TextDecoder().decode(encBytes) : hexDump(encBytes),
+        "",
+        `POST /cgi-bin/EsotericBridge.asmx?${qs}&op=decode`,
+        ...[...dec.headers].filter(([k]) => /^x-(reed|dates|wire-output)/.test(k)).map(([k, v]) => `${k}: ${v}`),
+        `Round trip: ${roundTrip}`,
+      ].join("\n");
+    } catch (e) {
+      liveStatus.textContent = "OFFLINE";
+      liveOut.textContent = `EsotericBridge unreachable: ${e.message}`;
+    }
+  }));
+
+  for (const [id, proto, label] of [
+    ["liveBtnGsm", "gsm", "GSM 03.40 SMS-SUBMIT PDUs"],
+    ["liveBtnNmt", "nmt", "NMT-450 DTMF data call"],
+  ]) {
+    document.getElementById(id)?.addEventListener("click", () => {
+      callLiveEndpoint(
+        `POST /cgi-bin/EsotericBridge.asmx?proto=${proto}&op=encode (${label})`,
+        `/cgi-bin/EsotericBridge.asmx?proto=${proto}&op=encode`,
+        { method: "POST", headers: { "Content-Type": "application/json" }, body: currentWorkbenchJson() }
+      );
+    });
+  }
+  document.getElementById("liveBtnX500")?.addEventListener("click", () => {
+    callLiveEndpoint(
+      "POST /cgi-bin/EsotericBridge.asmx?proto=x500&op=encode (X.500 DER directory entry)",
+      "/cgi-bin/EsotericBridge.asmx?proto=x500&op=encode",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: currentWorkbenchJson() }
+    );
+  });
+  document.getElementById("liveBtnMumps")?.addEventListener("click", () => {
+    callLiveEndpoint(
+      "POST /cgi-bin/EsotericBridge.asmx?proto=mumps&op=encode (ANSI MUMPS ^MYST global export)",
+      "/cgi-bin/EsotericBridge.asmx?proto=mumps&op=encode",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: currentWorkbenchJson() }
+    );
+  });
+  document.getElementById("liveBtnAbapVb")?.addEventListener("click", () => {
+    callLiveEndpoint(
+      "POST /cgi-bin/EsotericBridge.asmx?proto=abap-vb&op=encode (ABAP Compatibility Layer for Visual Basic 6.0)",
+      "/cgi-bin/EsotericBridge.asmx?proto=abap-vb&op=encode",
       { method: "POST", headers: { "Content-Type": "application/json" }, body: currentWorkbenchJson() }
     );
   });
@@ -1066,8 +1387,83 @@ Deploy this repository on Netlify (or run 'netlify dev') to hit the live serverl
     }
   }
 
-  document.getElementById("btnRunApl").addEventListener("click", runAplSandbox);
-  document.getElementById("aplSimUa").addEventListener("change", runAplSandbox);
+  // Runtime selector: APL runs in the browser; VBScript, ABAP and ColdFusion run in the Netlify Function.
+  const LEGACY_RUNTIMES = {
+    vbscript: { url: "/cgi-bin/middleware.asp", label: "VBSCRIPT MIDDLEWARE (CLASSIC ASP 3.0, IIS 5.0)", foot: "Request.ServerVariables(\"REQUEST_METHOD\"|\"PATH_INFO\"|\"HTTP_USER_AGENT\") · Request.Form · Response.AddHeader · Response.Write · Response.Redirect · Err.Raise · On Error Resume Next" },
+    abap: { url: "/cgi-bin/middleware.abap", label: "ABAP MIDDLEWARE (SAP R/3 4.6C, CLIENT 800)", foot: "request-method · request-path · request-agent · request-body | response->set_header_field · WRITE · MESSAGE TYPE 'E' · CP/CS/CO wildcards · sy-subrc" },
+    cfml: { url: "/cgi-bin/middleware.cfm", label: "COLDFUSION CFML MIDDLEWARE (ALLAIRE 4.5, APPLICATION.CFM)", foot: "CGI.REQUEST_METHOD · CGI.PATH_INFO · CGI.HTTP_USER_AGENT · FORM.body | cfset · cfif · cfloop · cfheader · cflocation · cfthrow · cflog · #interpolation#" },
+  };
+  const aplRuntime = document.getElementById("aplRuntime");
+  const aplFootApl = document.getElementById("aplFoot").textContent;
+  const scripts = { apl: null };
+  let currentRuntime = "apl";
+
+  async function switchRuntime() {
+    scripts[currentRuntime] = aplInput.value;
+    currentRuntime = aplRuntime.value;
+    const legacy = LEGACY_RUNTIMES[currentRuntime];
+    // style.display, not [hidden]: these elements have their own display rules in styles.css.
+    for (const id of ["aplKeyboard", "aplKeyboardHead", "aplPresets"]) document.getElementById(id).style.display = legacy ? "none" : "";
+    document.getElementById("aplScriptLabel").textContent = legacy ? legacy.label : "APL MIDDLEWARE SCRIPT (--apl-middleware)";
+    document.getElementById("aplFoot").textContent = legacy ? legacy.foot : aplFootApl;
+    if (scripts[currentRuntime]) {
+      aplInput.value = scripts[currentRuntime];
+    } else if (legacy) {
+      aplInput.value = "";
+      try {
+        const res = await fetch(legacy.url);
+        const text = await res.text();
+        aplInput.value = text.trim().startsWith("<!DOCTYPE") ? "' Sample policy is served by the Netlify Function (run netlify dev)." : text;
+      } catch (_) {
+        aplInput.value = "' Sample policy unavailable offline.";
+      }
+    }
+    runMiddleware();
+  }
+
+  async function runLegacySandbox(runtime) {
+    const legacy = LEGACY_RUNTIMES[runtime];
+    const status = document.getElementById("aplStatus");
+    const out = document.getElementById("aplOutput");
+    status.textContent = "EXECUTING...";
+    status.style.color = "var(--gold-bay, #f5c542)";
+    try {
+      const resp = await fetch(legacy.url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ script: aplInput.value, request: { verb: "POST", path: "/api/v1/items", ua: document.getElementById("aplSimUa").value, body: currentWorkbenchJson() } }),
+      });
+      const text = await resp.text();
+      if (text.trim().startsWith("<!DOCTYPE")) {
+        status.textContent = "LOCAL STATIC MODE";
+        out.textContent = `${legacy.url} is served by the Netlify Function; deploy the site or run 'netlify dev'.`;
+        return;
+      }
+      const tid = resp.headers.get("x-trace-id");
+      const hdrs = [...resp.headers].filter(([k]) => /^x-(?!powered|content-type)/.test(k) || k === "server").map(([k, v]) => `  ${k}: ${v}`);
+      if (tid) {
+        const lk = await fetch("/cgi-bin/TraceOracle.asmx?op=LookupTrace", { method: "POST", headers: { "X-Trace-Id": tid, "X-Oracle-Format": "LEGACY-XML" } });
+        const code = lk.headers.get("x-primary-error-code") || "?";
+        const detail = (await lk.text()).match(/<myst:CrypticSubsystemClue>([^<]{1,600})</)?.[1] || "";
+        status.textContent = /^E-47[123]0$/.test(code) ? `REJECTED (${code})` : `FAULT (${code})`;
+        status.style.color = "var(--rose-bay)";
+        out.textContent = [`POST ${legacy.url} -> HTTP/1.0 200 OK (opaque fault, Trace ID ${tid})`, "", "Trace Oracle lookup:", `  X-Primary-Error-Code: ${code}`, detail ? `  ${detail}` : "", "", "Response headers:", ...hdrs].join("\n");
+        return;
+      }
+      status.textContent = `PASSED (${hdrs.filter((h) => /x-(vbscript|asp|abap|cf)-/i.test(h)).length} HEADERS INJECTED)`;
+      status.style.color = "var(--emerald-bay)";
+      out.textContent = [`POST ${legacy.url} -> HTTP ${resp.status}`, "", "Response headers:", ...hdrs, "", text].join("\n");
+    } catch (e) {
+      status.textContent = "OFFLINE";
+      status.style.color = "var(--rose-bay)";
+      out.textContent = `${legacy.url} unreachable: ${e.message}`;
+    }
+  }
+
+  const runMiddleware = () => (LEGACY_RUNTIMES[currentRuntime] ? runLegacySandbox(currentRuntime) : runAplSandbox());
+  aplRuntime.addEventListener("change", switchRuntime);
+  document.getElementById("btnRunApl").addEventListener("click", runMiddleware);
+  document.getElementById("aplSimUa").addEventListener("change", runMiddleware);
   runAplSandbox();
 
   // =========================================================================

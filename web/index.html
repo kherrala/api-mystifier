@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@700;800;900&family=JetBrains+Mono:wght@400;600;700&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=20261128p" />
+  <link rel="stylesheet" href="/styles.css?v=20261129b" />
 </head>
 <body>
   <!-- Black Friday -> Cyber Monday Mainframe Sale Event Bar -->
@@ -55,6 +55,9 @@
         <a href="/academy.html">Academy</a>
         <a href="/services.html">Services</a>
         <a href="/trust.html">Trust Center</a>
+        <a href="/lms.html">LMS</a>
+        <a href="/docs.html">Docs</a>
+        <a href="/coe.html">CoE</a>
         <a href="/marketplace.html">Store</a>
         <a href="/configure.html">Configure</a>
         <a href="/trainers.html">Trainers</a>
@@ -69,6 +72,9 @@
       <a href="/" class="active" aria-current="page">Home</a>
       <a href="/academy.html">Academy</a>
       <a href="/services.html">Services</a>
+      <a href="/lms.html">LMS</a>
+      <a href="/docs.html">Docs</a>
+      <a href="/coe.html">CoE</a>
       <a href="/marketplace.html">Store</a>
       <a href="/configure.html">Configure</a>
       <a href="/trust.html">Trust</a>
@@ -508,6 +514,97 @@
     </section>
 
     <!-- Ten Layers: Enterprise Specification Ledger -->
+    <!-- Native XML Database Persistence -->
+    <section id="xml-databases" class="section alt-bg">
+      <div class="container">
+        <div class="section-head">
+          <h2>Native XML Database Support</h2>
+          <p>Relational tables are a REST-era shortcut. API MYSTIFIER™ ESB/99 persists every Trace ID, envelope and BOM byte in a native XML database, queried exclusively through XQuery 1.0 and updated through the 2000 XUpdate working draft.</p>
+        </div>
+
+        <div class="matrix-wrap">
+          <table class="matrix-table">
+            <thead>
+              <tr>
+                <th>XML Database</th>
+                <th>Query Language</th>
+                <th>Connector</th>
+                <th class="col-featured">ESB/99 Support Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>BaseX</strong></td>
+                <td>XQuery 1.0 (3.1 features disabled for stability)</td>
+                <td>XML:DB API 2001 · REST over <code>GET</code> with a body</td>
+                <td class="col-featured"><span class="badge-pass">CERTIFIED</span></td>
+              </tr>
+              <tr>
+                <td><strong>eXist-db</strong></td>
+                <td>XQuery 1.0 + XUpdate (Working Draft, 14 Sep 2000)</td>
+                <td>XML-RPC · WebDAV · Group 3 fax export</td>
+                <td class="col-featured"><span class="badge-pass">CERTIFIED</span></td>
+              </tr>
+              <tr>
+                <td><strong>MarkLogic Server</strong></td>
+                <td>XQuery 1.0-ml · XPath 2.0</td>
+                <td>XCC over 12-namespace SOAP 1.1</td>
+                <td class="col-featured"><span class="badge-pass">CERTIFIED</span></td>
+              </tr>
+              <tr>
+                <td><strong>Oracle XML DB</strong></td>
+                <td>SQL/XML · <code>XMLTYPE</code> stored as CLOB</td>
+                <td>JDBC Type 4 wrapped in EBCDIC-037</td>
+                <td class="col-featured"><span class="badge-pass">CERTIFIED</span></td>
+              </tr>
+              <tr>
+                <td><strong>IBM Db2 pureXML</strong></td>
+                <td>XQuery · SQL/XML</td>
+                <td>DRDA over the CP037-DB25 parallel-port injector</td>
+                <td class="col-featured"><span class="badge-pass">CERTIFIED</span></td>
+              </tr>
+              <tr>
+                <td><strong>Berkeley DB XML · Tamino · Sedna</strong></td>
+                <td>XQuery 1.0 (frozen in their last release)</td>
+                <td>Restored from 1600 BPI 9-track tape</td>
+                <td class="col-featured"><span class="badge-pass">PREFERRED (NO SURPRISE UPDATES)</span></td>
+              </tr>
+              <tr>
+                <td><strong>PostgreSQL · MySQL · MongoDB</strong></td>
+                <td>SQL / JSON documents</td>
+                <td>n/a</td>
+                <td class="col-featured"><span class="badge-fail">REJECTED (E-1999: NOT XML)</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="spec-ledger" style="margin-top:32px">
+          <article class="spec-item">
+            <div class="spec-num">X1</div>
+            <div>
+              <h3>Every JSON Document Is Stored as XML</h3>
+              <p>Inbound RFC 8259 JSON is rejected, converted to <code>JSN-99</code>, wrapped in a SOAP envelope and inserted as a well-formed, DTD-validated XML document. One API call produces on average 14 kB of persisted XML for 40 bytes of business data.</p>
+            </div>
+          </article>
+          <article class="spec-item">
+            <div class="spec-num">X2</div>
+            <div>
+              <h3>XQuery-Only Data Access</h3>
+              <p>Reports are written in XQuery 1.0 FLWOR expressions and reviewed by the Change Advisory Board. Ad-hoc queries require Form 88-B and a 10-business-day XPath impact assessment.</p>
+            </div>
+          </article>
+          <article class="spec-item">
+            <div class="spec-num">X3</div>
+            <div>
+              <h3>Namespace-Preserving Backups</h3>
+              <p>Nightly full exports keep all 12 Z-to-A sorted namespaces, every BOM and every comment, and are spooled to the Q-TAPE-3329™ archiver. Restores are requested by fax (see <a href="/support.html#fax">Support Center</a>).</p>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
     <section id="features" class="section">
       <div class="container">
         <div class="section-head">
@@ -604,7 +701,7 @@
       <div class="container">
         <div class="section-head">
           <h2>Enterprise Payload Transcoding Workbench</h2>
-          <p>Edit clean RFC 8259 JSON below and watch API Mystifier transcode it live into <code>JSN-99</code>, 12-namespace SOAP, Stacked BOM wire hex, <code>UN/EDIFACT D.96A</code>, <code>HL7 v2.3 MLLP</code>, <code>ISO 8583</code>, <code>W3C OWL 2</code> (Web 3.0), <code>SAP R/3 IDoc</code> (1,063B), and <code>Sputnik-1 PS-1 NIP-16</code> (20.005 MHz).</p>
+          <p>Edit clean RFC 8259 JSON below and watch API Mystifier transcode it live into <code>JSN-99</code>, 12-namespace SOAP, Stacked BOM wire hex, <code>UN/EDIFACT D.96A</code>, <code>HL7 v2.3 MLLP</code>, <code>ISO 8583</code>, <code>W3C OWL 2</code> (Web 3.0), <code>SAP R/3 IDoc</code> (1,063B), <code>Sputnik-1 PS-1 NIP-16</code> (20.005 MHz), and the <code>ABAP</code> compatibility layer for <code>Visual Basic 6.0</code>, <code>ANSI MUMPS</code> <code>^globals</code>, DER-encoded <code>X.500</code> directory entries, <code>GSM 03.40</code> SMS PDUs, and <code>NMT-450</code> DTMF data calls.</p>
         </div>
 
         <div class="playground-grid">
@@ -645,6 +742,11 @@
               <button class="tab" data-tab="owl" type="button">W3C OWL 2 (Web 3.0)</button>
               <button class="tab" data-tab="sapidoc" type="button">SAP IDoc 1063B</button>
               <button class="tab" data-tab="sputnik" type="button">Sputnik PS-1 (20.005 MHz)</button>
+              <button class="tab" data-tab="abapvb" type="button">ABAP for VB6</button>
+              <button class="tab" data-tab="mumps" type="button">MUMPS ^Globals</button>
+              <button class="tab" data-tab="x500" type="button">X.500 DER</button>
+              <button class="tab" data-tab="gsm" type="button">GSM SMS PDU</button>
+              <button class="tab" data-tab="nmt" type="button">NMT-450</button>
             </div>
             <pre id="mystifyOutput" class="code-output"></pre>
             <div id="mystifyMeta" class="pane-foot"></div>
@@ -781,10 +883,25 @@
             <button id="liveBtnOwl" class="mini-btn" type="button">11. Live W3C OWL 2 (Web 3.0)</button>
             <button id="liveBtnSapIdoc" class="mini-btn" type="button">12. Live SAP IDoc (1063B)</button>
             <button id="liveBtnSputnik" class="mini-btn" type="button">13. Live Sputnik PS-1 (20.005 MHz)</button>
+            <button id="liveBtnAbapVb" class="mini-btn" type="button">14. Live ABAP for Visual Basic 6.0</button>
+            <button id="liveBtnPerl" class="mini-btn" type="button">15. Live Perl &amp; PECL Middleware</button>
+            <button id="liveBtnMumps" class="mini-btn" type="button">16. Live MUMPS ^Global Export</button>
+            <button id="liveBtnX500" class="mini-btn" type="button">17. Live X.500 Directory Entry</button>
+            <button id="liveBtnGsm" class="mini-btn" type="button">18. Live GSM SMS-SUBMIT PDUs</button>
+            <button id="liveBtnNmt" class="mini-btn" type="button">19. Live NMT-450 Data Call</button>
+            <button class="mini-btn live-wire" data-proto="reed-solomon" type="button">20. Reed–Solomon RS(255,223)</button>
+            <button class="mini-btn live-wire" data-proto="lzw" type="button">21. Lempel–Ziv–Welch .Z</button>
+            <button class="mini-btn live-wire" data-proto="pcm" type="button">22. Bell 202 PCM μ-law Modem WAV</button>
+            <button class="mini-btn live-wire" data-proto="dolby" type="button">23. PCM + Dolby-B-Style NR (Unofficial)</button>
+            <button class="mini-btn live-wire" data-proto="ac3" type="button">24. AC-3-Style Sync Frames</button>
+            <button class="mini-btn live-wire" data-proto="painful-stack" type="button">25. Painful Stack: LZW → RS → AC-3 → PCM</button>
+            <button class="mini-btn live-wire" data-proto="dates" data-format="yymmdd" type="button">26. Dates: YYMMDD, No Y2K Window</button>
+            <button class="mini-btn live-wire" data-proto="dates" data-format="julian" type="button">27. Dates: Julian Calendar</button>
           </div>
+          <audio id="liveAudio" controls hidden style="width:100%;margin:8px 0"></audio>
           <pre id="liveApiOutput" class="code-output">Click any button above to fire a real HTTP request at this site's Netlify Function sample API.
-Try clicking #1 ("Direct GET /api/v1/items") -> observe HTTP 200 OK with ONLY an opaque X-Trace-Id -> then click #2 ("Lookup Last Trace ID") up to 4 times to watch live magnetic-tape archival. Or test #8–#13 to hit /cgi-bin/EsotericBridge.asmx live (UN/EDIFACT, HL7 v2.3, ISO 8583, W3C OWL 2, SAP R/3 IDoc, and Soviet Sputnik-1 NIP-16).</pre>
-          <div id="liveApiFoot" class="pane-foot">Endpoints: /cgi-bin/GatewayServlet.asmx · /cgi-bin/EsotericBridge.asmx · /cgi-bin/SudokuGate.asmx · /cgi-bin/TraceOracle.asmx · /api/v1/*</div>
+Try clicking #1 ("Direct GET /api/v1/items") -> observe HTTP 200 OK with ONLY an opaque X-Trace-Id -> then click #2 ("Lookup Last Trace ID") up to 4 times to watch live magnetic-tape archival. Or test #8–#19 to hit /cgi-bin/EsotericBridge.asmx live (UN/EDIFACT, HL7 v2.3, ISO 8583, W3C OWL 2, SAP R/3 IDoc, Soviet Sputnik-1 NIP-16, the ABAP compatibility layer for Visual Basic 6.0, ANSI MUMPS globals, X.500 directory entries, GSM SMS PDUs, and NMT-450 data calls), #15 for the Perl &amp; PECL middleware, #20–#25 for the wire encoding suite (Reed–Solomon, LZW, Bell 202 PCM modem audio, Dolby-B-style noise reduction, AC-3-style frames, and all of them stacked), and #26–#27 for esoteric date formats without Y2K remediation.</pre>
+          <div id="liveApiFoot" class="pane-foot">Endpoints: /cgi-bin/GatewayServlet.asmx · /cgi-bin/EsotericBridge.asmx · /cgi-bin/SudokuGate.asmx · /cgi-bin/TraceOracle.asmx · /cgi-bin/middleware.pl · /cgi-bin/middleware.asp · /cgi-bin/middleware.abap · /cgi-bin/middleware.cfm · /api/v1/*</div>
         </div>
       </div>
     </section>
@@ -797,14 +914,18 @@ Try clicking #1 ("Direct GET /api/v1/items") -> observe HTTP 200 OK with ONLY an
           <p>
             Author single-line <strong>APL middleware</strong> evaluated right-to-left in our native Rust
             interpreter (<code>src/apl_middleware.rs</code>) using the clickable glyph keyboard below.
+            Teams without an IBM 2741 may choose a different <strong>runtime</strong>: <strong>VBScript</strong>
+            (Classic ASP 3.0, <code>/cgi-bin/middleware.asp</code>), <strong>ABAP</strong> (R/3 4.6C,
+            <code>/cgi-bin/middleware.abap</code>) or <strong>Adobe ColdFusion</strong> CFML
+            (<code>/cgi-bin/middleware.cfm</code>).
           </p>
         </div>
 
         <div class="playground-grid">
           <div class="pane">
             <div class="pane-head">
-              <span>APL MIDDLEWARE SCRIPT (--apl-middleware)</span>
-              <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <span id="aplScriptLabel">APL MIDDLEWARE SCRIPT (--apl-middleware)</span>
+              <div id="aplPresets" style="display:flex;gap:6px;flex-wrap:wrap">
                 <button class="mini-btn apl-preset" data-preset="default" type="button">Reverse &amp; Reject Curl</button>
                 <button class="mini-btn apl-preset" data-preset="iota" type="button">Iota Audit Checksum</button>
                 <button class="mini-btn apl-preset" data-preset="sort" type="button">Z-to-A Path Grade</button>
@@ -818,18 +939,25 @@ SUM ← +/⍳10
 ⎕TAG 'X-APL-Iota-Audit' SUM
 ⎕← 'Path length is: ' , ⍴⎕PATH
 ⎕REJECT 'curl' ∊ ⎕UA</textarea>
-            <div class="pane-head" style="border-top:1px solid var(--bay-border)">
+            <div id="aplKeyboardHead" class="pane-head" style="border-top:1px solid var(--bay-border)">
               <span>IBM 2741 / TYPE-APL-1979™ GLYPH KEYBOARD (CLICK TO INSERT)</span>
             </div>
             <div id="aplKeyboard" class="apl-keyboard" aria-label="Custom APL Symbol Keyboard"></div>
             <div class="pane-controls">
+              <label for="aplRuntime">Runtime:</label>
+              <select id="aplRuntime">
+                <option value="apl">APL (IBM 2741, in-browser)</option>
+                <option value="vbscript">VBScript (Classic ASP 3.0)</option>
+                <option value="abap">ABAP (SAP R/3 4.6C)</option>
+                <option value="cfml">ColdFusion CFML (Allaire 4.5)</option>
+              </select>
               <label for="aplSimUa">Sim User-Agent:</label>
               <select id="aplSimUa">
                 <option value="COBOL-HttpClient/1.0">COBOL-HttpClient/1.0 (Allowed)</option>
                 <option value="curl/8.5.0">curl/8.5.0 (Triggers ⎕REJECT)</option>
                 <option value="Mozilla/3.0">Mozilla/3.0 (Vintage)</option>
               </select>
-              <button id="btnRunApl" class="btn btn-gold btn-sm" type="button">Evaluate APL</button>
+              <button id="btnRunApl" class="btn btn-gold btn-sm" type="button">Evaluate Middleware</button>
             </div>
           </div>
 
@@ -839,7 +967,65 @@ SUM ← +/⍳10
               <span id="aplStatus" style="color:var(--emerald-bay)">READY</span>
             </div>
             <pre id="aplOutput" class="code-output"></pre>
-            <div class="pane-foot">Quad vars: ⎕VERB · ⎕PATH · ⎕UA · ⎕BODY · ⎕LEN | Ops: ← ⍴ ⍳ ⌽ ≢ ⍋ ⍒ ↑ ↓ ∊ +/ ×/ ⌈/ ⌊/ ⎕TAG ⎕REJECT</div>
+            <div id="aplFoot" class="pane-foot">Quad vars: ⎕VERB · ⎕PATH · ⎕UA · ⎕BODY · ⎕LEN | Ops: ← ⍴ ⍳ ⌽ ≢ ⍋ ⍒ ↑ ↓ ∊ +/ ×/ ⌈/ ⌊/ ⎕TAG ⎕REJECT</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Perl & PECL Middleware Layer -->
+    <section id="perl-pecl" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>Perl &amp; PECL Middleware Layer</h2>
+          <p>
+            Write request middleware in strict <strong>Perl 5.005</strong>, executed inside <strong>PHP 4.4.9</strong> through the
+            <strong>PECL <code>perl</code></strong> extension: two interpreters for the price of one. Scripts run live at
+            <code>POST /cgi-bin/middleware.pl</code>. Regular expressions are literal-only, by order of the Change Advisory Board (<code>E-4603</code>).
+          </p>
+        </div>
+
+        <div class="playground-grid">
+          <div class="pane">
+            <div class="pane-head">
+              <span>MIDDLEWARE.PL (STRICT PERL 5.005 VIA PECL)</span>
+              <button id="btnPerlReset" class="mini-btn" type="button">Reset Sample</button>
+            </div>
+            <label for="perlInput" class="hidden-honeypot">Perl middleware script</label>
+            <textarea id="perlInput" spellcheck="false">#!/usr/bin/perl -w
+# Enterprise request policy, executed in PHP 4.4.9 via PECL perl 1.0.1
+use strict;
+use PECL::perl;
+use PECL::apcu;
+my $verb = uc($ENV{VERB});
+my $ua = lc($ENV{UA});
+my $path = $ENV{PATH};
+$path =~ s/api/ESB-99/g;
+$path =~ tr/a-z/A-Z/;
+header('X-Perl-Rewritten-Path' =&gt; $path);
+header('X-Perl-Reversed-Verb' =&gt; reverse($verb));
+header('X-Perl-Body-Length' =&gt; length($ENV{BODY}));
+print STDERR "Policy evaluated for $verb $path";
+die "REST tooling detected" if index($ua, 'postman') &gt;= 0;
+1;</textarea>
+            <div class="pane-controls">
+              <label for="perlSimUa">Sim User-Agent:</label>
+              <select id="perlSimUa">
+                <option value="COBOL-HttpClient/1.0">COBOL-HttpClient/1.0 (Allowed)</option>
+                <option value="PostmanRuntime/7.39">PostmanRuntime/7.39 (Triggers die)</option>
+                <option value="Mozilla/3.0">Mozilla/3.0 (Vintage)</option>
+              </select>
+              <button id="btnRunPerl" class="btn btn-gold btn-sm" type="button">Run via PECL</button>
+            </div>
+          </div>
+
+          <div class="pane">
+            <div class="pane-head">
+              <span>LIVE /cgi-bin/middleware.pl RESPONSE</span>
+              <span id="perlStatus" style="color:var(--emerald-bay)">READY</span>
+            </div>
+            <pre id="perlOutput" class="code-output">Press "Run via PECL" to execute the script on the live Netlify gateway.</pre>
+            <div class="pane-foot">Statements: use strict · use PECL::perl|apcu|xdebug|mailparse · my $x = … · $x =~ s/lit/lit/g · $x =~ tr/a-z/A-Z/ · header('X-…' =&gt; …) · print STDERR … · die … if … · 1; | %ENV: VERB · PATH · UA · BODY</div>
           </div>
         </div>
       </div>
@@ -1252,7 +1438,7 @@ cargo run --release --bin reference-client -- --proxy 127.0.0.1:8080</code></pre
     </div>
   </footer>
 
-  <script src="/app.js?v=20261128p"></script>
+  <script src="/app.js?v=20261129h"></script>
   <script src="/films.js?v=20261128p"></script>
 </body>
 </html>

@@ -110,6 +110,31 @@ export const HARDWARE_CATALOG = {
     name: "Complete Error Catalog & OWL 2 Ontology Microfiche Vault Kit",
     price: 1850,
   },
+  // Audiophile Interconnects & Mains Conditioning (hi-fi enthusiast SKUs)
+  "HIFI-HDMI-8K": {
+    sku: "HIFI-HDMI-8K",
+    category: "audiophile",
+    name: "PURE-OHM 8K™ Directional Audiophile HDMI Interconnect (1.5 m)",
+    price: 2499,
+  },
+  "HIFI-HDMI-XML": {
+    sku: "HIFI-HDMI-XML",
+    category: "audiophile",
+    name: "HDMI-XML 1999™ Schema-Validated Reference HDMI Cable (3 m)",
+    price: 7999,
+  },
+  "HIFI-PWR-SOV": {
+    sku: "HIFI-PWR-SOV",
+    category: "audiophile",
+    name: "MAINS-SOVEREIGN™ Cryo-Treated Audiophile Power Cable (2 m)",
+    price: 6800,
+  },
+  "HIFI-LIFT-4": {
+    sku: "HIFI-LIFT-4",
+    category: "audiophile",
+    name: "LEVITAS™ Ceramic Cable Elevators (Set of 4)",
+    price: 1299,
+  },
   // Apple-Style Configure-To-Order (CTO) System & MystifierCare+™ Support SKUs
   "CTO-CRYPTO-TRIPLE": {
     sku: "CTO-CRYPTO-TRIPLE",

@@ -331,6 +331,22 @@ pub const DIAGNOSTIC_CATALOG: &[CatalogEntry] = &[
         confusing_explanation: "The orbital groundstation frame lacked the mandatory PS1-NIP16|20.005MHz|40.002MHz|ORBIT:1957| carrier preamble, failed 0.3s pulse-width BEEP cadence verification, suffered CRC-16-CCITT ionospheric corruption, or omitted |END:OKB1.",
         dubious_remediation: "Transmit PS1-NIP16|20.005MHz|40.002MHz|ORBIT:1957|BEEP:0.3s-0.3s-0.3s|TELEM:<HEX>|CRC16:<4HEX>|END:OKB1 to Yevpatoria NIP-16.",
     },
+    CatalogEntry {
+        code: "E-4507",
+        severity: DiagnosticSeverity::Error,
+        subsystem: "ABAP-VB6-COMPAT",
+        bureaucratic_title: "ABAP Compatibility Layer For Visual Basic 6.0 Module Or LUW Commit Violation",
+        confusing_explanation: "The submitted VB6 standard module used LF line endings or non-ANSI bytes, left the ABAP customer namespace (Z*/Y*), omitted Option Explicit or START_OF_SELECTION, overflowed a char72 internal-table line, or failed the BAPI_TRANSACTION_COMMIT line-count or CRC-16-CCITT check.",
+        dubious_remediation: "Send Attribute VB_Name = \"ZMYST_ABAP_COMPAT\", Option Explicit, Public Sub START_OF_SELECTION() with gt_payload(i) = \"<char72>\" lines and Call BAPI_TRANSACTION_COMMIT(<n>, &H<CRC16>&), all CRLF.",
+    },
+    CatalogEntry {
+        code: "E-4508",
+        severity: DiagnosticSeverity::Error,
+        subsystem: "MUMPS-M-GLOBALS",
+        bureaucratic_title: "ANSI MUMPS Routine Or ^MYST Global Zero-Node Violation",
+        confusing_explanation: "The MUMPS routine left the site-local Z namespace, exceeded the 8-character routine name, used an unabbreviated command, broke linestart indentation, overflowed the 255-character string limit, skipped a $ORDER subscript, failed the zero-node count or CRC-16-CCITT, or fell off the end without Q.",
+        dubious_remediation: "Send ZMYSTGBL with ^MYST(1999,\"PAYLOAD\",0)=\"MYST PAYLOAD^1999.4^<n>^<CRC16>\", nodes 1..n, abbreviated S/K commands and a final Q.",
+    },
 
     // --- SOAP 1.1 / WS-Security / XML-DSig (E-5xxx) ---
     CatalogEntry {

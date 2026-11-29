@@ -198,7 +198,33 @@
     },
   ];
 
-  const completed = new Set();
+  // Lab passes persist per learner under "mystifier.academy.v1" so the LMS
+  // (lms.html) can count them: { version, activeLearner, passed: { <learnerId>: { "MYST-101": "<iso>" } } }
+  const STORE_KEY = "mystifier.academy.v1";
+  function readStore() {
+    try {
+      const v = JSON.parse(localStorage.getItem(STORE_KEY) || "null");
+      if (v && typeof v === "object") {
+        return { version: 1, activeLearner: typeof v.activeLearner === "string" ? v.activeLearner : "anonymous", passed: v.passed && typeof v.passed === "object" ? v.passed : {} };
+      }
+    } catch {}
+    return { version: 1, activeLearner: "anonymous", passed: {} };
+  }
+  function loadCompleted() {
+    const s = readStore();
+    const bucket = s.passed[s.activeLearner] || {};
+    return new Set(Object.keys(bucket).filter((id) => COURSES.some((c) => c.id === id)));
+  }
+  function persistPass(id) {
+    try {
+      const s = readStore();
+      const bucket = (s.passed[s.activeLearner] = s.passed[s.activeLearner] || {});
+      if (!bucket[id]) bucket[id] = new Date().toISOString();
+      localStorage.setItem(STORE_KEY, JSON.stringify(s));
+    } catch {}
+  }
+
+  const completed = loadCompleted();
   let activeIdx = 0;
 
   function updateProgress() {
@@ -257,6 +283,7 @@
     out.textContent = res.log;
     if (res.ok) {
       completed.add(c.id);
+      persistPass(c.id);
       badge.textContent = "PASSED (+8 CBUs)";
       badge.style.color = "#34d399";
     } else {
@@ -284,6 +311,41 @@
     } catch {}
   });
 
+  function labIdxFromHash() {
+    const id = decodeURIComponent((location.hash || "").slice(1)).toUpperCase();
+    return COURSES.findIndex((c) => c.id === id);
+  }
+
+  window.addEventListener("hashchange", () => {
+    const idx = labIdxFromHash();
+    if (idx >= 0) {
+      selectCourse(idx);
+      document.getElementById("lab-studio")?.scrollIntoView();
+    }
+  });
+
+  // Keep in sync when the LMS switches learner or resets progress (other tab, or Back from bfcache).
+  // Only progress/nav/badge are refreshed; the learner's editor content is left untouched.
+  function resyncFromStore() {
+    completed.clear();
+    loadCompleted().forEach((id) => completed.add(id));
+    updateProgress();
+    renderNav();
+    const badge = document.getElementById("labStatusBadge");
+    const passed = completed.has(COURSES[activeIdx].id);
+    badge.textContent = passed ? "PASSED (+8 CBUs)" : "READY TO GRADE";
+    badge.style.color = passed ? "#34d399" : "#fde07a";
+  }
+  window.addEventListener("storage", (e) => {
+    if (e.key !== STORE_KEY && e.key !== null) return;
+    resyncFromStore();
+  });
+  window.addEventListener("pageshow", (e) => {
+    if (e.persisted) resyncFromStore();
+  });
+
   updateProgress();
-  selectCourse(0);
+  const initialIdx = labIdxFromHash();
+  selectCourse(initialIdx >= 0 ? initialIdx : 0);
+  if (initialIdx >= 0) document.getElementById("lab-studio")?.scrollIntoView();
 })();

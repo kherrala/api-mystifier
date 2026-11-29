@@ -1307,7 +1307,8 @@ body.high-contrast-print {
 }
 
 #jsonInput,
-#aplInput {
+#aplInput,
+#perlInput {
   width: 100%;
   background: var(--bay);
   border: none;
@@ -1329,6 +1330,12 @@ body.high-contrast-print {
   min-height: 176px;
   color: var(--gold-bay);
   font-size: 14px;
+}
+
+#perlInput {
+  min-height: 340px;
+  color: var(--emerald-bay);
+  font-size: 13px;
 }
 
 .pane-controls {
@@ -3980,3 +3987,16 @@ body.high-contrast-print {
     flex-wrap: wrap;
   }
 }
+
+/* Link from hardware cards to the Compliance Library */
+.hw-compliance-link {
+  display: inline-block;
+  margin: 6px 0 10px;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--corp-blue);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.hw-compliance-link:hover { color: var(--corp-blue-hover); }
