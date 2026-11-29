@@ -47,6 +47,8 @@ parentPort.on("message", async ({ signal, method, url, headers, body }) => {
       method,
       headers,
       body: body && body.length && method !== "GET" && method !== "HEAD" ? body : undefined,
+      // Never follow redirects: a redirect could point the function at another host.
+      redirect: "manual",
       signal: AbortSignal.timeout(8000),
     });
     out = { status: res.status, contentType: res.headers.get("content-type") || "", body: new Uint8Array(await res.arrayBuffer()) };
@@ -132,6 +134,17 @@ function instantiate() {
 }
 
 function callWasm(rawRequest, peer) {
+  try {
+    return callWasmUnchecked(rawRequest, peer);
+  } catch (err) {
+    // A trap (e.g. a Rust panic) can leave the instance's memory inconsistent: throw it away
+    // so the next request starts from a fresh instance.
+    instance = null;
+    throw err;
+  }
+}
+
+function callWasmUnchecked(rawRequest, peer) {
   const wasm = instantiate();
   const peerBytes = encoder.encode(peer);
   const reqPtr = wasm.exports.mystifier_alloc(rawRequest.length);
@@ -201,9 +214,28 @@ function toResponse(raw) {
   return new Response(noBody ? null : body, { status: status >= 200 && status <= 599 ? status : 502, statusText: m ? m[2] : "", headers });
 }
 
+// Responses echo client input in many formats. These headers make sure a browser never
+// sniffs one into HTML or runs script from it on the site's origin.
+const SECURITY_HEADERS = {
+  "X-Content-Type-Options": "nosniff",
+  "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; sandbox",
+  "Cross-Origin-Resource-Policy": "same-origin",
+  "Referrer-Policy": "no-referrer",
+};
+
 export default async function handler(req) {
   const peer = req.headers.get("x-nf-client-connection-ip") || (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || "203.0.113.1";
-  return toResponse(callWasm(await toRawRequest(req), peer));
+  let res;
+  try {
+    res = toResponse(callWasm(await toRawRequest(req), peer));
+  } catch {
+    res = new Response("API MYSTIFIER encountered an unrecoverable mainframe condition. HTTP 200 OK was not possible this time.\n", {
+      status: 502,
+      headers: { "Content-Type": "text/plain; charset=us-ascii" },
+    });
+  }
+  for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.headers.set(k, v);
+  return res;
 }
 
 export const config = {

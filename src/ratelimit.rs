@@ -43,6 +43,22 @@ struct ClientBucket {
     active_lease_token: Option<(String, Instant)>,
 }
 
+/// Upper bound on tracked clients before idle buckets are pruned (client keys come from
+/// the client-supplied X-Client-Identity header, so a public deployment must bound them).
+const MAX_TRACKED_CLIENTS: usize = 8192;
+const IDLE_BUCKET_SECS: u64 = 600;
+
+fn prune_idle_buckets(map: &mut HashMap<String, ClientBucket>, now: Instant) {
+    if map.len() < MAX_TRACKED_CLIENTS {
+        return;
+    }
+    map.retain(|_, b| {
+        let last = b.last_request.unwrap_or(b.last_refill);
+        let locked = b.lockout_until.map(|t| t > now).unwrap_or(false);
+        locked || now.duration_since(last) < Duration::from_secs(IDLE_BUCKET_SECS)
+    });
+}
+
 impl ClientBucket {
     fn new(initial_tokens: i64, now: Instant) -> Self {
         Self {
@@ -89,6 +105,7 @@ impl HostileRateLimiter {
     pub fn handle_syn_session(&self, client_key: &str) -> String {
         let now = Instant::now();
         let mut map = self.buckets.lock().unwrap();
+        prune_idle_buckets(&mut map, now);
         let bucket = map
             .entry(client_key.to_string())
             .or_insert_with(|| ClientBucket::new(self.cfg.initial_tokens, now));
@@ -116,6 +133,7 @@ impl HostileRateLimiter {
     ) -> Result<String, RateLimitRejection> {
         let now = Instant::now();
         let mut map = self.buckets.lock().unwrap();
+        prune_idle_buckets(&mut map, now);
         let bucket = map
             .entry(client_key.to_string())
             .or_insert_with(|| ClientBucket::new(self.cfg.initial_tokens, now));
@@ -156,6 +174,7 @@ impl HostileRateLimiter {
     ) -> Result<u64, RateLimitRejection> {
         let now = Instant::now();
         let mut map = self.buckets.lock().unwrap();
+        prune_idle_buckets(&mut map, now);
         let bucket = map
             .entry(client_key.to_string())
             .or_insert_with(|| ClientBucket::new(self.cfg.initial_tokens, now));
@@ -283,6 +302,7 @@ impl HostileRateLimiter {
         }
         let now = Instant::now();
         let mut map = self.buckets.lock().unwrap();
+        prune_idle_buckets(&mut map, now);
         let bucket = map
             .entry(client_key.to_string())
             .or_insert_with(|| ClientBucket::new(self.cfg.initial_tokens, now));
