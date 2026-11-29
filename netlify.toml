@@ -1,10 +1,12 @@
 [build]
   publish = "web"
-  command = ""
+  # The Netlify Function runs the Rust proxy compiled to WebAssembly.
+  command = "make wasm"
 
 [functions]
   directory = "netlify/functions"
   node_bundler = "esbuild"
+  included_files = ["netlify/wasm/api_mystifier.wasm"]
 
 [[headers]]
   for = "/*"
@@ -183,4 +185,19 @@
 [[redirects]]
   from = "/compliance"
   to = "/compliance.html"
+  status = 200
+
+[[redirects]]
+  from = "/investors"
+  to = "/investors.html"
+  status = 200
+
+[[redirects]]
+  from = "/leadership"
+  to = "/leadership.html"
+  status = 200
+
+[[redirects]]
+  from = "/board"
+  to = "/leadership.html"
   status = 200

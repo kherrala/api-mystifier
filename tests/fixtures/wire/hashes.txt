@@ -1,0 +1,13 @@
+afsk_none_rand4096_seed77 273392 9f0c88a68b6ffc28
+afsk_dolby_rand4096_seed77 273490 b1b76210577ce0c0
+afsk_none_all256 17392 cc9bf130dbe73c65
+afsk_dolby_all256 17490 1e8dec4f7f7d6f5b
+stack_none_doc2000 17392 aa6be96b2963e237
+stack_dolby_doc2000 17490 32579b49c5821ec7
+stack_none_rand500_seed55 60058 a8be45356de14016
+stack_dolby_rand500_seed55 60156 90ca4c8e800fd897
+lzw_rand200000_seed23 277161 3edfc3556fc735a3
+lzw_zeros70000 439 5cef99ba61fc3ff9
+lzw_abc90000_rand120000_seed24 169507 4cee78b31f38ad19
+rs_rand1000_seed1000 1169 be162f9f013c0a8f
+ac3_rand1000_seed1000 1152 20d59bcce6672c79

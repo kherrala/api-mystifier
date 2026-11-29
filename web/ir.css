@@ -1,0 +1,88 @@
+/* Investor Relations (investors.html) & Leadership (leadership.html) */
+
+.ir-subnav { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
+.ir-subnav a {
+  font-family: var(--mono); font-size: 13px; font-weight: 600; text-decoration: none;
+  padding: 7px 12px; border: 1.5px solid rgba(255, 255, 255, 0.35); color: #ffffff; border-radius: var(--r-xs, 4px);
+}
+.ir-subnav a:hover, .ir-subnav a:focus-visible { background: rgba(255, 255, 255, 0.12); }
+.ir-subnav a[aria-current="page"] { background: #ffffff; color: var(--navy); border-color: #ffffff; }
+
+.ir-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin: 24px 0; }
+.ir-kpi { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-xs, 4px); padding: 16px; }
+.ir-kpi strong { display: block; font-family: var(--mono); font-size: 22px; color: var(--navy); line-height: 1.2; }
+.ir-kpi span { display: block; font-size: 13px; color: var(--ink-muted); margin-top: 4px; }
+.ir-kpi em { display: block; font-style: normal; font-family: var(--mono); font-size: 12px; margin-top: 6px; color: var(--emerald); }
+.ir-kpi em.down { color: var(--vermilion-ink); }
+
+.ir-two { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 24px; align-items: start; }
+@media (max-width: 860px) { .ir-two { grid-template-columns: 1fr; } }
+
+.ir-panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-xs, 4px); padding: 22px; }
+.ir-panel h3 { margin: 0 0 12px; color: var(--navy); font-size: 18px; }
+.ir-panel p { color: var(--ink-body); }
+
+.ir-chart { width: 100%; height: auto; display: block; }
+.ir-chart .grid { stroke: var(--border); stroke-width: 1; }
+.ir-chart .line { fill: none; stroke: var(--corp-blue); stroke-width: 2.5; }
+.ir-chart .area { fill: var(--corp-blue-soft); }
+.ir-chart .halt { fill: var(--vermilion-soft); }
+.ir-chart text { font-family: var(--mono); font-size: 11px; fill: var(--ink-muted); }
+.ir-quote { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px 18px; margin-bottom: 8px; }
+.ir-quote .px { font-family: var(--mono); font-size: 32px; font-weight: 700; color: var(--navy); }
+.ir-quote .chg { font-family: var(--mono); font-size: 14px; color: var(--ink-muted); }
+
+.ir-letter { font-size: 17px; line-height: 1.7; }
+.ir-letter p { margin: 0 0 14px; }
+.ir-sign { font-family: var(--mono); font-size: 13px; color: var(--ink-muted); }
+
+.ir-dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.ir-dl button { text-align: left; }
+
+/* People cards */
+.people-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+.person {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-xs, 4px);
+  padding: 20px; display: flex; flex-direction: column; gap: 8px;
+}
+.person-head { display: flex; gap: 14px; align-items: center; }
+.monogram {
+  flex: none; width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--navy); color: #ffffff; font-family: "Archivo", sans-serif; font-weight: 800; font-size: 19px;
+  letter-spacing: 0.02em; border: 3px solid var(--surface-tint);
+}
+.person.is-gold .monogram { background: #8a6410; }
+.person h3 { margin: 0; font-size: 17px; color: var(--ink); line-height: 1.3; }
+.person h3 a { color: inherit; }
+.person .role { font-family: var(--mono); font-size: 12.5px; font-weight: 600; color: var(--corp-blue); margin: 2px 0 0; }
+.person p { margin: 0; font-size: 14.5px; color: var(--ink-body); }
+.person dl { margin: 4px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; font-size: 13px; }
+.person dt { color: var(--ink-muted); }
+.person dd { margin: 0; color: var(--ink-body); }
+
+/* Organization diagrams */
+.org-figure { margin: 0 0 28px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-xs, 4px); padding: 20px; }
+.org-figure figcaption { font-weight: 700; color: var(--navy); margin-bottom: 4px; font-size: 17px; }
+.org-figure .org-sub { margin: 0 0 14px; font-size: 14px; color: var(--ink-muted); }
+.org-scroll { overflow-x: auto; }
+.org-svg { display: block; width: 100%; min-width: 720px; height: auto; }
+.org-svg .node rect { fill: var(--surface-tint); stroke: var(--border-strong); stroke-width: 1.5; rx: 4; }
+.org-svg .node.top rect { fill: var(--navy); stroke: var(--navy); }
+.org-svg .node.top text { fill: #ffffff; }
+.org-svg .node.gold rect { fill: #fdf3d8; stroke: #8a6410; stroke-width: 2; }
+.org-svg .node.div rect { fill: var(--surface); stroke-dasharray: 5 4; }
+.org-svg text { font-family: "Source Sans 3", sans-serif; fill: var(--ink); font-size: 13px; }
+.org-svg .t { font-weight: 700; font-size: 14px; }
+.org-svg .s { font-size: 12px; fill: var(--ink-muted); }
+.org-svg .node.top .s { fill: #c9d6ee; }
+.org-svg .edge { fill: none; stroke: var(--border-strong); stroke-width: 1.6; }
+.org-svg .edge.dotted { stroke-dasharray: 4 4; }
+.org-svg .note { font-size: 12px; fill: var(--ink-muted); font-style: italic; }
+.org-svg .arrowhead { fill: var(--border-strong); }
+.org-text { margin-top: 12px; font-size: 14px; }
+.org-text summary { cursor: pointer; color: var(--corp-blue); font-weight: 600; }
+.org-text ul { margin: 8px 0 0; padding-left: 20px; color: var(--ink-body); }
+
+/* Tables inside the narrow IR panels: no site-wide 680px minimum */
+.ir-panel .matrix-table { min-width: 0; font-size: 14.5px; }
+.ir-panel .matrix-table th[scope="row"] { width: 42%; }

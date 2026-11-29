@@ -24,6 +24,9 @@ pub enum EsotericProtocol {
     SputnikNip16,
     AbapVb6,
     Mumps,
+    X500,
+    GsmSms,
+    Nmt450,
 }
 
 impl EsotericProtocol {
@@ -37,6 +40,9 @@ impl EsotericProtocol {
             "sputnik" | "ps1" | "nip16" | "soviet" | "okb1" => Some(Self::SputnikNip16),
             "abap-vb" | "abap" | "vb6" | "vba" | "visual-basic" => Some(Self::AbapVb6),
             "mumps" | "m" | "vista" | "gtm" => Some(Self::Mumps),
+            "x500" | "x.500" | "dap" | "directory" => Some(Self::X500),
+            "gsm" | "sms" | "3gpp" => Some(Self::GsmSms),
+            "nmt" | "nmt450" => Some(Self::Nmt450),
             _ => None,
         }
     }
@@ -51,6 +57,9 @@ impl EsotericProtocol {
             Self::SputnikNip16 => "SPUTNIK-PS1-NIP16-20MHZ",
             Self::AbapVb6 => "ABAP-VB6-COMPAT-46C",
             Self::Mumps => "MUMPS-ANSI-X11.1-GLOBALS",
+            Self::X500 => "X500-DAP-DIRECTORY-ENTRY",
+            Self::GsmSms => "GSM-03.40-SMS-PDU",
+            Self::Nmt450 => "NMT-450-DTMF-DATACALL",
         }
     }
 
@@ -64,6 +73,9 @@ impl EsotericProtocol {
             Self::SputnikNip16 => "application/x-sputnik-nip16; freq=\"20.005MHz\"",
             Self::AbapVb6 => "text/x-vb6-bas; charset=\"windows-1252\"; abap=\"46C\"",
             Self::Mumps => "text/x-mumps-routine; charset=\"us-ascii\"; standard=\"X11.1-1995\"",
+            Self::X500 => "application/x-x500-directory-entry; encoding=\"DER\"",
+            Self::GsmSms => "application/x-gsm-at-session; pdu=\"03.40\"",
+            Self::Nmt450 => "text/x-nmt450-call; band=\"450MHz\"",
         }
     }
 }

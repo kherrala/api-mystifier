@@ -49,9 +49,24 @@ fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
     let self_contained = args.iter().any(|a| a == "--self-contained");
     let mut proxy_addr = "127.0.0.1:8080".to_string();
-    for w in args.windows(2) {
-        if w[0] == "--proxy" {
-            proxy_addr = w[1].clone();
+    // Every other argument is an `api-mystifier` proxy flag describing how the external proxy
+    // was started (e.g. `--cruelty 4 --chunked-mode mandatory-cics`), so the client speaks the
+    // same dialect. `make run-client` passes the same flags as `make run-proxy`.
+    let mut proxy_flags: Vec<String> = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--self-contained" => i += 1,
+            "--proxy" => {
+                if let Some(addr) = args.get(i + 1) {
+                    proxy_addr = addr.clone();
+                }
+                i += 2;
+            }
+            _ => {
+                proxy_flags.push(args[i].clone());
+                i += 1;
+            }
         }
     }
 
@@ -84,8 +99,11 @@ fn main() {
         );
         Some(srv)
     } else {
-        // Match default `api-mystifier` settings when connecting externally
-        cfg = ProxyConfig::default();
+        // Match the external proxy's settings: its defaults plus the flags it was started with.
+        cfg = ProxyConfig::from_cli_args(&proxy_flags).unwrap_or_else(|e| {
+            eprintln!("reference-client: invalid proxy flag: {}", e);
+            std::process::exit(2);
+        });
         None
     };
 

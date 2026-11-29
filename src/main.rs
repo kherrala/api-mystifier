@@ -1,7 +1,4 @@
-use api_mystifier::config::{
-    ChunkedRequestMode, DigestIntegrityMode, EncodingMode, HmacAlgorithm, HmacHeaderMode, PqSuite,
-    PqTlsMode, ProxyConfig, XmlDsigAlgorithm,
-};
+use api_mystifier::config::ProxyConfig;
 use api_mystifier::proxy::MystifierServer;
 use std::env;
 use std::process;
@@ -32,6 +29,11 @@ OPTIONS:
     --pq-tls-mode <MODE>            Quantum-Resistant TLS: disabled | edge-policy | native-lattice | hybrid-dual
     --pq-suite <SUITE>              PQ-TLS suite: mlkem-rlwe-256 | hybrid-x25519-mlkem768 | mlkem1024-slhdsa
     --apl-middleware <SCRIPT>       Inline APL request middleware script (e.g. "⎕TAG 'X-Rev' ⌽⎕VERB")
+    --variaattori-upstream <HOST:PORT> Salainen Variaattori API (default: mkvl.mf.variaattori.fi:80)
+    --perl-middleware <SCRIPT|@FILE>     Perl 5.005 middleware run inside PHP 4.4.9 via PECL (E-46xx)
+    --vbscript-middleware <SCRIPT|@FILE> VBScript / Classic ASP 3.0 middleware (E-4710)
+    --abap-middleware <SCRIPT|@FILE>     ABAP R/3 4.6C middleware (E-4720)
+    --cfml-middleware <SCRIPT|@FILE>     Allaire ColdFusion 4.5 CFML middleware (E-4730)
     --no-sudoku                     Disable 9x9 Sudoku proof-of-humanity gate
     --sudoku-blanks <1..52>         Number of blank squares in generated 9x9 Sudoku (default: 32)
     --secret <KEY>                  Shared secret for HMAC headers, XML-DSig, and 4-phase sessions
@@ -55,195 +57,15 @@ OPTIONS:
 
 fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
-    let mut cfg = ProxyConfig::default();
-
-    let mut i = 0;
-    while i < args.len() {
-        if args[i] == "-h" || args[i] == "--help" {
-            print_usage();
-            return;
-        }
-        if args[i] == "--cruelty" {
-            let val = args.get(i + 1).unwrap_or_else(|| {
-                eprintln!("Missing value for --cruelty");
-                process::exit(2);
-            });
-            let level: u8 = val.parse().unwrap_or_else(|_| {
-                eprintln!("Invalid cruelty level '{}'; expected 1..=5", val);
-                process::exit(2);
-            });
-            cfg = ProxyConfig::from_cruelty_level(level);
-            i += 2;
-            continue;
-        }
-        i += 1;
+    if args.iter().any(|a| a == "-h" || a == "--help") {
+        print_usage();
+        return;
     }
-
-    let mut i = 0;
-    while i < args.len() {
-        match args[i].as_str() {
-            "--cruelty" => i += 2,
-            "--listen" => {
-                let v = args.get(i + 1).expect("missing --listen value");
-                cfg.listen_addr = v.parse().unwrap_or_else(|e| {
-                    eprintln!("Invalid --listen '{}': {}", v, e);
-                    process::exit(2);
-                });
-                i += 2;
-            }
-            "--upstream" => {
-                cfg.upstream_addr = args.get(i + 1).expect("missing --upstream value").clone();
-                i += 2;
-            }
-            "--encoding" => {
-                let v = args.get(i + 1).expect("missing --encoding value");
-                cfg.encoding_mode = EncodingMode::parse(v).unwrap_or_else(|e| {
-                    eprintln!("{}", e);
-                    process::exit(2);
-                });
-                i += 2;
-            }
-            "--hmac-header-mode" => {
-                let v = args.get(i + 1).expect("missing --hmac-header-mode value");
-                cfg.hmac_header_mode = HmacHeaderMode::parse(v).unwrap_or_else(|e| {
-                    eprintln!("{}", e);
-                    process::exit(2);
-                });
-                i += 2;
-            }
-            "--hmac-algorithm" => {
-                let v = args.get(i + 1).expect("missing --hmac-algorithm value");
-                cfg.hmac_header_algorithm = HmacAlgorithm::parse(v).unwrap_or_else(|e| {
-                    eprintln!("{}", e);
-                    process::exit(2);
-                });
-                i += 2;
-            }
-            "--hmac-header-name" => {
-                cfg.hmac_header_name = args.get(i + 1).expect("missing --hmac-header-name").clone();
-                i += 2;
-            }
-            "--digest-mode" => {
-                let v = args.get(i + 1).expect("missing --digest-mode value");
-                cfg.digest_integrity_mode = DigestIntegrityMode::parse(v).unwrap_or_else(|e| {
-                    eprintln!("{}", e);
-                    process::exit(2);
-                });
-                i += 2;
-            }
-            "--xmldsig-alg" => {
-                let v = args.get(i + 1).expect("missing --xmldsig-alg value");
-                cfg.xmldsig_algorithm = XmlDsigAlgorithm::parse(v).unwrap_or_else(|e| {
-                    eprintln!("{}", e);
-                    process::exit(2);
-                });
-                i += 2;
-            }
-            "--chunked-mode" => {
-                let v = args.get(i + 1).expect("missing --chunked-mode value");
-                cfg.chunked_request_mode = ChunkedRequestMode::parse(v).unwrap_or_else(|e| {
-                    eprintln!("{}", e);
-                    process::exit(2);
-                });
-                i += 2;
-            }
-            "--pq-tls-mode" => {
-                let v = args.get(i + 1).expect("missing --pq-tls-mode value");
-                cfg.pq_tls_mode = PqTlsMode::parse(v).unwrap_or_else(|e| {
-                    eprintln!("{}", e);
-                    process::exit(2);
-                });
-                i += 2;
-            }
-            "--pq-suite" => {
-                let v = args.get(i + 1).expect("missing --pq-suite value");
-                cfg.pq_suite = PqSuite::parse(v).unwrap_or_else(|e| {
-                    eprintln!("{}", e);
-                    process::exit(2);
-                });
-                i += 2;
-            }
-            "--apl-middleware" => {
-                cfg.apl_middleware_script = Some(
-                    args.get(i + 1)
-                        .expect("missing --apl-middleware script")
-                        .clone(),
-                );
-                i += 2;
-            }
-            "--no-sudoku" => {
-                cfg.require_sudoku_challenge = false;
-                i += 1;
-            }
-            "--sudoku-blanks" => {
-                cfg.sudoku_blanks = args[i + 1].parse().expect("invalid --sudoku-blanks");
-                i += 2;
-            }
-            "--secret" => {
-                cfg.hmac_secret = args.get(i + 1).expect("missing --secret value").clone();
-                i += 2;
-            }
-            "--stateful-sessions" => {
-                cfg.enable_stateful_sessions = true;
-                i += 1;
-            }
-            "--no-stateful-sessions" => {
-                cfg.enable_stateful_sessions = false;
-                i += 1;
-            }
-            "--session-min-ttl" => {
-                cfg.session_min_ttl_secs = args[i + 1].parse().expect("invalid --session-min-ttl");
-                i += 2;
-            }
-            "--session-max-ttl" => {
-                cfg.session_max_ttl_secs = args[i + 1].parse().expect("invalid --session-max-ttl");
-                i += 2;
-            }
-            "--session-random-expire" => {
-                cfg.session_random_expire_pct = args[i + 1]
-                    .parse()
-                    .expect("invalid --session-random-expire");
-                i += 2;
-            }
-            "--no-inverted-methods" => {
-                cfg.enforce_inverted_http_methods = false;
-                i += 1;
-            }
-            "--no-hostile-caching" => {
-                cfg.enforce_hostile_caching_headers = false;
-                i += 1;
-            }
-            "--no-legacy-ua" => {
-                cfg.enforce_legacy_user_agent = false;
-                i += 1;
-            }
-            "--verbose-errors" => {
-                cfg.opaque_trace_errors = false;
-                i += 1;
-            }
-            "--max-trace-lookups" => {
-                cfg.max_trace_lookups = args[i + 1].parse().expect("invalid --max-trace-lookups");
-                i += 2;
-            }
-            "--workers" => {
-                cfg.workers = args[i + 1].parse().expect("invalid --workers integer");
-                i += 2;
-            }
-            "--min-gap-ms" => {
-                cfg.min_request_gap_ms = args[i + 1].parse().expect("invalid --min-gap-ms integer");
-                i += 2;
-            }
-            "--no-rate-limit" => {
-                cfg.enable_rate_limiting = false;
-                i += 1;
-            }
-            other => {
-                eprintln!("Unknown argument: {}", other);
-                print_usage();
-                process::exit(2);
-            }
-        }
-    }
+    let cfg = ProxyConfig::from_cli_args(&args).unwrap_or_else(|e| {
+        eprintln!("{}", e);
+        print_usage();
+        process::exit(2);
+    });
 
     let server = MystifierServer::start(cfg.clone()).unwrap_or_else(|e| {
         eprintln!(

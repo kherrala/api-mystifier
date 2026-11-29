@@ -16,7 +16,7 @@ PQ_SUITE     ?= hybrid-x25519-mlkem768
 SABOTAGE     ?= wrong-method-polarity
 TRACE_ID     ?=
 
-.PHONY: help build release check test fmt clippy clean \
+.PHONY: help build release check test fmt clippy clean wasm \
         demo run-upstream run-proxy run-client \
         sudoku catalog lookup-trace sabotage \
         web-serve web-check netlify-test netlify-dev netlify-preview netlify-prod
@@ -68,11 +68,8 @@ demo: ## Run self-contained 5-act reference walkthrough (upstream + proxy + clie
 run-upstream: ## Start clean REST/JSON reference upstream server on UPSTREAM_ADDR
 	cargo run --release --bin reference-server -- --listen $(UPSTREAM_ADDR)
 
-run-proxy: ## Start API Mystifier proxy (override CRUELTY, ENCODING, HMAC_MODE, etc.)
-	cargo run --release --bin api-mystifier -- \
-		--cruelty $(CRUELTY) \
-		--listen $(LISTEN_ADDR) \
-		--upstream $(UPSTREAM_ADDR) \
+# Proxy settings shared by run-proxy and run-client, so the client speaks the proxy's dialect.
+PROXY_FLAGS = --cruelty $(CRUELTY) \
 		--encoding $(ENCODING) \
 		--hmac-header-mode $(HMAC_MODE) \
 		--hmac-algorithm $(HMAC_ALG) \
@@ -82,8 +79,13 @@ run-proxy: ## Start API Mystifier proxy (override CRUELTY, ENCODING, HMAC_MODE, 
 		--pq-tls-mode $(PQ_TLS_MODE) \
 		--pq-suite $(PQ_SUITE)
 
+run-proxy: ## Start API Mystifier proxy (override CRUELTY, ENCODING, HMAC_MODE, etc.)
+	cargo run --release --bin api-mystifier -- $(PROXY_FLAGS) \
+		--listen $(LISTEN_ADDR) \
+		--upstream $(UPSTREAM_ADDR)
+
 run-client: ## Run narrated reference-client against running proxy at LISTEN_ADDR
-	cargo run --release --bin reference-client -- --proxy $(LISTEN_ADDR)
+	cargo run --release --bin reference-client -- --proxy $(LISTEN_ADDR) $(PROXY_FLAGS)
 
 # ---------------------------------------------------------------------------
 # Live Diagnostics, Sudoku & Sabotage Helpers
@@ -134,13 +136,20 @@ web-check: ## Validate Netlify config, website JS, and Netlify Function syntax
 	node --check web/lms.js
 	node --check web/docs.js
 	node --check web/docs-catalog.js
+	node --check web/ir.js
 	node --check netlify/functions/mystifier.mjs
 	node --check netlify/functions/order.mjs
 	@test -f netlify.toml && test -f web/index.html && test -f web/marketplace.html && test -f web/blog.html && test -f web/legal.html && test -f web/trust.html && test -f web/styles.css
 	@test -f web/images/hw-rack-esb99.jpg && test -f web/images/hw-apl-keyboard.jpg && test -f web/images/hw-sudoku-hsm.jpg && test -f web/images/hw-quantum-tape.jpg && test -f web/images/hw-ebcdic-dongle.jpg
 	@echo "Netlify multi-page enterprise portal (index, marketplace, blog, trust, legal), 5 web-optimized hardware images, 26 publications, and serverless functions validated OK."
 
-netlify-test: ## Run automated Node end-to-end tests for the Netlify serverless sample API
+wasm: ## Build the Rust proxy as WebAssembly for the Netlify Function (netlify/wasm/api_mystifier.wasm)
+	rustup target add wasm32-unknown-unknown >/dev/null 2>&1 || true
+	cargo build --lib --release --target wasm32-unknown-unknown
+	mkdir -p netlify/wasm
+	cp target/wasm32-unknown-unknown/release/api_mystifier.wasm netlify/wasm/api_mystifier.wasm
+
+netlify-test: wasm ## Run the Node end-to-end tests against the WebAssembly-backed Netlify Function
 	node --test tests/*.test.mjs
 
 netlify-dev: ## Run Netlify site + live serverless sample API locally (requires netlify CLI)

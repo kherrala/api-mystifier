@@ -15,9 +15,10 @@
 
 use crate::config::ProxyConfig;
 use crate::crypto::{hex_encode, luhn_check_digit, sha1};
+use crate::platform::Instant;
 use std::collections::HashMap;
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 #[derive(Debug, Clone)]
 pub struct RateLimitRejection {

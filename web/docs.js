@@ -269,17 +269,15 @@
   });
   var cat = window.DOCS_CATALOG || null;
   if (cat) {
-    [["netlify", "err-", "N"], ["rust", "rerr-", "R"]].forEach(function (spec) {
-      (cat[spec[0]] || []).forEach(function (e) {
-        var id = e.code.charAt(0) === "W" ? "err-" + e.code : spec[1] + e.code;
-        if (!document.getElementById(id)) return;
-        index.push({
-          href: "#" + id,
-          title: e.code + " (Profile " + spec[2] + ")" + (e.title ? "  " + e.title : ""),
-          hay: (e.code + " " + (e.subsystem || "") + " " + (e.title || "") + " " + e.text).replace(/\s+/g, " "),
-          titleLow: e.code.toLowerCase(),
-          code: e.code.toLowerCase(),
-        });
+    (cat.entries || []).forEach(function (e) {
+      var id = "err-" + e.code;
+      if (!document.getElementById(id)) return;
+      index.push({
+        href: "#" + id,
+        title: e.code + (e.title ? "  " + e.title : ""),
+        hay: (e.code + " " + (e.subsystem || "") + " " + (e.title || "") + " " + e.text + " " + (e.remedy || "")).replace(/\s+/g, " "),
+        titleLow: e.code.toLowerCase(),
+        code: e.code.toLowerCase(),
       });
     });
   }
@@ -403,7 +401,7 @@
   // from POST /cgi-bin/TraceOracle.asmx?op=ListCatalog. Static hosting without the function: no-op.
   (function () {
     if (!/^https?:$/.test(window.location.protocol) || !window.fetch || !window.DOMParser) return;
-    var errBody = root.querySelector("#err-netlify tbody");
+    var errBody = root.querySelector("#err-codes tbody");
     var warnBody = root.querySelector("#err-warnings tbody");
     if (!errBody || !warnBody) return;
     window.fetch("/cgi-bin/TraceOracle.asmx?op=ListCatalog", { method: "POST" })
@@ -419,29 +417,28 @@
           var code = e.getAttribute("code") || "";
           if (!/^[EW]-\d{1,5}$/.test(code) || document.getElementById("err-" + code)) return;
           var pick = function (name) { var n = e.getElementsByTagNameNS(ns, name)[0]; return n ? n.textContent : ""; };
-          var title = pick("Title"), text = pick("ConfusingExplanation"), sub = e.getAttribute("subsystem") || "";
-          var tr = el("tr", { id: "err-" + code, "data-docs-err": "", "data-prof": "N" });
+          var title = pick("Title"), text = pick("ConfusingExplanation"), remedy = pick("DubiousRemediation"), sub = e.getAttribute("subsystem") || "";
+          var tr = el("tr", { id: "err-" + code, "data-docs-err": "", "data-sev": e.getAttribute("severity") || "" });
           var th = el("th", { scope: "row" });
           th.appendChild(el("code", null, code));
           th.appendChild(document.createTextNode(" "));
           th.appendChild(el("span", { "class": "docs-badge docs-badge-live", title: "Present in the live catalog of this deployment; added after this revision was typeset" }, "LIVE"));
           tr.appendChild(th);
-          if (code.charAt(0) === "W") {
-            var prof = el("td"); prof.appendChild(el("span", { "class": "docs-prof docs-prof-N" }, "N"));
-            tr.appendChild(prof);
-            tr.appendChild(el("td", null, text));
-            var none = el("td"); none.appendChild(el("em", null, "not emitted by Profile R"));
-            tr.appendChild(none);
-            warnBody.appendChild(tr);
-          } else {
-            var tdSub = el("td"); tdSub.appendChild(el("code", { "class": "docs-subsys" }, sub));
-            tr.appendChild(tdSub);
-            tr.appendChild(el("td", null, title));
-            tr.appendChild(el("td", null, text));
-            errBody.appendChild(tr);
+          var tdSub = el("td"); tdSub.appendChild(el("code", { "class": "docs-subsys" }, sub));
+          tr.appendChild(tdSub);
+          tr.appendChild(el("td", null, title));
+          var tdText = el("td", null, text);
+          if (remedy) {
+            tdText.appendChild(el("br"));
+            var rem = el("span", { "class": "docs-remedy" });
+            rem.appendChild(el("strong", null, "Dubious remediation:"));
+            rem.appendChild(document.createTextNode(" " + remedy));
+            tdText.appendChild(rem);
           }
-          var hay = (code + " " + sub + " " + title + " " + text).replace(/\s+/g, " ");
-          index.push({ href: "#err-" + code, title: code + " (Profile N, live)" + (title ? "  " + title : ""), hay: hay, low: hay.toLowerCase(), titleLow: code.toLowerCase(), code: code.toLowerCase() });
+          tr.appendChild(tdText);
+          (code.charAt(0) === "W" ? warnBody : errBody).appendChild(tr);
+          var hay = (code + " " + sub + " " + title + " " + text + " " + remedy).replace(/\s+/g, " ");
+          index.push({ href: "#err-" + code, title: code + " (live)" + (title ? "  " + title : ""), hay: hay, low: hay.toLowerCase(), titleLow: code.toLowerCase(), code: code.toLowerCase() });
           added++;
         });
         if (added) {
