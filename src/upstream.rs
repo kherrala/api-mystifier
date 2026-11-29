@@ -66,7 +66,9 @@ pub fn forward_to_upstream(
     let header_end = raw
         .windows(4)
         .position(|w| w == b"\r\n\r\n")
-        .ok_or_else(|| "Malformed HTTP response from upstream (no header terminator)".to_string())?;
+        .ok_or_else(|| {
+            "Malformed HTTP response from upstream (no header terminator)".to_string()
+        })?;
 
     let head = String::from_utf8_lossy(&raw[..header_end]);
     let mut lines = head.split("\r\n");

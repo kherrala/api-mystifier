@@ -92,7 +92,9 @@ impl fmt::Display for HmacHeaderMode {
         match self {
             Self::Disabled => f.write_str("DISABLED"),
             Self::LegacyDoubleMac => f.write_str("LEGACY-DOUBLE-MAC (X-Enterprise-Hmac-Signature)"),
-            Self::SplitHeaderMac => f.write_str("SPLIT-HEADER-MAC (X-Auth-Mac-Left + X-Auth-Mac-Right)"),
+            Self::SplitHeaderMac => {
+                f.write_str("SPLIT-HEADER-MAC (X-Auth-Mac-Left + X-Auth-Mac-Right)")
+            }
             Self::CustomHeaderHmac => f.write_str("CUSTOM-HEADER-HMAC"),
         }
     }
@@ -200,9 +202,9 @@ impl fmt::Display for ChunkedRequestMode {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Optional => f.write_str("OPTIONAL (Content-Length or chunked)"),
-            Self::MandatoryCicsChunked => {
-                f.write_str("MANDATORY-CICS-CHUNKED (<=64B chunks, ;cics=ok ext, X-Chunk-Trailer-MD4)")
-            }
+            Self::MandatoryCicsChunked => f.write_str(
+                "MANDATORY-CICS-CHUNKED (<=64B chunks, ;cics=ok ext, X-Chunk-Trailer-MD4)",
+            ),
         }
     }
 }
@@ -272,9 +274,15 @@ impl fmt::Display for PqTlsMode {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Disabled => f.write_str("DISABLED (Plain TCP)"),
-            Self::EdgePolicy => f.write_str("EDGE-POLICY (Require TLSv1.3 + X25519MLKEM768 headers)"),
-            Self::NativeLattice => f.write_str("NATIVE-LATTICE-TLS (Ring-LWE mod 3329 + SHA-256-CTR + HMAC-SHA256)"),
-            Self::HybridDual => f.write_str("HYBRID-DUAL (Native Lattice PQ-TLS + Quantum Pledge Headers)"),
+            Self::EdgePolicy => {
+                f.write_str("EDGE-POLICY (Require TLSv1.3 + X25519MLKEM768 headers)")
+            }
+            Self::NativeLattice => {
+                f.write_str("NATIVE-LATTICE-TLS (Ring-LWE mod 3329 + SHA-256-CTR + HMAC-SHA256)")
+            }
+            Self::HybridDual => {
+                f.write_str("HYBRID-DUAL (Native Lattice PQ-TLS + Quantum Pledge Headers)")
+            }
         }
     }
 }

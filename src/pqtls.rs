@@ -22,7 +22,7 @@ use std::net::TcpStream;
 
 pub const PQ_MODULUS: i32 = 3329; // Exact FIPS 203 ML-KEM prime modulus q = 3329
 pub const PQ_DEGREE: usize = 256; // Exact FIPS 203 ML-KEM ring degree n = 256
-pub const PQ_HALF_Q: i32 = 1665;  // floor((q + 1) / 2)
+pub const PQ_HALF_Q: i32 = 1665; // floor((q + 1) / 2)
 
 pub const REC_HANDSHAKE: u8 = 0x16;
 pub const REC_APP_DATA: u8 = 0x17;
@@ -160,7 +160,11 @@ impl Poly {
 
     pub fn decode_bytes(buf: &[u8]) -> Result<Self, String> {
         if buf.len() != PQ_DEGREE * 2 {
-            return Err(format!("Expected {} polynomial bytes, got {}", PQ_DEGREE * 2, buf.len()));
+            return Err(format!(
+                "Expected {} polynomial bytes, got {}",
+                PQ_DEGREE * 2,
+                buf.len()
+            ));
         }
         let mut coeffs = [0i32; PQ_DEGREE];
         for i in 0..PQ_DEGREE {
@@ -261,7 +265,12 @@ fn derive_kem_shared_secret(msg: &[u8; 32], u_bytes: &[u8], v_bytes: &[u8]) -> [
 // PQ-TLS Record Framing & Authenticated Stream Encryption (SHA-256-CTR + HMAC-SHA256)
 // ============================================================================
 
-fn write_record(stream: &mut TcpStream, rec_type: u8, suite_id: u16, payload: &[u8]) -> io::Result<()> {
+fn write_record(
+    stream: &mut TcpStream,
+    rec_type: u8,
+    suite_id: u16,
+    payload: &[u8],
+) -> io::Result<()> {
     let mut hdr = [0u8; 9];
     hdr[0] = rec_type;
     hdr[1..3].copy_from_slice(&TLS_1_3_WIRE_VER);
@@ -357,7 +366,12 @@ impl PqTlsStream {
         // 1. Receive PQ-ClientHello: [suite_id: u16, client_random: 32B, alpn_len: u16, alpn_bytes]
         let (rtype, offered_suite_id, ch_payload) = read_record(&mut stream)?;
         if rtype != REC_HANDSHAKE || ch_payload.len() < 36 {
-            let _ = write_record(&mut stream, REC_ALERT, 0, b"E-2503: Expected PQ-ClientHello");
+            let _ = write_record(
+                &mut stream,
+                REC_ALERT,
+                0,
+                b"E-2503: Expected PQ-ClientHello",
+            );
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
                 "Expected PQ-ClientHello handshake record (did you send plaintext HTTP to a PQ-TLS listener?)",
@@ -382,14 +396,25 @@ impl PqTlsStream {
         }
         let alpn_len = u16::from_be_bytes([ch_payload[34], ch_payload[35]]) as usize;
         if ch_payload.len() < 36 + alpn_len {
-            return Err(io::Error::new(io::ErrorKind::InvalidData, "Truncated PQ-ClientHello ALPN"));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "Truncated PQ-ClientHello ALPN",
+            ));
         }
         let alpn = std::str::from_utf8(&ch_payload[36..36 + alpn_len]).unwrap_or("");
         if alpn != REQUIRED_PQ_ALPN {
-            let _ = write_record(&mut stream, REC_ALERT, offered_suite_id, b"E-2502: Bad ALPN");
+            let _ = write_record(
+                &mut stream,
+                REC_ALERT,
+                offered_suite_id,
+                b"E-2502: Bad ALPN",
+            );
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                format!("PQ-TLS ALPN '{}' rejected; required '{}'", alpn, REQUIRED_PQ_ALPN),
+                format!(
+                    "PQ-TLS ALPN '{}' rejected; required '{}'",
+                    alpn, REQUIRED_PQ_ALPN
+                ),
             ));
         }
 
@@ -422,7 +447,8 @@ impl PqTlsStream {
             .decapsulate(u_bytes, v_bytes)
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
 
-        let mut transcript = Vec::with_capacity(ch_payload.len() + sh_payload.len() + PQ_DEGREE * 4);
+        let mut transcript =
+            Vec::with_capacity(ch_payload.len() + sh_payload.len() + PQ_DEGREE * 4);
         transcript.extend_from_slice(&ch_payload);
         transcript.extend_from_slice(&sh_payload);
         transcript.extend_from_slice(u_bytes);
@@ -431,7 +457,12 @@ impl PqTlsStream {
 
         let expected_cfin = hmac_sha256(&shared_secret, &transcript_hash);
         if !constant_time_eq(client_fin, &expected_cfin) {
-            let _ = write_record(&mut stream, REC_ALERT, offered_suite_id, b"E-2503: Bad ClientFinished");
+            let _ = write_record(
+                &mut stream,
+                REC_ALERT,
+                offered_suite_id,
+                b"E-2503: Bad ClientFinished",
+            );
             return Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,
                 "PQ-TLS ClientFinished lattice transcript verification failed",
@@ -497,7 +528,8 @@ impl PqTlsStream {
         let (u_bytes, v_bytes, shared_secret) = lattice_encapsulate(&seed_a, t_bytes, &mut prng)
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
 
-        let mut transcript = Vec::with_capacity(ch_payload.len() + sh_payload.len() + PQ_DEGREE * 4);
+        let mut transcript =
+            Vec::with_capacity(ch_payload.len() + sh_payload.len() + PQ_DEGREE * 4);
         transcript.extend_from_slice(&ch_payload);
         transcript.extend_from_slice(&sh_payload);
         transcript.extend_from_slice(&u_bytes);
@@ -682,7 +714,10 @@ pub fn validate_edge_pqc_policy(
                     ),
                 ));
             }
-            let pledge = req.header("X-Quantum-Readiness-Pledge").unwrap_or("").trim();
+            let pledge = req
+                .header("X-Quantum-Readiness-Pledge")
+                .unwrap_or("")
+                .trim();
             if pledge != REQUIRED_QUANTUM_PLEDGE {
                 return Err(PqTlsError::new(
                     "E-2504",

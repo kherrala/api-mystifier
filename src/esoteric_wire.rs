@@ -216,7 +216,10 @@ pub fn decode_edifact(input: &str) -> Result<JsonValue, (&'static str, String)> 
     if !unt_seg.starts_with("UNT+") {
         return Err((
             "E-4501",
-            format!("Expected UNT message trailer before UNZ, got '{}'.", unt_seg),
+            format!(
+                "Expected UNT message trailer before UNZ, got '{}'.",
+                unt_seg
+            ),
         ));
     }
     if !unz_seg.starts_with("UNZ+") {
@@ -230,7 +233,10 @@ pub fn decode_edifact(input: &str) -> Result<JsonValue, (&'static str, String)> 
     if unt_fields.len() < 3 {
         return Err((
             "E-4501",
-            format!("Malformed UNT trailer '{}': expected UNT+<count>+<ref>.", unt_seg),
+            format!(
+                "Malformed UNT trailer '{}': expected UNT+<count>+<ref>.",
+                unt_seg
+            ),
         ));
     }
     let declared_count: usize = unt_fields[1].parse().map_err(|_| {
@@ -566,7 +572,10 @@ pub fn decode_iso8583(input: &str) -> Result<JsonValue, (&'static str, String)> 
     if !mti.bytes().all(|b| b.is_ascii_digit()) {
         return Err((
             "E-4503",
-            format!("Invalid ISO 8583 MTI '{}': must be 4 ASCII digits (e.g. 0100).", mti),
+            format!(
+                "Invalid ISO 8583 MTI '{}': must be 4 ASCII digits (e.g. 0100).",
+                mti
+            ),
         ));
     }
 
@@ -844,7 +853,8 @@ pub fn decode_owl2_rdf_xml(input: &str) -> Result<JsonValue, (&'static str, Stri
         }
         return Err((
             "E-4504",
-            "Missing mandatory W3C OWL 2 namespace URI 'http://www.w3.org/2002/07/owl#'.".to_string(),
+            "Missing mandatory W3C OWL 2 namespace URI 'http://www.w3.org/2002/07/owl#'."
+                .to_string(),
         ));
     }
     if !s.contains("http://www.w3.org/1999/02/22-rdf-syntax-ns#") || !s.contains("<rdf:RDF") {
@@ -862,7 +872,8 @@ pub fn decode_owl2_rdf_xml(input: &str) -> Result<JsonValue, (&'static str, Stri
     if !s.contains("<owl:NamedIndividual rdf:about=\"#PayloadInstance\">") {
         return Err((
             "E-4504",
-            "Missing <owl:NamedIndividual rdf:about=\"#PayloadInstance\"> instance graph.".to_string(),
+            "Missing <owl:NamedIndividual rdf:about=\"#PayloadInstance\"> instance graph."
+                .to_string(),
         ));
     }
 
@@ -870,12 +881,14 @@ pub fn decode_owl2_rdf_xml(input: &str) -> Result<JsonValue, (&'static str, Stri
     let mut cursor = s;
     while let Some(start) = cursor.find("<myst:predicateName>") {
         let after_name_open = &cursor[start + "<myst:predicateName>".len()..];
-        let name_end = after_name_open.find("</myst:predicateName>").ok_or_else(|| {
-            (
-                "E-4504",
-                "Unterminated <myst:predicateName> element in OWL 2 RDF/XML.".to_string(),
-            )
-        })?;
+        let name_end = after_name_open
+            .find("</myst:predicateName>")
+            .ok_or_else(|| {
+                (
+                    "E-4504",
+                    "Unterminated <myst:predicateName> element in OWL 2 RDF/XML.".to_string(),
+                )
+            })?;
         let key = xml_unescape_basic(&after_name_open[..name_end]);
         let after_name = &after_name_open[name_end + "</myst:predicateName>".len()..];
 
@@ -896,7 +909,10 @@ pub fn decode_owl2_rdf_xml(input: &str) -> Result<JsonValue, (&'static str, Stri
         let val_end = after_val_open.find("</myst:lexicalValue>").ok_or_else(|| {
             (
                 "E-4504",
-                format!("Unterminated <myst:lexicalValue> for OWL predicate '{}'.", key),
+                format!(
+                    "Unterminated <myst:lexicalValue> for OWL predicate '{}'.",
+                    key
+                ),
             )
         })?;
         let raw_val = xml_unescape_basic(&after_val_open[..val_end]);
@@ -1069,7 +1085,10 @@ pub fn decode_sap_idoc(input: &str) -> Result<JsonValue, (&'static str, String)>
         if !b[..63].is_ascii() {
             return Err((
                 "E-4505",
-                format!("SAP EDI_DD40 record #{} 63-byte metadata header must be pure ASCII.", i + 1),
+                format!(
+                    "SAP EDI_DD40 record #{} 63-byte metadata header must be pure ASCII.",
+                    i + 1
+                ),
             ));
         }
         let segnam = &line[..30].trim_end();
@@ -1087,7 +1106,10 @@ pub fn decode_sap_idoc(input: &str) -> Result<JsonValue, (&'static str, String)>
         if !sdata[..36].is_ascii() {
             return Err((
                 "E-4505",
-                format!("SAP EDI_DD40 record #{} SDATA field header (bytes 0..36) must be ASCII.", i + 1),
+                format!(
+                    "SAP EDI_DD40 record #{} SDATA field header (bytes 0..36) must be ASCII.",
+                    i + 1
+                ),
             ));
         }
         let key = std::str::from_utf8(&sdata[..32])
@@ -1098,7 +1120,11 @@ pub fn decode_sap_idoc(input: &str) -> Result<JsonValue, (&'static str, String)>
         let val_len: usize = len_str.parse().map_err(|_| {
             (
                 "E-4505",
-                format!("Invalid 4-digit SDATA value length '{}' on record #{}.", len_str, i + 1),
+                format!(
+                    "Invalid 4-digit SDATA value length '{}' on record #{}.",
+                    len_str,
+                    i + 1
+                ),
             )
         })?;
         if 36 + val_len > sdata.len() {
@@ -1117,7 +1143,8 @@ pub fn decode_sap_idoc(input: &str) -> Result<JsonValue, (&'static str, String)>
                 format!("SAP SDATA payload on record #{} is not valid UTF-8.", i + 1),
             )
         })?;
-        let parsed = parse_standard_json(raw_val).unwrap_or_else(|_| JsonValue::String(raw_val.to_string()));
+        let parsed =
+            parse_standard_json(raw_val).unwrap_or_else(|_| JsonValue::String(raw_val.to_string()));
         entries.push((key, parsed));
     }
 
@@ -1159,8 +1186,12 @@ fn hex_decode_strict(s: &str) -> Result<Vec<u8>, (&'static str, String)> {
     for chunk in b.chunks_exact(2) {
         let pair = std::str::from_utf8(chunk)
             .map_err(|_| ("E-4506", "Non-ASCII byte in Sputnik TELEM hex.".to_string()))?;
-        let val = u8::from_str_radix(pair, 16)
-            .map_err(|_| ("E-4506", format!("Invalid hex byte '{}' in Sputnik TELEM.", pair)))?;
+        let val = u8::from_str_radix(pair, 16).map_err(|_| {
+            (
+                "E-4506",
+                format!("Invalid hex byte '{}' in Sputnik TELEM.", pair),
+            )
+        })?;
         out.push(val);
     }
     Ok(out)
@@ -1198,23 +1229,38 @@ pub fn decode_sputnik_nip16(input: &str) -> Result<JsonValue, (&'static str, Str
     if parts.len() != 8 {
         return Err((
             "E-4506",
-            format!("Expected 8 pipe-delimited NIP-16 telemetry fields, got {}.", parts.len()),
+            format!(
+                "Expected 8 pipe-delimited NIP-16 telemetry fields, got {}.",
+                parts.len()
+            ),
         ));
     }
     if !parts[4].starts_with("BEEP:") || !parts[4].contains("0.3s") {
         return Err((
             "E-4506",
-            format!("Invalid Sputnik-1 pulse-width telemetry cadence '{}' (require 0.3s BEEP pulses).", parts[4]),
+            format!(
+                "Invalid Sputnik-1 pulse-width telemetry cadence '{}' (require 0.3s BEEP pulses).",
+                parts[4]
+            ),
         ));
     }
     let telem_hex = parts[5].strip_prefix("TELEM:").ok_or_else(|| {
-        ("E-4506", format!("Missing TELEM:<HEX> field (got '{}').", parts[5]))
+        (
+            "E-4506",
+            format!("Missing TELEM:<HEX> field (got '{}').", parts[5]),
+        )
     })?;
     let crc_hex = parts[6].strip_prefix("CRC16:").ok_or_else(|| {
-        ("E-4506", format!("Missing CRC16:<4HEX> field (got '{}').", parts[6]))
+        (
+            "E-4506",
+            format!("Missing CRC16:<4HEX> field (got '{}').", parts[6]),
+        )
     })?;
     let declared_crc = u16::from_str_radix(crc_hex, 16).map_err(|_| {
-        ("E-4506", format!("Malformed CRC-16-CCITT hex '{}'.", crc_hex))
+        (
+            "E-4506",
+            format!("Malformed CRC-16-CCITT hex '{}'.", crc_hex),
+        )
     })?;
 
     let payload_bytes = hex_decode_strict(telem_hex)?;
@@ -1229,10 +1275,16 @@ pub fn decode_sputnik_nip16(input: &str) -> Result<JsonValue, (&'static str, Str
         ));
     }
     let json_str = std::str::from_utf8(&payload_bytes).map_err(|_| {
-        ("E-4506", "Decoded Sputnik TELEM bytes are not valid UTF-8.".to_string())
+        (
+            "E-4506",
+            "Decoded Sputnik TELEM bytes are not valid UTF-8.".to_string(),
+        )
     })?;
     parse_standard_json(json_str).map_err(|e| {
-        ("E-4506", format!("Sputnik TELEM JSON payload invalid: {}", e))
+        (
+            "E-4506",
+            format!("Sputnik TELEM JSON payload invalid: {}", e),
+        )
     })
 }
 
@@ -1344,7 +1396,14 @@ mod tests {
         assert_eq!(decode_sputnik_nip16(&wire).unwrap(), orig);
 
         // Corrupt CRC16 -> E-4506
-        let bad = wire.replace("|END:OKB1", "").replace("CRC16:", "CRC16:DEAD");
-        assert_eq!(decode_sputnik_nip16(&format!("{}|END:OKB1", bad)).unwrap_err().0, "E-4506");
+        let bad = wire
+            .replace("|END:OKB1", "")
+            .replace("CRC16:", "CRC16:DEAD");
+        assert_eq!(
+            decode_sputnik_nip16(&format!("{}|END:OKB1", bad))
+                .unwrap_err()
+                .0,
+            "E-4506"
+        );
     }
 }

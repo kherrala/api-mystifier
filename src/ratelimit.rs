@@ -98,14 +98,21 @@ impl HostileRateLimiter {
             bucket.request_seq,
             now.elapsed().as_nanos()
         );
-        let challenge = format!("MAINFRAME-TICKET-{}", &hex_encode(&sha1(seed.as_bytes()))[..12]);
+        let challenge = format!(
+            "MAINFRAME-TICKET-{}",
+            &hex_encode(&sha1(seed.as_bytes()))[..12]
+        );
         bucket.pending_syn_challenge = Some((challenge.clone(), now));
         challenge
     }
 
     /// Phase 2 of Mainframe Session Handshake: `ACK-SESSION`.
     /// Validates the SYN ticket and activates a time-limited Mainframe Session Lease.
-    pub fn handle_ack_session(&self, client_key: &str, ticket: &str) -> Result<String, RateLimitRejection> {
+    pub fn handle_ack_session(
+        &self,
+        client_key: &str,
+        ticket: &str,
+    ) -> Result<String, RateLimitRejection> {
         let now = Instant::now();
         let mut map = self.buckets.lock().unwrap();
         let bucket = map
@@ -122,8 +129,10 @@ impl HostileRateLimiter {
         if !valid {
             return Err(RateLimitRejection {
                 enterprise_code: "ESB-SESS-6001",
-                message: "Invalid or expired SYN-SESSION challenge ticket during ACK-SESSION".to_string(),
-                remediation: "Initiate Phase 1 with header 'X-Mainframe-Handshake: SYN-SESSION' first.",
+                message: "Invalid or expired SYN-SESSION challenge ticket during ACK-SESSION"
+                    .to_string(),
+                remediation:
+                    "Initiate Phase 1 with header 'X-Mainframe-Handshake: SYN-SESSION' first.",
                 lying_retry_after: to_roman(10),
                 real_retry_ms: 500,
             });
@@ -345,6 +354,7 @@ mod tests {
     #[test]
     fn session_handshake_and_fibonacci_escalation() {
         let mut cfg = ProxyConfig::default();
+        cfg.require_session_lease = true;
         cfg.initial_tokens = 1;
         cfg.min_request_gap_ms = 0;
         cfg.token_refill_ms = 60_000;
@@ -359,7 +369,11 @@ mod tests {
         let lease = rl.handle_ack_session("127.0.0.1", &ticket).unwrap();
 
         // First call succeeds (consumes last token)
-        assert_eq!(rl.check_and_consume("127.0.0.1", Some(&lease), None).unwrap(), 1);
+        assert_eq!(
+            rl.check_and_consume("127.0.0.1", Some(&lease), None)
+                .unwrap(),
+            1
+        );
 
         // Second call triggers Fibonacci stage 1 (1s)
         let rej1 = rl

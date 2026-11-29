@@ -198,7 +198,10 @@ pub fn parse_and_verify_soap_request(
             return Err(SoapError::new(
                 "soapenv:Client",
                 "ESB-XML-1002",
-                format!("Missing mandatory internal DTD declaration '{}'", expected_dtd),
+                format!(
+                    "Missing mandatory internal DTD declaration '{}'",
+                    expected_dtd
+                ),
                 "Override your serializer to emit the literal internal DTD subset.",
             ));
         }
@@ -341,10 +344,20 @@ pub fn parse_and_verify_soap_request(
     }
 
     let created_str = extract_element_inner(&sec_outer, "wsu:Created").ok_or_else(|| {
-        SoapError::new("wsse:InvalidSecurity", "ESB-WSSE-2003", "Missing <wsu:Created>", "Provide .000Z UTC timestamp.")
+        SoapError::new(
+            "wsse:InvalidSecurity",
+            "ESB-WSSE-2003",
+            "Missing <wsu:Created>",
+            "Provide .000Z UTC timestamp.",
+        )
     })?;
     let expires_str = extract_element_inner(&sec_outer, "wsu:Expires").ok_or_else(|| {
-        SoapError::new("wsse:InvalidSecurity", "ESB-WSSE-2004", "Missing <wsu:Expires>", "Provide .000Z UTC timestamp.")
+        SoapError::new(
+            "wsse:InvalidSecurity",
+            "ESB-WSSE-2004",
+            "Missing <wsu:Expires>",
+            "Provide .000Z UTC timestamp.",
+        )
     })?;
 
     let created_ts = parse_wsse_iso8601(created_str.trim())?;
@@ -363,7 +376,10 @@ pub fn parse_and_verify_soap_request(
         return Err(SoapError::new(
             "wsu:MessageExpired",
             "ESB-WSSE-2006",
-            format!("WS-Security Timestamp expired (expires={}, now={})", expires_ts, now_ts),
+            format!(
+                "WS-Security Timestamp expired (expires={}, now={})",
+                expires_ts, now_ts
+            ),
             "Synchronize via NTP stratum-1 mainframe clock.",
         ));
     }
@@ -377,7 +393,12 @@ pub fn parse_and_verify_soap_request(
     }
 
     let nonce_str = extract_element_inner(&sec_outer, "wsse:Nonce").ok_or_else(|| {
-        SoapError::new("wsse:InvalidSecurity", "ESB-WSSE-2008", "Missing <wsse:Nonce>", "Include unique Base64 nonce.")
+        SoapError::new(
+            "wsse:InvalidSecurity",
+            "ESB-WSSE-2008",
+            "Missing <wsse:Nonce>",
+            "Include unique Base64 nonce.",
+        )
     })?;
     let nonce_clean = nonce_str.trim();
     if nonce_clean.len() < 8 || base64_decode(nonce_clean).is_err() {
@@ -404,7 +425,12 @@ pub fn parse_and_verify_soap_request(
 
     // 7. Verify XML-DSig Signature (Exc-C14N + SHA-1/MD4/MD2 + 16-char CRLF wrap!)
     if cfg.enforce_xmldsig {
-        verify_xmldsig(&sec_outer, &body_outer, &cfg.hmac_secret, cfg.xmldsig_algorithm)?;
+        verify_xmldsig(
+            &sec_outer,
+            &body_outer,
+            &cfg.hmac_secret,
+            cfg.xmldsig_algorithm,
+        )?;
     }
 
     // 8. Extract business elements from <soapenv:Body>
@@ -424,11 +450,21 @@ pub fn parse_and_verify_soap_request(
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
         .ok_or_else(|| {
-            SoapError::new("soapenv:Client", "ESB-BIZ-3002", "Missing <myst:CorrelationId>", "Supply a correlation ID.")
+            SoapError::new(
+                "soapenv:Client",
+                "ESB-BIZ-3002",
+                "Missing <myst:CorrelationId>",
+                "Supply a correlation ID.",
+            )
         })?;
 
     let payload_outer = extract_element_outer(&body_outer, "myst:Payload").ok_or_else(|| {
-        SoapError::new("soapenv:Client", "ESB-BIZ-3003", "Missing <myst:Payload encoding=\"JSN-99\">", "Wrap JSN-99 inside CDATA.")
+        SoapError::new(
+            "soapenv:Client",
+            "ESB-BIZ-3003",
+            "Missing <myst:Payload encoding=\"JSN-99\">",
+            "Wrap JSN-99 inside CDATA.",
+        )
     })?;
     let payload_open = extract_opening_tag(&payload_outer, "myst:Payload").unwrap();
     let payload_attrs = parse_tag_attributes(&payload_open)?;
@@ -450,7 +486,12 @@ pub fn parse_and_verify_soap_request(
     let raw_payload = if let Some(rest) = trimmed_inner.strip_prefix("<![CDATA[") {
         rest.strip_suffix("]]>")
             .ok_or_else(|| {
-                SoapError::new("soapenv:Client", "ESB-XML-3005", "Unterminated <![CDATA[", "Close with ]]>.")
+                SoapError::new(
+                    "soapenv:Client",
+                    "ESB-XML-3005",
+                    "Unterminated <![CDATA[",
+                    "Close with ]]>.",
+                )
             })?
             .to_string()
     } else {
@@ -472,7 +513,9 @@ pub fn parse_and_verify_soap_request(
 
 fn verify_custom_namespace_headers(header_xml: &str) -> Result<(), SoapError> {
     // WS-Addressing
-    if extract_element_inner(header_xml, "wsa:Action").as_deref().map(str::trim)
+    if extract_element_inner(header_xml, "wsa:Action")
+        .as_deref()
+        .map(str::trim)
         != Some("urn:enterprise:mystifier:v1999#Invoke")
     {
         return Err(SoapError::new(
@@ -504,7 +547,9 @@ fn verify_custom_namespace_headers(header_xml: &str) -> Result<(), SoapError> {
         )
     })?;
     let eb_attrs = parse_tag_attributes(&eb_open)?;
-    if !eb_attrs.iter().any(|(k, v)| k == "eb:version" && v == "2.0")
+    if !eb_attrs
+        .iter()
+        .any(|(k, v)| k == "eb:version" && v == "2.0")
         || !eb_attrs
             .iter()
             .any(|(k, v)| k == "soapenv:actor" && v == SOAP_ACTOR_NEXT)
@@ -516,7 +561,11 @@ fn verify_custom_namespace_headers(header_xml: &str) -> Result<(), SoapError> {
             "Check ebXML 2.0 MessageHeader attributes.",
         ));
     }
-    if extract_element_inner(header_xml, "eb:CPAId").as_deref().map(str::trim) != Some("CPA-1999") {
+    if extract_element_inner(header_xml, "eb:CPAId")
+        .as_deref()
+        .map(str::trim)
+        != Some("CPA-1999")
+    {
         return Err(SoapError::new(
             "soapenv:Client",
             "ESB-SOAP-1034",
@@ -544,17 +593,20 @@ fn verify_custom_namespace_headers(header_xml: &str) -> Result<(), SoapError> {
     }
 
     // Governance ComplianceAttestation
-    let gov_open = extract_opening_tag(header_xml, "gov:ComplianceAttestation").ok_or_else(|| {
-        SoapError::new(
-            "soapenv:Client",
-            "ESB-SOAP-1037",
-            "Missing <gov:ComplianceAttestation form=\"88-B\" approved=\"MAYBE\"/>",
-            "Attach SOX-Prequel Form 88-B governance attestation.",
-        )
-    })?;
+    let gov_open =
+        extract_opening_tag(header_xml, "gov:ComplianceAttestation").ok_or_else(|| {
+            SoapError::new(
+                "soapenv:Client",
+                "ESB-SOAP-1037",
+                "Missing <gov:ComplianceAttestation form=\"88-B\" approved=\"MAYBE\"/>",
+                "Attach SOX-Prequel Form 88-B governance attestation.",
+            )
+        })?;
     let gov_attrs = parse_tag_attributes(&gov_open)?;
     if !gov_attrs.iter().any(|(k, v)| k == "form" && v == "88-B")
-        || !gov_attrs.iter().any(|(k, v)| k == "approved" && v == "MAYBE")
+        || !gov_attrs
+            .iter()
+            .any(|(k, v)| k == "approved" && v == "MAYBE")
     {
         return Err(SoapError::new(
             "soapenv:Client",
@@ -607,14 +659,15 @@ fn verify_xmldsig(
         )
     })?;
 
-    let signed_info_outer = extract_element_outer(&sig_outer, "ds:SignedInfo").ok_or_else(|| {
-        SoapError::new(
-            "wsse:FailedCheck",
-            "ESB-DSIG-5002",
-            "Missing <ds:SignedInfo> inside <ds:Signature>",
-            "Include <ds:SignedInfo> per W3C XML-DSig 1.0.",
-        )
-    })?;
+    let signed_info_outer =
+        extract_element_outer(&sig_outer, "ds:SignedInfo").ok_or_else(|| {
+            SoapError::new(
+                "wsse:FailedCheck",
+                "ESB-DSIG-5002",
+                "Missing <ds:SignedInfo> inside <ds:Signature>",
+                "Include <ds:SignedInfo> per W3C XML-DSig 1.0.",
+            )
+        })?;
 
     if !signed_info_outer.contains(ALG_EXC_C14N) {
         return Err(SoapError::new(
@@ -659,7 +712,12 @@ fn verify_xmldsig(
     // 1. Canonicalize <soapenv:Body> and verify DigestValue
     let claimed_digest_b64 = extract_element_inner(&signed_info_outer, "ds:DigestValue")
         .ok_or_else(|| {
-            SoapError::new("wsse:FailedCheck", "ESB-DSIG-5007", "Missing <ds:DigestValue>", "Compute Exc-C14N digest.")
+            SoapError::new(
+                "wsse:FailedCheck",
+                "ESB-DSIG-5007",
+                "Missing <ds:DigestValue>",
+                "Compute Exc-C14N digest.",
+            )
         })?;
     let claimed_digest = base64_decode(claimed_digest_b64.trim()).map_err(|e| {
         SoapError::new(
@@ -688,19 +746,25 @@ fn verify_xmldsig(
 
     // 2. Canonicalize <ds:SignedInfo> and verify HMAC SignatureValue (16-char CRLF wrap!)
     let sig_val_str = extract_element_inner(&sig_outer, "ds:SignatureValue").ok_or_else(|| {
-        SoapError::new("wsse:FailedCheck", "ESB-DSIG-5010", "Missing <ds:SignatureValue>", "Compute HMAC over SignedInfo.")
-    })?;
-    let claimed_sig = base64_decode_strict_wrapped(sig_val_str.trim(), SIG_WRAP_WIDTH).map_err(|e| {
         SoapError::new(
             "wsse:FailedCheck",
-            "ESB-DSIG-5011",
-            format!(
-                "SignatureValue rejected: {} (MUST be Base64 wrapped at {} chars with CRLF!)",
-                e, SIG_WRAP_WIDTH
-            ),
-            "Wrap Base64 SignatureValue every 16 characters using \\r\\n.",
+            "ESB-DSIG-5010",
+            "Missing <ds:SignatureValue>",
+            "Compute HMAC over SignedInfo.",
         )
     })?;
+    let claimed_sig =
+        base64_decode_strict_wrapped(sig_val_str.trim(), SIG_WRAP_WIDTH).map_err(|e| {
+            SoapError::new(
+                "wsse:FailedCheck",
+                "ESB-DSIG-5011",
+                format!(
+                    "SignatureValue rejected: {} (MUST be Base64 wrapped at {} chars with CRLF!)",
+                    e, SIG_WRAP_WIDTH
+                ),
+                "Wrap Base64 SignatureValue every 16 characters using \\r\\n.",
+            )
+        })?;
 
     let c14n_signed_info = exclusive_c14n(&signed_info_outer);
     let expected_sig = dsig_hmac(alg, hmac_secret.as_bytes(), c14n_signed_info.as_bytes());
@@ -771,7 +835,11 @@ pub fn build_signed_soap_request_with_alg(
 
     let digest_b64 = base64_encode(&dsig_digest(alg, exclusive_c14n(&body_outer).as_bytes()));
     let signed_info = build_signed_info_xml(&digest_b64, alg);
-    let sig_bytes = dsig_hmac(alg, hmac_secret.as_bytes(), exclusive_c14n(&signed_info).as_bytes());
+    let sig_bytes = dsig_hmac(
+        alg,
+        hmac_secret.as_bytes(),
+        exclusive_c14n(&signed_info).as_bytes(),
+    );
     let sig_b64 = base64_encode_wrapped(&sig_bytes, SIG_WRAP_WIDTH);
 
     format!(
@@ -871,7 +939,11 @@ pub fn build_signed_soap_response_with_alg(
 
     let digest_b64 = base64_encode(&dsig_digest(alg, exclusive_c14n(&body_outer).as_bytes()));
     let signed_info = build_signed_info_xml(&digest_b64, alg);
-    let sig_bytes = dsig_hmac(alg, hmac_secret.as_bytes(), exclusive_c14n(&signed_info).as_bytes());
+    let sig_bytes = dsig_hmac(
+        alg,
+        hmac_secret.as_bytes(),
+        exclusive_c14n(&signed_info).as_bytes(),
+    );
     let sig_b64 = base64_encode_wrapped(&sig_bytes, SIG_WRAP_WIDTH);
 
     format!(
@@ -1136,7 +1208,10 @@ pub fn extract_opening_tag(xml: &str, tag: &str) -> Option<String> {
         let start = search_from + rel;
         let after = start + pat.len();
         let next_b = xml.as_bytes().get(after).copied();
-        if matches!(next_b, Some(b' ') | Some(b'\t') | Some(b'\r') | Some(b'\n') | Some(b'>') | Some(b'/')) {
+        if matches!(
+            next_b,
+            Some(b' ') | Some(b'\t') | Some(b'\r') | Some(b'\n') | Some(b'>') | Some(b'/')
+        ) {
             let end = find_tag_end(&xml[start..])?;
             return Some(xml[start..=start + end].to_string());
         }
@@ -1153,7 +1228,10 @@ pub fn extract_element_outer(xml: &str, tag: &str) -> Option<String> {
         let start = search_from + rel;
         let after = start + open_pat.len();
         let next_b = xml.as_bytes().get(after).copied();
-        if matches!(next_b, Some(b' ') | Some(b'\t') | Some(b'\r') | Some(b'\n') | Some(b'>') | Some(b'/')) {
+        if matches!(
+            next_b,
+            Some(b' ') | Some(b'\t') | Some(b'\r') | Some(b'\n') | Some(b'>') | Some(b'/')
+        ) {
             let open_end = find_tag_end(&xml[start..])?;
             if xml[start..=start + open_end].ends_with("/>") {
                 return Some(xml[start..=start + open_end].to_string());
@@ -1321,7 +1399,10 @@ pub fn utc_parts_to_unix(y: i64, m: u32, d: u32, h: u32, min: u32, s: u32) -> Op
 
 pub fn format_wsse_iso8601(secs: u64) -> String {
     let (y, m, d, h, min, s, _) = unix_to_utc_parts(secs);
-    format!("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.000Z", y, m, d, h, min, s)
+    format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.000Z",
+        y, m, d, h, min, s
+    )
 }
 
 pub fn parse_wsse_iso8601(s: &str) -> Result<u64, SoapError> {
@@ -1350,10 +1431,20 @@ pub fn parse_wsse_iso8601(s: &str) -> Result<u64, SoapError> {
     match (y, m, d, h, min, sec) {
         (Some(y), Some(m), Some(d), Some(h), Some(min), Some(sec)) => {
             utc_parts_to_unix(y, m, d, h, min, sec).ok_or_else(|| {
-                SoapError::new("wsse:InvalidSecurity", "ESB-WSSE-2016", "Out-of-range calendar date", "Use valid UTC date.")
+                SoapError::new(
+                    "wsse:InvalidSecurity",
+                    "ESB-WSSE-2016",
+                    "Out-of-range calendar date",
+                    "Use valid UTC date.",
+                )
             })
         }
-        _ => Err(SoapError::new("wsse:InvalidSecurity", "ESB-WSSE-2017", "Non-numeric digits in Timestamp", "Use ASCII digits.")),
+        _ => Err(SoapError::new(
+            "wsse:InvalidSecurity",
+            "ESB-WSSE-2017",
+            "Non-numeric digits in Timestamp",
+            "Use ASCII digits.",
+        )),
     }
 }
 

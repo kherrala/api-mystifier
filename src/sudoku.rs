@@ -260,7 +260,11 @@ pub fn parse_piped_sudoku(s: &str) -> Result<[u8; 81], SudokuError> {
         if bytes.len() != 9 {
             return Err(SudokuError::new(
                 "E-6502",
-                format!("Sudoku row {} has length {} instead of 9", r + 1, bytes.len()),
+                format!(
+                    "Sudoku row {} has length {} instead of 9",
+                    r + 1,
+                    bytes.len()
+                ),
             ));
         }
         for (c, &b) in bytes.iter().enumerate() {
@@ -298,7 +302,12 @@ pub fn validate_completed_grid(grid: &[u8; 81]) -> Result<(), SudokuError> {
             if !(1..=9).contains(&v) {
                 return Err(SudokuError::new(
                     "E-6503",
-                    format!("Unfilled or invalid digit {} at row {}, col {}", v, r + 1, c + 1),
+                    format!(
+                        "Unfilled or invalid digit {} at row {}, col {}",
+                        v,
+                        r + 1,
+                        c + 1
+                    ),
                 ));
             }
             let bit = 1u16 << v;
