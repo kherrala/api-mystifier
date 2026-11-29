@@ -17,5 +17,3 @@ Cargo.lock
 # Claude Code agent worktrees
 /.claude/worktrees/
 
-# Built by make wasm (Netlify build, CI)
-/netlify/wasm/*.wasm

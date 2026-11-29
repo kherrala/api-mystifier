@@ -19,10 +19,15 @@ export const WASM_PROXY_ARGS = process.env.MYSTIFIER_WASM_ARGS
 const WASM_NAME = "api_mystifier.wasm";
 
 function locateWasm() {
-  const here = path.dirname(fileURLToPath(import.meta.url));
+  let here = null;
+  try {
+    here = path.dirname(fileURLToPath(import.meta.url));
+  } catch {
+    // Bundlers may rewrite import.meta.url; fall back to the paths below.
+  }
   const candidates = [
-    path.join(here, WASM_NAME),
-    path.join(here, "..", "wasm", WASM_NAME),
+    here && path.join(here, WASM_NAME),
+    here && path.join(here, "..", "wasm", WASM_NAME),
     path.resolve(process.cwd(), "netlify", "wasm", WASM_NAME),
     process.env.LAMBDA_TASK_ROOT ? path.join(process.env.LAMBDA_TASK_ROOT, "netlify", "wasm", WASM_NAME) : null,
   ].filter(Boolean);

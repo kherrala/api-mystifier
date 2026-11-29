@@ -1,7 +1,8 @@
 [build]
   publish = "web"
-  # The Netlify Function runs the Rust proxy compiled to WebAssembly.
-  command = "make wasm"
+  # The Netlify Function runs the Rust proxy compiled to WebAssembly. The built module is
+  # committed; this rebuilds it when the build image has a Rust toolchain.
+  command = "make netlify-build"
 
 [functions]
   directory = "netlify/functions"

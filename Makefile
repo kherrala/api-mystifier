@@ -16,7 +16,7 @@ PQ_SUITE     ?= hybrid-x25519-mlkem768
 SABOTAGE     ?= wrong-method-polarity
 TRACE_ID     ?=
 
-.PHONY: help build release check test fmt clippy clean wasm \
+.PHONY: help build release check test fmt clippy clean wasm netlify-build \
         demo run-upstream run-proxy run-client \
         sudoku catalog lookup-trace sabotage \
         web-serve web-check netlify-test netlify-dev netlify-preview netlify-prod
@@ -148,6 +148,14 @@ wasm: ## Build the Rust proxy as WebAssembly for the Netlify Function (netlify/w
 	cargo build --lib --release --target wasm32-unknown-unknown
 	mkdir -p netlify/wasm
 	cp target/wasm32-unknown-unknown/release/api_mystifier.wasm netlify/wasm/api_mystifier.wasm
+
+netlify-build: ## Netlify build step: rebuild the wasm when a Rust toolchain is available, else deploy the committed one
+	@if command -v cargo >/dev/null 2>&1 && $(MAKE) wasm; then \
+		echo "Built netlify/wasm/api_mystifier.wasm from source"; \
+	else \
+		echo "No usable Rust toolchain here: deploying the committed netlify/wasm/api_mystifier.wasm"; \
+		test -f netlify/wasm/api_mystifier.wasm; \
+	fi
 
 netlify-test: wasm ## Run the Node end-to-end tests against the WebAssembly-backed Netlify Function
 	node --test tests/*.test.mjs
