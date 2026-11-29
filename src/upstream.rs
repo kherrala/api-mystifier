@@ -76,6 +76,27 @@ pub fn forward_to_upstream(
     )
 }
 
+/// The request target sent upstream must be an origin-form path: one leading `/`, no
+/// authority tricks (`//host`, `@`, `\\`) and no whitespace or control characters. On wasm32
+/// the target is appended to `http://<host>` as a URL string, so anything else could move the
+/// request to another host (SSRF).
+pub fn validate_upstream_path(path: &str) -> Result<(), String> {
+    let ok = path.starts_with('/')
+        && !path.starts_with("//")
+        && path.len() <= 2048
+        && !path
+            .chars()
+            .any(|c| c == '@' || c == '\\' || c.is_whitespace() || c.is_control());
+    if ok {
+        Ok(())
+    } else {
+        Err(format!(
+            "Refused upstream path '{}': it must start with a single '/' and contain no '@', '\\', whitespace or control characters.",
+            path.chars().take(120).collect::<String>()
+        ))
+    }
+}
+
 /// One HTTP exchange. On wasm32 the host performs it (see `host_http_request`).
 #[cfg(target_arch = "wasm32")]
 pub fn http_exchange(
@@ -86,6 +107,7 @@ pub fn http_exchange(
     correlation_id: &str,
     _timeout_secs: u64,
 ) -> Result<UpstreamResponse, String> {
+    validate_upstream_path(path)?;
     #[link(wasm_import_module = "env")]
     extern "C" {
         /// Request: "METHOD\nURL\nCORRELATION-ID\nCONTENT-TYPE\n\n" + body.
@@ -148,6 +170,7 @@ pub fn http_exchange(
     correlation_id: &str,
     timeout_secs: u64,
 ) -> Result<UpstreamResponse, String> {
+    validate_upstream_path(path)?;
     let mut stream = TcpStream::connect(upstream_addr)
         .map_err(|e| format!("Failed to connect to upstream '{}': {}", upstream_addr, e))?;
     let timeout = Some(Duration::from_secs(timeout_secs));
@@ -257,4 +280,29 @@ fn decode_chunked_body(data: &[u8]) -> Result<Vec<u8>, String> {
         }
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::validate_upstream_path;
+
+    #[test]
+    fn upstream_paths_cannot_change_the_host() {
+        for ok in ["/openapi.json", "/api/v1/items?x=1", "/%2F%2Fhost/x"] {
+            assert!(validate_upstream_path(ok).is_ok(), "{}", ok);
+        }
+        for bad in [
+            ".evil.example/x",
+            "@evil.example/x",
+            "//evil.example/x",
+            ":8080/x",
+            "/a@evil.example",
+            "/a\\b",
+            "/a b",
+            "/a\r\nHost: evil",
+            "",
+        ] {
+            assert!(validate_upstream_path(bad).is_err(), "{:?}", bad);
+        }
+    }
 }

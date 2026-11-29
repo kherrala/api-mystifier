@@ -61,6 +61,21 @@ enum PendingPhase {
     },
 }
 
+/// Upper bound on concurrently pending handshakes (memory guard for public deployments).
+const MAX_PENDING_HANDSHAKES: usize = 4096;
+/// How long a pending handshake phase stays valid.
+const PENDING_PHASE_WINDOW_SECS: u64 = 30;
+
+impl PendingPhase {
+    fn created(&self) -> Instant {
+        match self {
+            PendingPhase::AwaitingChallenge { created, .. }
+            | PendingPhase::AwaitingBind { created, .. }
+            | PendingPhase::AwaitingActivation { created, .. } => *created,
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 struct ActiveSession {
     client_id: String,
@@ -169,6 +184,21 @@ impl StatefulSessionManager {
             ));
         }
         let mut guard = self.inner.lock().unwrap();
+        // Bound memory on a public endpoint: drop handshakes past their phase window and
+        // expired sessions, and refuse new handshakes while the table is still full.
+        if guard.pending.len() >= MAX_PENDING_HANDSHAKES {
+            guard.pending.retain(|_, p| {
+                p.created().elapsed() <= Duration::from_secs(PENDING_PHASE_WINDOW_SECS)
+            });
+            let now = Instant::now();
+            guard.active.retain(|_, a| a.expires_at > now);
+            if guard.pending.len() >= MAX_PENDING_HANDSHAKES {
+                return Err(SessionError::new(
+                    "E-6002",
+                    "Mainframe handshake queue is full; retry HELLO_INIT after the next batch window",
+                ));
+            }
+        }
         let r1 = guard.prng.next_u64();
         let r2 = guard.prng.next_u64();
         let puzzle_seed = guard.prng.next_u64();
