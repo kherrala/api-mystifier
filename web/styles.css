@@ -4028,6 +4028,12 @@ body.high-contrast-print {
   color: #ffffff;
 }
 
+.satire-links {
+  display: flex;
+  flex: none;
+  gap: 18px;
+}
+
 .satire-notice a {
   flex: none;
   color: var(--gold-bay);
