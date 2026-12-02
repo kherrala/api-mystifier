@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@700;800;900&family=JetBrains+Mono:wght@400;600;700&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=20261202t" />
+  <link rel="stylesheet" href="/styles.css?v=20261202v2" />
 </head>
 <body>
   <div class="satire-notice" role="note" aria-label="About this site">
@@ -183,6 +183,55 @@
             <span class="corp-logo-name">AETHER GOV</span>
             <span class="corp-logo-sub">Form 88-B Mandate</span>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 1980s Retro-Encabulator VHS Corporate Marketing Broadcasts -->
+    <section id="vhs-briefings" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>1980s VHS Corporate Archive: Briefings, Testimonials &amp; Tech Deep Dives</h2>
+          <p>
+            Recovered straight from Kouvola Sub-Basement 4B Betacam &amp; VHS-SP master tapes (1985–1989) and broadcast
+            live on the official <a href="https://www.youtube.com/channel/UCBRXhHq-qJ3JBlztvT6UCYg" target="_blank" rel="noopener noreferrer"><strong>API Mystifier Corporation YouTube Channel ↗</strong></a>.
+            Watch <strong>9 digitized corporate broadcasts</strong>—5 Retro-Encabulator product briefings, 2 customer
+            testimonials, and 2 chalkboard technical deep dives.
+          </p>
+        </div>
+
+        <div class="vhs-cat-filters" data-vhs-cats role="group" aria-label="Filter 1980s VHS archive by category"></div>
+
+        <div class="vhs-theater-layout" data-vhs-theater>
+          <div class="vhs-deck-card">
+            <div class="vhs-deck-bar">
+              <span class="vhs-deck-led">VCR-87 HI-FI STEREO · SP</span>
+              <span class="vhs-deck-title" data-vhs-title>PRODUCT BRIEFING · TAPE #87-01 · OCT 14 1987 · SP</span>
+            </div>
+            <div class="vhs-screen-wrap">
+              <iframe
+                class="vhs-yt-embed"
+                data-vhs-iframe
+                src="https://www.youtube-nocookie.com/embed/Bzlo8371XLU?rel=0&amp;modestbranding=1"
+                title="The MYSTIFIER-9000™ &amp; Q-TAPE-3329™ Retro-Encabulation Briefing"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                referrerpolicy="strict-origin-when-cross-origin"
+                allowfullscreen
+              ></iframe>
+            </div>
+            <div class="vhs-deck-footer">
+              <div class="vhs-presenter-line">
+                <strong data-vhs-presenter>Chuck "Synergy" Henderson — Principal Director, Interoperability Friction (1987)</strong>
+                <span data-vhs-desc>Chuck explains how six hydrocoptic lattice marzelvanes and a Helium-3 panendermic capstan eliminate RESTful side-fumbling forever.</span>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <a class="btn btn-secondary btn-sm" data-vhs-yt-link href="https://www.youtube.com/watch?v=Bzlo8371XLU" target="_blank" rel="noopener noreferrer">Watch on YouTube ↗</a>
+                <a class="btn btn-gold btn-sm" data-vhs-cta href="/marketplace.html?parts=Q-TAPE-3329#service-parts">Order Featured Hardware &amp; Marzelvanes →</a>
+              </div>
+            </div>
+          </div>
+
+          <div class="vhs-tape-list" data-vhs-list role="group" aria-label="Select a 1980s VHS cassette"></div>
         </div>
       </div>
     </section>
@@ -1073,10 +1122,11 @@ die "REST tooling detected" if index($ua, 'postman') &gt;= 0;
         </div>
 
         <div class="teaser-cta-bar">
-          <p><strong>15 GSA-eligible SKUs + Cyber Monday Event (Code: <code>CYBERMONDAY1999</code>)</strong> — Save $2,000 on $10k+ racks, certifications &amp; MystifierCare+™ or build a custom system.</p>
+          <p><strong>45 GSA-eligible SKUs (incl. 26 Esoteric Device Service Parts)</strong> — Order hydrocoptic marzelvanes, Exc-C14N girdlesprings, racks, and certifications with code <code>CYBERMONDAY1999</code>.</p>
           <div style="display:flex;gap:10px;flex-wrap:wrap">
-            <a href="/configure.html" class="btn btn-gold">Configure Custom System →</a>
-            <a href="/marketplace.html?promo=CYBERMONDAY1999#order-form" class="btn btn-primary">Open Store w/ Cyber Monday →</a>
+            <a href="/marketplace.html#service-parts" class="btn btn-gold">Esoteric Service Parts (26 FRUs) →</a>
+            <a href="/configure.html" class="btn btn-secondary">Configure Custom System →</a>
+            <a href="/marketplace.html?promo=CYBERMONDAY1999#order-form" class="btn btn-primary">Open Store →</a>
           </div>
         </div>
       </div>
@@ -1414,5 +1464,6 @@ cargo run --release --bin reference-client -- --proxy 127.0.0.1:8080</code></pre
 
   <script src="/app.js?v=20261202b"></script>
   <script src="/films.js?v=20261128p"></script>
+  <script src="/vhs-theater.js?v=20261202yt"></script>
 </body>
 </html>

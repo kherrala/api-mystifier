@@ -41,6 +41,7 @@
     mainframe: "Mainframe & SOA",
     semantic: "Semantic / SAP",
     apl: "APL Glyphs",
+    hardware: "Hardware & FRUs",
     procurement: "Procurement",
     labs: "Academy Labs",
     recert: "Re-Certification",
@@ -146,10 +147,18 @@
         {
           id: "m3", title: "SOW Expansion Economics", type: "lessons", cbus: 4,
           lessons: [
-            { id: "l1", title: "Monetising Ambiguity", body: [
-              "A 20-minute OpenAPI migration, correctly governed, becomes a 14-month steering-committee odyssey. Each additional stakeholder adds roughly 11 calendar days and one (1) laminated RACI chart.",
-              "Never resolve ambiguity in the first meeting. Ambiguity is inventory.",
-            ] },
+            {
+              id: "l1",
+              title: "Monetising Ambiguity (with 1987 GlobalBank VHS Case Study)",
+              video: {
+                label: "VHS LECTURE · TAPE #87-T1 · CHADWICK VANCE III (GLOBALBANK $14.2M CASE STUDY)",
+                youtubeId: "X5RHyrq0yZ4",
+              },
+              body: [
+                "A 20-minute OpenAPI migration, correctly governed, becomes a 14-month steering-committee odyssey. Each additional stakeholder adds roughly 11 calendar days and one (1) laminated RACI chart.",
+                "Never resolve ambiguity in the first meeting. Ambiguity is inventory. Review Chadwick's 1987 GlobalBank Holdings archival VHS briefing above to see how Cruelty Level 5 rescued $14.2M in FY88 advisory retainers.",
+              ],
+            },
             { id: "l2", title: "The 47-Thursday CAB Filibuster", body: [
               "The Change Advisory Board meets every Thursday. A change may be deferred if any attendee raises a 'concern', defined as any sentence ending in a question mark.",
               "The record is 47 consecutive deferrals, set by Chadwick Vance III, who asked 'have we considered the partner ecosystem?' 47 times without once defining the partner ecosystem.",
@@ -176,10 +185,18 @@
         {
           id: "m1", title: "The Envelope Liturgy", type: "lessons", cbus: 4,
           lessons: [
-            { id: "l1", title: "Z-to-A or Nothing", body: [
-              "Standard serializers emit `xmlns` attributes alphabetically or randomly. Our gateway rejects both with E-5002. Declarations must appear in strictly descending order: `wsu`, `wsse`, `soapenv`, `myst`, `ds`.",
-              "Attribute order is not significant in the XML Infoset. It is, however, significant to Dr. Von Synergien.",
-            ] },
+            {
+              id: "l1",
+              title: "Z-to-A or Nothing (with Dr. Günther 1986 Deep-Dive VHS)",
+              video: {
+                label: "VHS DEEP DIVE · TAPE #86-D1 · DR. GÜNTHER VON SYNERGIEN (RING-LWE OVER MD2 & 12-NS SOAP)",
+                youtubeId: "ZTdKKTqOHdQ",
+              },
+              body: [
+                "Standard serializers emit `xmlns` attributes alphabetically or randomly. Our gateway rejects both with E-5002. Declarations must appear in strictly descending order: `wsu`, `wsse`, `soapenv`, `myst`, `ds`.",
+                "Attribute order is not significant in the XML Infoset. It is, however, significant to Dr. Von Synergien—and essential to achieving our certified 18.4× wire bloat ratio.",
+              ],
+            },
             { id: "l2", title: "The &corp; Entity Ritual", body: [
               "Every envelope opens with `<!DOCTYPE soapenv:Envelope [<!ENTITY corp \"CORP-1999\">]>` and references `&corp;` at least once in the body.",
               "Envelopes lacking the ritual raise E-5001 and are returned by registered mail.",
@@ -227,10 +244,18 @@
         {
           id: "m2", title: "Buckling-Spring Conditioning", type: "lessons", cbus: 2,
           lessons: [
-            { id: "l1", title: "The 4.2 kg Keyboard", body: [
-              "Certified APL work is performed on a 4.2 kg buckling-spring keyboard with glyph keycaps. Laptop keyboards lack the tactile gravitas required for `⍋` and `⍒`.",
-              "Excess airline baggage for two keyboards is a reimbursable line item under Rex's rate card.",
-            ] },
+            {
+              id: "l1",
+              title: "The 4.2 kg Keyboard & Crimson 200 OK Slam Switch (VHS Demo)",
+              video: {
+                label: "VHS DEMO · TAPE #86-03 · TYPE-APL-1979 HYDRAULIC SLAM SWITCH & 98 dB PERIPHERALS",
+                youtubeId: "B3hGgyXeEPY",
+              },
+              body: [
+                "Certified APL work is performed on a 4.2 kg buckling-spring keyboard with glyph keycaps and a 180-gram hydraulic crimson 200 OK FAULT slam switch (`FRU-APL79-01`). Laptop keyboards lack the tactile gravitas required for `⍋` and `⍒`.",
+                "Excess airline baggage for two keyboards is a reimbursable line item under Rex's rate card.",
+              ],
+            },
           ],
           quiz: { passMark: 0.67, maxAttempts: 3, questions: [
             { q: "Minimum certified keyboard mass?", options: ["0.4 kg", "1 kg", "4.2 kg", "Any; it's software"], answer: 2 },
@@ -255,10 +280,18 @@
         {
           id: "m1", title: "1,063 Bytes or Nothing", type: "lessons", cbus: 4,
           lessons: [
-            { id: "l1", title: "EDI_DC40 and EDI_DD40", body: [
-              "An SAP R/3 4.6C flat IDoc consists of a 524-byte `EDI_DC40` control record and one or more 1,063-byte `EDI_DD40` data records. Not 1,062. Not 1,064.",
-              "Billing for Herr Transaktion's time is likewise rounded to exact 1,063-byte increments, a unit of time understood only in Walldorf.",
-            ] },
+            {
+              id: "l1",
+              title: "EDI_DC40 and EDI_DD40 (with Herr Wolfgang 1988 Deep-Dive VHS)",
+              video: {
+                label: "VHS DEEP DIVE · TAPE #88-D2 · HERR WOLFGANG TRANSAKTION (CICS, SPUTNIK NIP-16 & 1,063B IDOC)",
+                youtubeId: "lo8TXbnYHvo",
+              },
+              body: [
+                "An SAP R/3 4.6C flat IDoc consists of a 524-byte `EDI_DC40` control record and one or more 1,063-byte `EDI_DD40` data records. Not 1,062. Not 1,064.",
+                "Billing for Herr Transaktion's time is likewise rounded to exact 1,063-byte increments, a unit of time understood only in Walldorf.",
+              ],
+            },
             { id: "l2", title: "MANDT 800", body: [
               "Client 800 is the sacred production client. Every IDoc names it in the `MANDT` field, right-padded with spaces, in uppercase, in EBCDIC if the bunker is listening.",
             ] },
@@ -272,10 +305,18 @@
         {
           id: "m2", title: "True Web 3.0 Description Logic", type: "lessons", cbus: 4,
           lessons: [
-            { id: "l1", title: "Every Payload Is an Ontology", body: [
-              "In True Web 3.0 a JSON invoice is malpractice. Every payload must be an OWL 2 DL ontology under `http://www.w3.org/2002/07/owl#` with at least one `<owl:Restriction>`.",
-              "Prof. Ontology recommends a HermiT consistency proof before every GET. Fourteen seconds is a small price for certainty.",
-            ] },
+            {
+              id: "l1",
+              title: "Every Payload Is an Ontology (with 1988 ONTOLOGY-2U™ VHS)",
+              video: {
+                label: "VHS BRIEFING · TAPE #88-02 · BRENDA KOWALSKI-VANCE (ONTOLOGY-2U™ & E-4504 BREAKER)",
+                youtubeId: "uy_kWQgy2Q0",
+              },
+              body: [
+                "In True Web 3.0 a JSON invoice is malpractice. Every payload must be an OWL 2 DL ontology under `http://www.w3.org/2002/07/owl#` with at least one `<owl:Restriction>`.",
+                "Prof. Ontology recommends a HermiT consistency proof before every GET. Fourteen seconds is a small price for certainty—and our magnetic `E-4504` coil (`FRU-OWL2U-02`) severs mains power if any blockchain token appears.",
+              ],
+            },
           ],
           quiz: { passMark: 0.67, maxAttempts: 3, questions: [
             { q: "Which namespace is mandatory?", options: ["http://json.org/", "http://www.w3.org/2002/07/owl#", "urn:rest:v1", "http://schema.org/"], answer: 1 },
@@ -299,10 +340,18 @@
         {
           id: "m1", title: "The 6-Volume Binder Set", type: "lessons", cbus: 4,
           lessons: [
-            { id: "l1", title: "Zero-PDF Doctrine", body: [
-              "Documentation is distributed exclusively as a 6-volume 3-ring binder set. PDFs are not documentation; they are rumours.",
-              "Each workshop attendee purchases their own set. Sharing a binder voids the binder.",
-            ] },
+            {
+              id: "l1",
+              title: "Zero-PDF Doctrine (with Veronica 1988 Nordic Sovereign VHS)",
+              video: {
+                label: "VHS CASE STUDY · TAPE #88-T2 · VERONICA STERLING (NORDIC SOVEREIGN AUDIT)",
+                youtubeId: "tM8zwWUD4c8",
+              },
+              body: [
+                "Documentation is distributed exclusively as a 6-volume 3-ring binder set (`DOC-BIND-640`, 18.4 kg). PDFs are not documentation; they are rumours.",
+                "Each workshop attendee purchases their own set. Sharing a binder voids the binder.",
+              ],
+            },
             { id: "l2", title: "Sudoku Arbitration", body: [
               "Contractual disputes under MEHA-1999.4 are resolved by a timed 9×9 Sudoku with 44 blanks. The first party to submit a valid grid prevails. Ties are referred to the next Thursday CAB.",
             ] },
@@ -360,12 +409,128 @@
         },
       ],
     },
+    {
+      id: "FRU-350",
+      title: "Esoteric Hardware Servicing & Field Replaceable Unit (FRU) Diagnostics",
+      track: "hardware",
+      level: "Specialist",
+      summary: "Hands-on maintenance curriculum for all 9 API Mystifier appliances: hydrocoptic lattice marzelvanes, Exc-C14N girdlesprings, 98 dB SDATA hammer banks, V.17 screech horns, and EBCDIC BOM crystals.",
+      instructors: ["gunther-von-synergien", "wolfgang-transaktion", "chadwick-vance"],
+      prereqs: ["ORI-100"],
+      paceDays: 8,
+      modules: [
+        {
+          id: "m1", title: "Cryogenic Marzelvanes & Exc-C14N Girdlesprings", type: "lessons", cbus: 4,
+          lessons: [
+            {
+              id: "l1",
+              title: "Preventing Side-Fumbling in Q-TAPE-3329™ (1987 VHS Briefing)",
+              video: {
+                label: "VHS TRAINING · TAPE #87-01 · MYSTIFIER-9000™ & Q-TAPE-3329™ MARZELVANE BRIEFING",
+                youtubeId: "Bzlo8371XLU",
+              },
+              body: [
+                "The `Q-TAPE-3329™` dilution cryostat operates at 15 millikelvin. Every 3,329 Ring-LWE handshakes, certified field engineers must replace the six pre-famulated amulite blades of `FRU-QTAPE-01` (Hydrocoptic Lattice Marzelvane Assembly) to eliminate polynomial side-fumbling.",
+                "Never substitute generic 304 stainless steel vanes or un-aged Nixie tubes (`FRU-ESB9K-02`); doing so causes immediate Exc-C14N namespace drift and voids MEHA-1999.4 warranty coverage.",
+              ],
+            },
+            {
+              id: "l2",
+              title: "Replacing Brass Level-5 Keylocks & Sapphire MD2 S-Boxes",
+              body: [
+                "After any Change Advisory Board audit, the seven-pin brass tumbler (`FRU-ESB9K-03`) must be re-sealed with 200 grams of Kouvola crimson sealing wax.",
+                "If a `Q-TAPE-3329™` is accidentally exposed to modern SHA-256 traffic, flush the cryostat and install a fresh RFC 1319 Pi-Digit Sapphire S-Box Cartridge (`FRU-QTAPE-03`).",
+              ],
+            },
+          ],
+          quiz: { passMark: 0.75, maxAttempts: 3, questions: [
+            { q: "At what interval must FRU-QTAPE-01 (Hydrocoptic Lattice Marzelvane Assembly) be replaced?", options: ["Every 100 handshakes", "Every 3,329 handshakes", "Every 10 years", "Never"], answer: 1 },
+            { q: "What material are the six marzelvane blades milled from?", options: ["Pre-famulated amulite", "ABS plastic", "Recycled JSON", "Cast iron"], answer: 0 },
+            { q: "What triggers mandatory replacement of FRU-QTAPE-03 (Sapphire MD2 S-Box)?", options: ["Low toner", "SHA-256 exposure", "A power outage", "Daylight saving time"], answer: 1 },
+            { q: "Which item ships with FRU-ESB9K-03 to reseal Cruelty Level 5?", options: ["A USB dongle", "200 g of Kouvola crimson sealing wax", "A hex key", "A PDF manual"], answer: 1 },
+          ] },
+        },
+        {
+          id: "m2", title: "EBCDIC BOM Crystals, 9-Track Rings & 98 dB Acoustics", type: "lessons", cbus: 4,
+          lessons: [
+            {
+              id: "l1",
+              title: "EBCDIC-037-PRO™ Crystals & 1600 BPI Tape Vault Servicing (1985 VHS)",
+              video: {
+                label: "VHS TRAINING · TAPE #85-05 · GORDON McALLISTER (EBCDIC-037 & 9-TRACK GOVERNANCE)",
+                youtubeId: "NalJTzO1BVE",
+              },
+              body: [
+                "The `CP037-DB25` inline BOM injector relies on a 4.77 MHz quartz crystal (`FRU-CP037-01`) to prepend `EF BB BF` and mercury-wetted reed relays (`FRU-CP037-02`) that audibly clatter on every `0x0E`/`0x0F` shift boundary.",
+                "Never attempt to hot-unplug a `CP037-DB25`: its 24K gold Centronics shear bolts (`FRU-CP037-03`) are calibrated to snap off cleanly inside the chassis to defend enterprise uptime.",
+              ],
+            },
+            {
+              id: "l2",
+              title: "Acoustic Governance: 98 dB Greenbar Hammers & V.17 Screech Horns",
+              body: [
+                "If a `SAP-IDOC-1063™` line printer drops below 95 dB(A), your steering committee can no longer hear billing occur. Re-tension the 132-column ballistic hammer bank (`FRU-IDOC-01`) and check the MANDT-800 auto-shear sprockets (`FRU-IDOC-02`).",
+                "Pair with `FRU-FAXG3-01` (V.17 14.4 kbps Audible Screech Resonator Horn) so SOC 2 handshakes project at a compliant 86 dB across Cage 12.",
+              ],
+            },
+          ],
+          quiz: { passMark: 0.75, maxAttempts: 3, questions: [
+            { q: "What happens if an engineer tries to hot-unplug the EBCDIC-037-PRO dongle?", options: ["It falls back to USB-C", "Its 24K shear bolts snap cleanly off", "It emits valid JSON", "It reboots the printer"], answer: 1 },
+            { q: "What frequency quartz crystal drives FRU-CP037-01?", options: ["2.4 GHz", "4.77 MHz", "20.005 MHz", "60 Hz"], answer: 1 },
+            { q: "What minimum acoustic presence is SAP-IDOC-1063 calibrated to sustain?", options: ["Whisper quiet (20 dB)", "98 dB(A)", "55 dB(A)", "Muted over HTTPS"], answer: 1 },
+          ] },
+        },
+      ],
+    },
+    {
+      id: "AUD-410",
+      title: "Executive Mains Sovereignty & Audiophile Interconnect Governance",
+      track: "hardware",
+      level: "Executive",
+      summary: "Master directional copper burn-in, cryo-treated 11 kg power cords, 1.8-second SOAP-validated HDMI latency, and hand-thrown Kouvola ceramic cable levitation.",
+      instructors: ["chadwick-vance", "theodora-ontology", "rex-iverson-kowalski"],
+      prereqs: ["ORI-100"],
+      paceDays: 5,
+      modules: [
+        {
+          id: "m1", title: "Eliminating Electron Anxiety & Directional XML-HDMI", type: "lessons", cbus: 4,
+          lessons: [
+            {
+              id: "l1",
+              title: "Mains Sovereignty & 9 cm Ceramic Levitation (1989 VHS Masterclass)",
+              video: {
+                label: "VHS MASTERCLASS · TAPE #89-04 · BIFF VANCE-KOWALSKI (ZERO ELECTRON ANXIETY)",
+                youtubeId: "DeDYFPrfPv4",
+              },
+              body: [
+                "Utility electricity travels up to 400 km over non-directional aluminum lines, arriving in your server room anxious and un-canonicalized. `MAINS-SOVEREIGN™` (`HIFI-PWR-SOV`) remedies the final 2 metres with 11 kg of cryo-treated copper and a seven-layer shield including Group 3 thermal fax paper.",
+                "Every cord must rest on `LEVITAS™` ceramic cable elevators (`HIFI-LIFT-4`), hand-thrown in Kouvola from Wi-Fi-free clay to maintain 9 cm of triboelectric carpet clearance.",
+              ],
+            },
+            {
+              id: "l2",
+              title: "Why 1.8 Seconds of SOAP HDMI Latency Sounds 'More Analogue'",
+              body: [
+                "`HDMI-XML 1999™` (`HIFI-HDMI-XML`) wraps every video frame in a 12-namespace SOAP envelope and runs inline XSD validation before the monitor may illuminate a pixel.",
+                "Golden-ear executive committees consistently report blacker bits, wider 1080i soundstages, and 12% warmer namespace declarations after the mandatory 400-hour burn-in.",
+              ],
+            },
+          ],
+          quiz: { passMark: 0.67, maxAttempts: 3, questions: [
+            { q: "Which unconventional shielding layer is built into MAINS-SOVEREIGN™?", options: ["Lead foil", "Archival Group 3 thermal fax paper", "Fiberglass", "Unshielded twisted pair"], answer: 1 },
+            { q: "How high do LEVITAS™ ceramic cable elevators lift cables above carpet noise?", options: ["1 cm", "9 cm", "1 meter", "Flush with the carpet"], answer: 1 },
+            { q: "How much inline XSD validation latency does HDMI-XML 1999™ add per frame?", options: ["0 ms", "1.8 seconds", "14 seconds", "One fiscal Thursday"], answer: 1 },
+          ] },
+        },
+      ],
+    },
   ];
 
   const PATHS = [
     { id: "PATH-CPLFA", title: "Legacy Friction Architect Track", summary: "From Form 88-B to the Final CAB Tribunal. Recommended for anyone whose re-certification lapses on December 31.", courses: ["ORI-100", "SOA-201", "PRC-505", "RCT-999"] },
     { id: "PATH-SEMANTIC", title: "Semantic Mainframe Track", summary: "Z-to-A namespaces, 1,063-byte IDocs and True Web 3.0, in that order and no other.", courses: ["ORI-100", "XML-202", "OWL-404"] },
     { id: "PATH-GLYPH", title: "Glyph & Lab Practitioner Track", summary: "Right-to-left APL followed by all six Academy labs. Buckling-spring keyboard strongly advised.", courses: ["ORI-100", "APL-303", "ACAD-600"] },
+    { id: "PATH-HARDWARE", title: "Esoteric Hardware & Field Servicing Track", summary: "Hands-on VHS certification covering all 26 esoteric FRUs, marzelvane replacement, EBCDIC BOM crystals, and mains sovereignty.", courses: ["ORI-100", "FRU-350", "AUD-410"] },
   ];
 
   const COURSE_BY_ID = Object.fromEntries(COURSES.map((c) => [c.id, c]));
@@ -1197,7 +1362,7 @@
           const label = m.type === "lab" ? `Hands-on lab · ${LAB_CBUS} CBUs (counted once)` : `${m.lessons.length} lesson${m.lessons.length > 1 ? "s" : ""} + graded quiz (pass ${Math.round(m.quiz.passMark * 100)}%, ${m.quiz.maxAttempts} attempts) · ${m.cbus} CBUs`;
           const link = e ? `<a href="${learnerRoute(c, mi, m.type === "lab" ? "lab" : 0)}">${esc(m.title)}</a>` : esc(m.title);
           return `<li><div><strong>${link}</strong> ${ms.done ? statusPill("done") : ""}</div><span class="lms-meta">${label}</span>
-            ${m.type === "lessons" ? `<ul class="lms-plain lms-lesson-list">${m.lessons.map((ls, li) => `<li>${l.lessonsDone[lessonKey(c.id, mi, li)] ? "✓" : "○"} ${esc(ls.title)}</li>`).join("")}<li>${ms.quizPassed ? "✓" : "○"} Module quiz${ms.attemptsUsed ? ` (best ${ms.best}%, ${ms.attemptsUsed}/${ms.attemptsAllowed} attempts)` : ""}</li></ul>` : ""}</li>`;
+            ${m.type === "lessons" ? `<ul class="lms-plain lms-lesson-list">${m.lessons.map((ls, li) => `<li>${l.lessonsDone[lessonKey(c.id, mi, li)] ? "✓" : "○"} ${esc(ls.title)}${ls.video ? ' <span class="lms-vhs-tag">VHS LECTURE</span>' : ""}</li>`).join("")}<li>${ms.quizPassed ? "✓" : "○"} Module quiz${ms.attemptsUsed ? ` (best ${ms.best}%, ${ms.attemptsUsed}/${ms.attemptsAllowed} attempts)` : ""}</li></ul>` : ""}</li>`;
         }).join("")}</ol>
       </section>
       <aside class="lms-card" aria-labelledby="enr"><h2 id="enr">Enrolment</h2>
@@ -1255,9 +1420,22 @@
     const m = c.modules[mi];
     const ls = m.lessons[li];
     const done = !!l.lessonsDone[lessonKey(c.id, mi, li)];
+    const videoHtml = ls.video && ls.video.youtubeId
+      ? `<div class="lms-vhs-box">
+          <div class="lms-vhs-head">
+            <span class="lms-vhs-led">LMS VHS LECTURE</span>
+            <span>${esc(ls.video.label)}</span>
+            <a class="lms-vhs-yt-link" href="https://www.youtube.com/watch?v=${encodeURIComponent(ls.video.youtubeId)}" target="_blank" rel="noopener noreferrer">YouTube ↗</a>
+          </div>
+          <div class="lms-vhs-stage">
+            <iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(ls.video.youtubeId)}?rel=0&amp;modestbranding=1" title="${esc(ls.video.label)}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+          </div>
+        </div>`
+      : "";
     return `<article class="lms-lesson" aria-labelledby="lmsViewTitle">
       <p class="lms-mono">MODULE ${mi + 1} · ${esc(m.title)} · LESSON ${li + 1} OF ${m.lessons.length}</p>
       <h1 id="lmsViewTitle" tabindex="-1">${esc(ls.title)}</h1>
+      ${videoHtml}
       ${ls.body.map((para) => `<p>${rich(para)}</p>`).join("")}
       <div class="lms-actions"><button type="button" class="btn ${done ? "btn-secondary" : "btn-emerald"} btn-sm" data-action="lesson-done" data-course="${c.id}" data-mi="${mi}" data-li="${li}" data-done="${done ? 0 : 1}" aria-pressed="${done}">${done ? "✓ Completed — mark as not complete" : "Mark lesson complete"}</button></div>
     </article>`;

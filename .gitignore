@@ -17,3 +17,6 @@ Cargo.lock
 # Claude Code agent worktrees
 /.claude/worktrees/
 
+# Local-only VHS video backups (published on YouTube, never deployed to Netlify)
+/local-videos/
+
