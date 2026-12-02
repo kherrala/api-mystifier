@@ -1,28 +1,30 @@
 //! VBScript (Classic ASP 3.0 / IIS 5.0) request middleware (`src/mw_vbscript.rs`).
 //!
-//! A sandboxed, hand-written interpreter for a Classic ASP subset, ported
-//! behaviour-for-behaviour from `netlify/lib/legacy_middleware.mjs`
-//! (`runVbscriptMiddleware`): same limits, error codes, messages, line numbers and
-//! step accounting.
+//! A sandboxed, hand-written interpreter for a Classic ASP subset: `Option Explicit`,
+//! `Dim`, `Const`, assignments, block and single-line `If`, `For ... Next`, `Do ... Loop`,
+//! `Select Case`, `Exit For`/`Exit Do`, `On Error Resume Next`/`GoTo 0`, the `Request`,
+//! `Response` and `Err` objects and a handful of string and conversion functions.
 //!
-//! Safety contract (shared with [`crate::mw_cfml`]):
-//! - script <= 8 KiB and <= 200 lines, <= 10,000 evaluation steps,
-//! - string values capped at 4096 UTF-16 code units, nesting at 64 levels,
+//! Safety contract (shared with [`crate::mw_cfml`] through [`rt`]):
+//! - script <= 8 KiB (UTF-8) and <= 200 lines, <= 10,000 evaluation steps,
+//! - string values capped at 4096 characters,
+//! - one nesting counter capped at 64 levels, covering blocks, single-line `If`
+//!   chains and expression nesting (parentheses, unary operators, call arguments);
+//!   every accepted script parses and runs with plain recursion on a 2 MiB stack,
 //! - header names must match `X-[A-Za-z0-9-]{1,60}`, values are reduced to
 //!   <= 256 printable ASCII characters, at most 16 headers,
-//! - no panics, no unbounded recursion on hostile input.
+//! - no panics on hostile input.
 //!
-//! Strings are held as UTF-16 code units so that lengths, slicing, comparison
-//! and capping match the JavaScript reference exactly.
+//! Numbers follow VBScript's `CStr`: up to 15 significant digits, integers without a
+//! decimal point, exponent form (`1E+20`, `1E-07`) outside `1E-06 ..< 1E+15`. Strings
+//! convert to numbers like `CDbl` on a decimal literal with surrounding ASCII
+//! whitespace. `Trim`/`LTrim`/`RTrim` strip spaces only, as in VBScript.
 
 use crate::middleware_common::{MiddlewareRequest, MiddlewareResult};
-use rt::{
-    clip, clip_str, is_num_str, js, lower, parse_num, rtrim_spaces, to_precision, trim_spaces,
-    upper, Fault, JStr, Rt, VbInfo,
-};
+use rt::{clip, Depth, Fault, Rt, VbInfo};
 use std::collections::{HashMap, HashSet};
 
-/// The reference policy script (identical to `VBSCRIPT_SAMPLE` in the JS).
+/// The reference policy script served by `GET /cgi-bin/middleware.asp`.
 pub const SAMPLE: &str = r#"' global.asa-approved request policy (IIS 5.0, ASP 3.0, CR-1999-042)
 Option Explicit
 Dim verb, ua, body, i, rev
@@ -55,7 +57,7 @@ pub fn run(script: &str, req: &MiddlewareRequest) -> MiddlewareResult {
 }
 
 // ============================================================================
-// Shared JavaScript-semantics runtime (also used by `mw_cfml`)
+// Shared runtime (also used by `mw_cfml`)
 // ============================================================================
 
 pub(crate) mod rt {
@@ -66,6 +68,7 @@ pub(crate) mod rt {
     pub const SCRIPT_BYTES: usize = 8192;
     pub const LINES: usize = 200;
     pub const STEPS: u32 = 10000;
+    /// Maximum length of any string value, in characters.
     pub const VALUE: usize = 4096;
     pub const HEADERS: usize = 16;
     pub const HEADER_VALUE: usize = 256;
@@ -74,30 +77,19 @@ pub(crate) mod rt {
     pub const TRACE_CHARS: usize = 65536;
     pub const NESTING: usize = 64;
 
-    /// A JavaScript string: UTF-16 code units.
-    pub type JStr = Vec<u16>;
-
-    pub fn js(s: &str) -> JStr {
-        s.encode_utf16().collect()
-    }
-
-    pub fn lossy(s: &[u16]) -> String {
-        String::from_utf16_lossy(s)
-    }
-
     /// Error-object payload of a VBScript runtime error (`Err.Number` etc).
     #[derive(Debug, Clone)]
     pub struct VbInfo {
         pub number: f64,
-        pub description: JStr,
-        pub source: JStr,
+        pub description: String,
+        pub source: String,
     }
 
-    /// Internal error (the JS `LegacyError`).
+    /// A script fault (compile error, runtime error, limit) on its way out.
     #[derive(Debug, Clone)]
     pub struct Fault {
         pub code: &'static str,
-        pub message: JStr,
+        pub message: String,
         pub line: Option<usize>,
         pub vb: Option<Box<VbInfo>>,
     }
@@ -106,170 +98,55 @@ pub(crate) mod rt {
         pub fn new(code: &'static str, message: &str, line: Option<usize>) -> Self {
             Fault {
                 code,
-                message: js(message),
+                message: message.to_string(),
                 line,
                 vb: None,
             }
         }
     }
 
-    pub fn cap(mut s: JStr) -> JStr {
-        s.truncate(VALUE);
+    /// Truncate to [`VALUE`] characters.
+    pub fn cap(mut s: String) -> String {
+        if let Some((i, _)) = s.char_indices().nth(VALUE) {
+            s.truncate(i);
+        }
         s
     }
 
-    pub fn printable(s: &[u16], max: usize) -> String {
-        let mut out = String::new();
-        for &c in s {
-            if out.len() >= max {
-                break;
-            }
-            out.push(match c {
-                9 | 10 | 13 => ' ',
-                0x20..=0x7e => c as u8 as char,
+    /// Reduce to at most `max` printable ASCII characters (tabs and newlines become
+    /// spaces, everything else outside `' '..='~'` becomes `?`).
+    pub fn printable(s: &str, max: usize) -> String {
+        s.chars()
+            .take(max)
+            .map(|c| match c {
+                '\t' | '\n' | '\r' => ' ',
+                ' '..='~' => c,
                 _ => '?',
-            });
-        }
-        out
+            })
+            .collect()
     }
 
-    pub fn clip(s: &[u16]) -> String {
+    /// A short printable excerpt for error messages.
+    pub fn clip(s: &str) -> String {
         printable(s, 60)
     }
 
-    pub fn clip_str(s: &str) -> String {
-        clip(&js(s))
-    }
-
-    /// JS `\s` / `String.prototype.trim` whitespace.
-    pub fn is_js_space(c: u16) -> bool {
-        matches!(
-            c,
-            0x09..=0x0d
-                | 0x20
-                | 0xa0
-                | 0x1680
-                | 0x2000..=0x200a
-                | 0x2028
-                | 0x2029
-                | 0x202f
-                | 0x205f
-                | 0x3000
-                | 0xfeff
-        )
-    }
-
-    pub fn js_trim(s: &[u16]) -> &[u16] {
-        let mut b = 0;
-        let mut e = s.len();
-        while b < e && is_js_space(s[b]) {
-            b += 1;
-        }
-        while e > b && is_js_space(s[e - 1]) {
-            e -= 1;
-        }
-        &s[b..e]
-    }
-
-    pub fn js_trim_end(s: &[u16]) -> &[u16] {
-        let mut e = s.len();
-        while e > 0 && is_js_space(s[e - 1]) {
-            e -= 1;
-        }
-        &s[..e]
-    }
-
-    pub fn rtrim_spaces(s: &[u16]) -> &[u16] {
-        let mut e = s.len();
-        while e > 0 && s[e - 1] == 32 {
-            e -= 1;
-        }
-        &s[..e]
-    }
-
-    pub fn trim_spaces(s: &[u16]) -> &[u16] {
-        let mut b = 0;
-        while b < s.len() && s[b] == 32 {
-            b += 1;
-        }
-        rtrim_spaces(&s[b..])
-    }
-
-    fn case_map(s: &[u16], up: bool) -> JStr {
-        if s.iter().all(|&u| u < 128) {
-            return s
-                .iter()
-                .map(|&u| {
-                    let b = u as u8;
-                    (if up {
-                        b.to_ascii_uppercase()
-                    } else {
-                        b.to_ascii_lowercase()
-                    }) as u16
-                })
-                .collect();
-        }
-        let mut out = JStr::with_capacity(s.len());
-        let mut run = String::new();
-        let flush = |run: &mut String, out: &mut JStr| {
-            if !run.is_empty() {
-                let m = if up {
-                    run.to_uppercase()
-                } else {
-                    run.to_lowercase()
-                };
-                out.extend(m.encode_utf16());
-                run.clear();
-            }
-        };
-        for r in char::decode_utf16(s.iter().copied()) {
-            match r {
-                Ok(c) => run.push(c),
-                Err(e) => {
-                    flush(&mut run, &mut out);
-                    out.push(e.unpaired_surrogate());
+    /// Simple one-to-one case folding for case-insensitive searches, so that
+    /// positions in the folded text are positions in the original.
+    pub fn fold(s: &str) -> Vec<char> {
+        s.chars()
+            .map(|c| {
+                let mut l = c.to_lowercase();
+                match (l.next(), l.next()) {
+                    (Some(one), None) => one,
+                    _ => c,
                 }
-            }
-        }
-        flush(&mut run, &mut out);
-        out
+            })
+            .collect()
     }
 
-    pub fn lower(s: &[u16]) -> JStr {
-        case_map(s, false)
-    }
-
-    pub fn upper(s: &[u16]) -> JStr {
-        case_map(s, true)
-    }
-
-    /// Split into code points as JS `[...s]` does (lone surrogates stay single).
-    pub fn code_points(s: &[u16]) -> Vec<&[u16]> {
-        let mut out = Vec::with_capacity(s.len());
-        let mut i = 0;
-        while i < s.len() {
-            let n = if (0xd800..0xdc00).contains(&s[i])
-                && i + 1 < s.len()
-                && (0xdc00..0xe000).contains(&s[i + 1])
-            {
-                2
-            } else {
-                1
-            };
-            out.push(&s[i..i + n]);
-            i += n;
-        }
-        out
-    }
-
-    pub fn reverse_cp(s: &[u16]) -> JStr {
-        let mut cps = code_points(s);
-        cps.reverse();
-        cps.concat()
-    }
-
-    /// JS `hay.indexOf(needle, from)` (linear time, KMP).
-    pub fn index_of(hay: &[u16], needle: &[u16], from: usize) -> Option<usize> {
+    /// First position of `needle` in `hay` at or after `from` (linear time, KMP).
+    pub fn index_of<T: PartialEq>(hay: &[T], needle: &[T], from: usize) -> Option<usize> {
         let from = from.min(hay.len());
         if needle.is_empty() {
             return Some(from);
@@ -290,11 +167,11 @@ pub(crate) mod rt {
             fail[i] = k;
         }
         let mut q = 0;
-        for (i, &c) in hay.iter().enumerate().skip(from) {
-            while q > 0 && c != needle[q] {
+        for (i, c) in hay.iter().enumerate().skip(from) {
+            while q > 0 && *c != needle[q] {
                 q = fail[q - 1];
             }
-            if c == needle[q] {
+            if *c == needle[q] {
                 q += 1;
             }
             if q == m {
@@ -304,7 +181,7 @@ pub(crate) mod rt {
         None
     }
 
-    /// Clamp a JS-ish non-negative number to a usize index.
+    /// Clamp a non-negative count or position to a `usize`.
     pub fn idx(n: f64) -> usize {
         if n.is_nan() || n <= 0.0 {
             0
@@ -315,594 +192,234 @@ pub(crate) mod rt {
         }
     }
 
-    /// Literal (never regex) search-and-replace. `max < 0` replaces all occurrences.
-    pub fn literal_replace(s: &[u16], find: &[u16], rep: &[u16], max: f64, ci: bool) -> JStr {
+    /// Literal (never pattern) search-and-replace of at most `max` occurrences
+    /// (`None`: all), optionally case-insensitive. The result is capped.
+    pub fn literal_replace(s: &str, find: &str, rep: &str, max: Option<usize>, ci: bool) -> String {
         if find.is_empty() {
-            return s.to_vec();
+            return s.to_string();
         }
-        let (hl, fl);
-        let (hay, f): (&[u16], &[u16]) = if ci {
-            hl = lower(s);
-            fl = lower(find);
-            if hl.len() == s.len() && fl.len() == find.len() {
-                (&hl, &fl)
-            } else {
-                (s, find)
-            }
+        let src: Vec<char> = s.chars().collect();
+        let (hay, f): (Vec<char>, Vec<char>) = if ci {
+            (fold(s), fold(find))
         } else {
-            (s, find)
+            (src.clone(), find.chars().collect())
         };
-        let mut out = JStr::new();
+        let rep_len = rep.chars().count();
+        let mut out = String::new();
+        let mut out_len = 0;
         let mut i = 0;
-        let mut n = 0.0;
-        while max < 0.0 || n < max {
-            let Some(j) = index_of(hay, f, i) else { break };
-            out.extend_from_slice(&s[i..j]);
-            out.extend_from_slice(rep);
+        let mut n = 0;
+        while max.is_none_or(|m| n < m) {
+            let Some(j) = index_of(&hay, &f, i) else {
+                break;
+            };
+            out.extend(&src[i..j]);
+            out.push_str(rep);
+            out_len += j - i + rep_len;
             i = j + f.len();
-            n += 1.0;
-            if out.len() > VALUE {
+            n += 1;
+            if out_len > VALUE {
                 break;
             }
         }
-        out.extend_from_slice(&s[i..]);
+        out.extend(&src[i..]);
         cap(out)
     }
 
-    /// `NUMERIC_RE.test(s.trim())`: `^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$`
-    pub fn is_num_str(s: &[u16]) -> bool {
-        let s = js_trim(s);
-        let d = |c: u16| (b'0' as u16..=b'9' as u16).contains(&c);
-        let mut i = 0;
-        if i < s.len() && (s[i] == b'+' as u16 || s[i] == b'-' as u16) {
-            i += 1;
-        }
-        let st = i;
-        while i < s.len() && d(s[i]) {
-            i += 1;
-        }
-        let int_digits = i - st;
-        if int_digits > 0 {
-            if i < s.len() && s[i] == b'.' as u16 {
-                i += 1;
-                while i < s.len() && d(s[i]) {
-                    i += 1;
-                }
-            }
-        } else {
-            if i >= s.len() || s[i] != b'.' as u16 {
-                return false;
-            }
-            i += 1;
-            let fs = i;
-            while i < s.len() && d(s[i]) {
+    /// A decimal numeric literal: `[+-]? (digits [. digits*] | . digits) ([eE] [+-]? digits)?`
+    /// (no surrounding whitespace, no hex, no `Infinity`). Non-finite results are refused.
+    pub fn parse_decimal(s: &str) -> Option<f64> {
+        let b = s.as_bytes();
+        let digits = |mut i: usize| {
+            while i < b.len() && b[i].is_ascii_digit() {
                 i += 1;
             }
-            if i == fs {
-                return false;
-            }
+            i
+        };
+        let mut i = usize::from(matches!(b.first(), Some(b'+' | b'-')));
+        let int_end = digits(i);
+        let mut has_digits = int_end > i;
+        i = int_end;
+        if b.get(i) == Some(&b'.') {
+            let frac_end = digits(i + 1);
+            has_digits |= frac_end > i + 1;
+            i = frac_end;
         }
-        if i < s.len() && (s[i] == b'e' as u16 || s[i] == b'E' as u16) {
-            i += 1;
-            if i < s.len() && (s[i] == b'+' as u16 || s[i] == b'-' as u16) {
-                i += 1;
-            }
-            let es = i;
-            while i < s.len() && d(s[i]) {
-                i += 1;
-            }
-            if i == es {
-                return false;
-            }
+        if !has_digits {
+            return None;
         }
-        i == s.len()
+        if matches!(b.get(i), Some(b'e' | b'E')) {
+            let mut j = i + 1;
+            if matches!(b.get(j), Some(b'+' | b'-')) {
+                j += 1;
+            }
+            let exp_end = digits(j);
+            if exp_end == j {
+                return None;
+            }
+            i = exp_end;
+        }
+        if i != b.len() {
+            return None;
+        }
+        s.parse::<f64>().ok().filter(|x| x.is_finite())
     }
 
-    /// `Number(s.trim())` for a string accepted by [`is_num_str`] (or an ASCII literal).
-    pub fn parse_num(s: &[u16]) -> f64 {
-        let t: String = js_trim(s).iter().map(|&u| u as u8 as char).collect();
-        t.parse::<f64>().unwrap_or(f64::NAN)
-    }
-
-    fn split_exp(s: &str) -> (Vec<u8>, i32) {
-        let (m, e) = s.split_once('e').unwrap_or((s, "0"));
-        let digits: Vec<u8> = m.bytes().filter(|b| b.is_ascii_digit()).collect();
-        (digits, e.parse().unwrap_or(0))
-    }
-
-    /// JS `Number.prototype.toString()` (radix 10).
-    pub fn num_to_js(x: f64) -> String {
+    /// Format like VBScript's `CStr`: round to `sig` significant digits, drop trailing
+    /// zeros, and use exponent form (`1.5E+20`, `1E-07`) when the decimal exponent is
+    /// `>= exp_limit` or `< -6`. Infinities print as Windows does (`1.#INF`).
+    pub fn format_number(x: f64, sig: usize, exp_limit: i32) -> String {
         if x.is_nan() {
-            return "NaN".into();
+            return "-1.#IND".into();
+        }
+        if x.is_infinite() {
+            return if x > 0.0 { "1.#INF" } else { "-1.#INF" }.into();
         }
         if x == 0.0 {
             return "0".into();
         }
-        if x.is_infinite() {
-            return if x > 0.0 { "Infinity" } else { "-Infinity" }.into();
-        }
+        let sci = format!("{:.*e}", sig.max(1) - 1, x.abs());
+        let (mantissa, exp) = sci.split_once('e').unwrap_or((&sci, "0"));
+        let exp: i32 = exp.parse().unwrap_or(0);
+        let all: String = mantissa.chars().filter(char::is_ascii_digit).collect();
+        let digits = all.trim_end_matches('0');
+        let digits = if digits.is_empty() { "0" } else { digits };
         let mut out = String::new();
         if x < 0.0 {
             out.push('-');
         }
-        let (digits, exp) = split_exp(&format!("{:e}", x.abs()));
-        let d = String::from_utf8(digits).unwrap_or_default();
-        let k = d.len() as i32;
-        let n = exp + 1;
-        if k <= n && n <= 21 {
-            out.push_str(&d);
-            out.extend(std::iter::repeat_n('0', (n - k) as usize));
-        } else if 0 < n && n <= 21 {
-            out.push_str(&d[..n as usize]);
-            out.push('.');
-            out.push_str(&d[n as usize..]);
-        } else if -6 < n && n <= 0 {
-            out.push_str("0.");
-            out.extend(std::iter::repeat_n('0', (-n) as usize));
-            out.push_str(&d);
-        } else {
-            out.push_str(&d[..1]);
-            if k > 1 {
+        if exp >= exp_limit || exp < -6 {
+            out.push_str(&digits[..1]);
+            if digits.len() > 1 {
                 out.push('.');
-                out.push_str(&d[1..]);
+                out.push_str(&digits[1..]);
             }
-            out.push('e');
-            out.push(if n > 0 { '+' } else { '-' });
-            out.push_str(&(n - 1).abs().to_string());
+            out.push_str(&format!(
+                "E{}{:02}",
+                if exp < 0 { '-' } else { '+' },
+                exp.abs()
+            ));
+        } else if exp >= 0 {
+            let int_len = exp as usize + 1;
+            if digits.len() <= int_len {
+                out.push_str(digits);
+                out.extend(std::iter::repeat_n('0', int_len - digits.len()));
+            } else {
+                out.push_str(&digits[..int_len]);
+                out.push('.');
+                out.push_str(&digits[int_len..]);
+            }
+        } else {
+            out.push_str("0.");
+            out.extend(std::iter::repeat_n('0', (-exp - 1) as usize));
+            out.push_str(digits);
         }
         out
     }
 
-    pub fn num_js(x: f64) -> JStr {
-        js(&num_to_js(x))
-    }
+    /// The single nesting counter: blocks, single-line constructs and expression
+    /// nesting all enter it, and it refuses level [`NESTING`] + 1.
+    #[derive(Default)]
+    pub struct Depth(usize);
 
-    pub fn is_integer(x: f64) -> bool {
-        x.is_finite() && x.trunc() == x
-    }
-
-    /// `Number(x.toPrecision(p))` (JS rounds exact ties away from zero).
-    pub fn to_precision(x: f64, p: usize) -> f64 {
-        if !x.is_finite() || x == 0.0 || p == 0 {
-            return x;
-        }
-        let a = x.abs();
-        let (mut digits, mut exp) = split_exp(&format!("{:.*e}", p - 1, a));
-        let (ld, _) = split_exp(&format!("{:.*e}", p + 24, a));
-        if ld.len() > p && ld[p] == b'5' && ld[p + 1..].iter().all(|&c| c == b'0') {
-            let (fd, fexp) = split_exp(&format!("{:.*e}", 1100, a));
-            if fd.len() > p && fd[p] == b'5' && fd[p + 1..].iter().all(|&c| c == b'0') {
-                let mut d = fd[..p].to_vec();
-                let mut e = fexp;
-                let mut i = p;
-                loop {
-                    if i == 0 {
-                        d.insert(0, b'1');
-                        d.pop();
-                        e += 1;
-                        break;
-                    }
-                    i -= 1;
-                    if d[i] == b'9' {
-                        d[i] = b'0';
-                    } else {
-                        d[i] += 1;
-                        break;
-                    }
-                }
-                digits = d;
-                exp = e;
-            }
-        }
-        let mut s = String::new();
-        s.push(digits.first().copied().unwrap_or(b'0') as char);
-        if digits.len() > 1 {
-            s.push('.');
-            s.extend(digits[1..].iter().map(|&b| b as char));
-        }
-        s.push('e');
-        s.push_str(&exp.to_string());
-        let v = s.parse::<f64>().unwrap_or(a);
-        if x < 0.0 {
-            -v
-        } else {
-            v
-        }
-    }
-
-    /// JS `Math.pow`, bit-identical with V8 (the platform `powf` differs in the last
-    /// ulp for some inputs).
-    pub fn js_pow(x: f64, y: f64) -> f64 {
-        fdlibm_pow(x, y)
-    }
-
-    fn hi(x: f64) -> i32 {
-        (x.to_bits() >> 32) as i32
-    }
-    fn lo(x: f64) -> i32 {
-        x.to_bits() as u32 as i32
-    }
-    fn with_lo(x: f64, l: i32) -> f64 {
-        f64::from_bits((x.to_bits() & 0xffff_ffff_0000_0000) | (l as u32 as u64))
-    }
-    fn with_hi(x: f64, h: i32) -> f64 {
-        f64::from_bits((x.to_bits() & 0x0000_0000_ffff_ffff) | ((h as u32 as u64) << 32))
-    }
-
-    /// musl `scalbn` (single rounding for subnormal results).
-    fn scalbn(mut y: f64, mut n: i32) -> f64 {
-        let p1023 = f64::from_bits(0x7fe0_0000_0000_0000);
-        let m1022 = f64::from_bits(0x0010_0000_0000_0000);
-        let p53 = 9007199254740992.0;
-        if n > 1023 {
-            y *= p1023;
-            n -= 1023;
-            if n > 1023 {
-                y *= p1023;
-                n -= 1023;
-                n = n.min(1023);
-            }
-        } else if n < -1022 {
-            y *= m1022 * p53;
-            n += 1022 - 53;
-            if n < -1022 {
-                y *= m1022 * p53;
-                n += 1022 - 53;
-                n = n.max(-1022);
-            }
-        }
-        y * f64::from_bits(((0x3ff + n) as u64) << 52)
-    }
-
-    /// Port of V8's `base::ieee754::pow` (`src/base/ieee754.cc`, V8 12.x), itself a
-    /// fdlibm `__ieee754_pow` derivative with V8-specific deviations (e.g. the
-    /// grouping of the final rational approximation), which `Math.pow` uses.
-    #[allow(
-        clippy::excessive_precision,
-        clippy::many_single_char_names,
-        clippy::approx_constant,
-        clippy::eq_op
-    )]
-    fn fdlibm_pow(x: f64, y: f64) -> f64 {
-        const BP: [f64; 2] = [1.0, 1.5];
-        const DP_H: [f64; 2] = [0.0, 5.84962487220764160156e-01];
-        const DP_L: [f64; 2] = [0.0, 1.35003920212974897128e-08];
-        const TWO53: f64 = 9007199254740992.0;
-        const HUGE: f64 = 1.0e300;
-        const TINY: f64 = 1.0e-300;
-        const L1: f64 = 5.99999999999994648725e-01;
-        const L2: f64 = 4.28571428578550184252e-01;
-        const L3: f64 = 3.33333329818377432918e-01;
-        const L4: f64 = 2.72728123808534006489e-01;
-        const L5: f64 = 2.30660745775561754067e-01;
-        const L6: f64 = 2.06975017800338417784e-01;
-        const P1: f64 = 1.66666666666666019037e-01;
-        const P2: f64 = -2.77777777770155933842e-03;
-        const P3: f64 = 6.61375632143793436117e-05;
-        const P4: f64 = -1.65339022054652515390e-06;
-        const P5: f64 = 4.13813679705723846039e-08;
-        const LG2: f64 = 6.93147180559945286227e-01;
-        const LG2_H: f64 = 6.93147182464599609375e-01;
-        const LG2_L: f64 = -1.90465429995776804525e-09;
-        const OVT: f64 = 8.0085662595372944372e-0017;
-        const CP: f64 = 9.61796693925975554329e-01;
-        const CP_H: f64 = 9.61796700954437255859e-01;
-        const CP_L: f64 = -7.02846165095275826516e-09;
-        const IVLN2: f64 = 1.44269504088896338700e+00;
-        const IVLN2_H: f64 = 1.44269502162933349609e+00;
-        const IVLN2_L: f64 = 1.92596299112661746887e-08;
-
-        let hx = hi(x);
-        let lx = lo(x) as u32;
-        let hy = hi(y);
-        let ly = lo(y) as u32;
-        let mut ix = hx & 0x7fff_ffff;
-        let iy = hy & 0x7fff_ffff;
-
-        if (iy as u32 | ly) == 0 {
-            return 1.0;
-        }
-        if ix > 0x7ff0_0000
-            || (ix == 0x7ff0_0000 && lx != 0)
-            || iy > 0x7ff0_0000
-            || (iy == 0x7ff0_0000 && ly != 0)
-        {
-            return x + y;
-        }
-        let mut yisint = 0;
-        if hx < 0 {
-            if iy >= 0x4340_0000 {
-                yisint = 2;
-            } else if iy >= 0x3ff0_0000 {
-                let k = (iy >> 20) - 0x3ff;
-                if k > 20 {
-                    let j = ly >> (52 - k);
-                    if (j << (52 - k)) == ly {
-                        yisint = 2 - (j & 1) as i32;
-                    }
-                } else if ly == 0 {
-                    let j = iy >> (20 - k);
-                    if (j << (20 - k)) == iy {
-                        yisint = 2 - (j & 1);
-                    }
-                }
-            }
-        }
-        if ly == 0 {
-            if iy == 0x7ff0_0000 {
-                if (((ix - 0x3ff0_0000) as u32) | lx) == 0 {
-                    return y - y;
-                } else if ix >= 0x3ff0_0000 {
-                    return if hy >= 0 { y } else { 0.0 };
-                } else {
-                    return if hy < 0 { -y } else { 0.0 };
-                }
-            }
-            if iy == 0x3ff0_0000 {
-                return if hy < 0 { 1.0 / x } else { x };
-            }
-            if hy == 0x4000_0000 {
-                return x * x;
-            }
-            if hy == 0x3fe0_0000 && hx >= 0 {
-                return x.sqrt();
-            }
-        }
-        let mut ax = x.abs();
-        if lx == 0 && (ix == 0x7ff0_0000 || ix == 0 || ix == 0x3ff0_0000) {
-            let mut z = ax;
-            if hy < 0 {
-                z = 1.0 / z;
-            }
-            if hx < 0 {
-                if ((ix - 0x3ff0_0000) | yisint) == 0 {
-                    z = f64::NAN;
-                } else if yisint == 1 {
-                    z = -z;
-                }
-            }
-            return z;
-        }
-        let mut n = (hx >> 31) + 1;
-        if (n | yisint) == 0 {
-            return f64::NAN;
-        }
-        let mut s = 1.0;
-        if (n | (yisint - 1)) == 0 {
-            s = -1.0;
-        }
-        let (t1, t2);
-        if iy > 0x41e0_0000 {
-            if iy > 0x43f0_0000 {
-                if ix <= 0x3fef_ffff {
-                    return if hy < 0 { HUGE * HUGE } else { TINY * TINY };
-                }
-                if ix >= 0x3ff0_0000 {
-                    return if hy > 0 { HUGE * HUGE } else { TINY * TINY };
-                }
-            }
-            if ix < 0x3fef_ffff {
-                return if hy < 0 {
-                    s * HUGE * HUGE
-                } else {
-                    s * TINY * TINY
-                };
-            }
-            if ix > 0x3ff0_0000 {
-                return if hy > 0 {
-                    s * HUGE * HUGE
-                } else {
-                    s * TINY * TINY
-                };
-            }
-            let t = ax - 1.0;
-            let w = (t * t) * (0.5 - t * (0.3333333333333333333333 - t * 0.25));
-            let u = IVLN2_H * t;
-            let v = t * IVLN2_L - w * IVLN2;
-            let a = with_lo(u + v, 0);
-            t1 = a;
-            t2 = v - (a - u);
-        } else {
-            n = 0;
-            if ix < 0x0010_0000 {
-                ax *= TWO53;
-                n -= 53;
-                ix = hi(ax);
-            }
-            n += (ix >> 20) - 0x3ff;
-            let j = ix & 0x000f_ffff;
-            ix = j | 0x3ff0_0000;
-            let k: usize;
-            if j <= 0x3988e {
-                k = 0;
-            } else if j < 0xbb67a {
-                k = 1;
-            } else {
-                k = 0;
-                n += 1;
-                ix -= 0x0010_0000;
-            }
-            ax = with_hi(ax, ix);
-            let u = ax - BP[k];
-            let v = 1.0 / (ax + BP[k]);
-            let ss = u * v;
-            let s_h = with_lo(ss, 0);
-            let t_h = with_hi(
-                0.0,
-                ((ix >> 1) | 0x2000_0000) + 0x0008_0000 + ((k as i32) << 18),
-            );
-            let t_l = ax - (t_h - BP[k]);
-            let s_l = v * ((u - s_h * t_h) - s_h * t_l);
-            let mut s2 = ss * ss;
-            let mut r = s2 * s2 * (L1 + s2 * (L2 + s2 * (L3 + s2 * (L4 + s2 * (L5 + s2 * L6)))));
-            r += s_l * (s_h + ss);
-            s2 = s_h * s_h;
-            let t_h = with_lo(3.0 + s2 + r, 0);
-            let t_l = r - ((t_h - 3.0) - s2);
-            let u = s_h * t_h;
-            let v = s_l * t_h + t_l * ss;
-            let p_h = with_lo(u + v, 0);
-            let p_l = v - (p_h - u);
-            let z_h = CP_H * p_h;
-            let z_l = CP_L * p_h + p_l * CP + DP_L[k];
-            let t = n as f64;
-            let a = with_lo(((z_h + z_l) + DP_H[k]) + t, 0);
-            t1 = a;
-            t2 = z_l - (((a - t) - DP_H[k]) - z_h);
-        }
-        let y1 = with_lo(y, 0);
-        let p_l = (y - y1) * t1 + y * t2;
-        let mut p_h = y1 * t1;
-        let mut z = p_l + p_h;
-        let mut j = hi(z);
-        let i = lo(z);
-        if j >= 0x4090_0000 {
-            if ((j - 0x4090_0000) | i) != 0 {
-                return s * HUGE * HUGE;
-            }
-            if p_l + OVT > z - p_h {
-                return s * HUGE * HUGE;
-            }
-        } else if (j & 0x7fff_ffff) >= 0x4090_cc00 {
-            if (j.wrapping_sub(0xc090_cc00_u32 as i32) | i) != 0 {
-                return s * TINY * TINY;
-            }
-            if p_l <= z - p_h {
-                return s * TINY * TINY;
-            }
-        }
-        let i = j & 0x7fff_ffff;
-        let mut k = (i >> 20) - 0x3ff;
-        let mut n = 0;
-        if i > 0x3fe0_0000 {
-            n = j + (0x0010_0000 >> (k + 1));
-            k = ((n & 0x7fff_ffff) >> 20) - 0x3ff;
-            let t = with_hi(0.0, n & !(0x000f_ffff >> k));
-            n = ((n & 0x000f_ffff) | 0x0010_0000) >> (20 - k);
-            if j < 0 {
-                n = -n;
-            }
-            p_h -= t;
-        }
-        let t = with_lo(p_l + p_h, 0);
-        let u = t * LG2_H;
-        let v = (p_l - (t - p_h)) * LG2 + t * LG2_L;
-        z = u + v;
-        let w = v - (z - u);
-        let t = z * z;
-        let t1 = z - t * (P1 + t * (P2 + t * (P3 + t * (P4 + t * P5))));
-        let r = (z * t1) / ((t1 - 2.0) - (w + z * w));
-        z = 1.0 - (r - z);
-        j = hi(z);
-        j = j.wrapping_add(((n as u32) << 20) as i32);
-        if (j >> 20) <= 0 {
-            z = scalbn(z, n);
-        } else {
-            z = with_hi(z, hi(z).wrapping_add(((n as u32) << 20) as i32));
-        }
-        s * z
-    }
-
-    /// Internal sentinel: the script nests deeper than is safe on the caller's
-    /// stack; the run is restarted from scratch on a dedicated thread.
-    pub const RESTART: &str = "E-RESTART";
-    /// Nesting depth (and single-line `If` chain depth) handled on the caller's stack.
-    pub const SOFT_NESTING: usize = 16;
-
-    pub fn restart() -> Fault {
-        Fault::new(RESTART, "", None)
-    }
-
-    /// Nesting counter (the JS `makeNester`), plus the soft limit that moves deep
-    /// scripts onto a big stack.
-    pub struct Nest {
-        depth: usize,
-        soft: usize,
-    }
-
-    impl Nest {
-        /// `big_stack`: running on the dedicated thread (no soft limit).
-        pub fn new(big_stack: bool) -> Self {
-            Nest {
-                depth: 0,
-                soft: if big_stack { usize::MAX } else { SOFT_NESTING },
-            }
-        }
-
-        pub fn soft_limit(&self) -> usize {
-            self.soft
-        }
-
+    impl Depth {
         pub fn enter(&mut self, line: usize, syn: fn(&str, usize) -> Fault) -> Result<(), Fault> {
-            self.depth += 1;
-            if self.depth > NESTING {
-                self.depth = 0;
+            self.0 += 1;
+            if self.0 > NESTING {
                 return Err(syn(
                     &format!("Nesting deeper than {NESTING} levels exceeds the stack segment."),
                     line,
                 ));
             }
-            if self.depth > self.soft {
-                return Err(restart());
-            }
             Ok(())
         }
 
         pub fn leave(&mut self) {
-            if self.depth > 0 {
-                self.depth -= 1;
-            }
+            self.0 = self.0.saturating_sub(1);
         }
     }
 
-    /// Run `f` on a dedicated thread with a stack big enough for the deepest script
-    /// the limits allow (64 nesting levels, ~800 chained single-line Ifs).
-    pub fn on_big_stack<F>(f: F) -> Result<(), Fault>
-    where
-        F: FnOnce() -> Result<(), Fault> + Send,
-    {
-        // wasm32 has no threads; the WebAssembly build links with a 64 MB stack instead
-        // (see .cargo/config.toml).
-        #[cfg(target_arch = "wasm32")]
-        {
-            f()
-        }
-        #[cfg(not(target_arch = "wasm32"))]
-        std::thread::scope(|scope| {
-            match std::thread::Builder::new()
-                .name("legacy-middleware".into())
-                .stack_size(256 << 20)
-                .spawn_scoped(scope, f)
-            {
-                Ok(h) => h.join().unwrap_or_else(|_| {
-                    Err(Fault::new(
-                        "E-4799",
-                        "Internal interpreter fault: worker thread failed",
-                        None,
-                    ))
-                }),
-                Err(e) => Err(Fault::new(
-                    "E-4799",
-                    &format!("Internal interpreter fault: {}", clip_str(&e.to_string())),
-                    None,
-                )),
-            }
-        })
+    /// One level of an operator-precedence climb: a left operand and the operators of a
+    /// single precedence level that follow it, flattened into one left-associative chain.
+    pub struct Climb<T> {
+        /// Lowest precedence this level accepts.
+        pub min: u8,
+        lhs: Option<T>,
+        level: u8,
+        rest: Vec<(&'static str, T, usize)>,
+        waiting: Option<(&'static str, u8, usize)>,
     }
 
-    /// Per-run state (the JS `createRuntime`).
+    /// An expression node that operator chains can be built from.
+    pub trait Chainable: Sized {
+        fn chain(first: Self, rest: Vec<(&'static str, Self, usize)>) -> Self;
+    }
+
+    impl<T: Chainable> Climb<T> {
+        pub fn new(min: u8, lhs: T) -> Self {
+            Climb {
+                min,
+                lhs: Some(lhs),
+                level: 0,
+                rest: Vec::new(),
+                waiting: None,
+            }
+        }
+
+        /// Close the chain built so far into the left operand.
+        fn wrap(&mut self) {
+            if self.rest.is_empty() {
+                return;
+            }
+            if let Some(lhs) = self.lhs.take() {
+                self.lhs = Some(T::chain(lhs, std::mem::take(&mut self.rest)));
+            }
+        }
+
+        /// Append `op rhs`; a change of precedence closes the chain built so far.
+        pub fn push(&mut self, op: &'static str, prec: u8, rhs: T, line: usize) {
+            if prec != self.level {
+                self.wrap();
+            }
+            self.level = prec;
+            self.rest.push((op, rhs, line));
+        }
+
+        /// Park `op` until its right operand has been parsed.
+        pub fn wait(&mut self, op: &'static str, prec: u8, line: usize) {
+            self.waiting = Some((op, prec, line));
+        }
+
+        /// Complete the parked operator with its right operand.
+        pub fn resume(&mut self, rhs: T) {
+            if let Some((op, prec, line)) = self.waiting.take() {
+                self.push(op, prec, rhs, line);
+            }
+        }
+
+        /// The finished expression (`None` only if `finish` were called twice).
+        pub fn finish(mut self) -> Option<T> {
+            self.wrap();
+            self.lhs.take()
+        }
+    }
+
+    /// Per-run state: the request, the step budget and everything the script emits.
     pub struct Rt {
-        pub verb: JStr,
-        pub path: JStr,
-        pub ua: JStr,
-        pub body: JStr,
+        pub verb: String,
+        pub path: String,
+        pub ua: String,
+        pub body: String,
+        /// Length of the request body in bytes (`CONTENT_LENGTH`).
+        pub body_bytes: usize,
         pub steps: u32,
         pub line: Option<usize>,
         pub headers: Vec<(String, String)>,
-        pub trace: Vec<JStr>,
+        pub trace: Vec<String>,
         trace_chars: usize,
         truncated: bool,
-        out_buf: JStr,
+        out_buf: String,
+        out_chars: usize,
         pub rejected: Option<(&'static str, String)>,
         pub rewritten: Option<String>,
     }
@@ -910,67 +427,70 @@ pub(crate) mod rt {
     impl Rt {
         pub fn new(req: &MiddlewareRequest) -> Self {
             Rt {
-                verb: cap(js(req.verb)),
-                path: cap(js(req.path)),
-                ua: cap(js(req.user_agent)),
-                body: cap(js(req.body)),
+                verb: cap(req.verb.to_string()),
+                path: cap(req.path.to_string()),
+                ua: cap(req.user_agent.to_string()),
+                body: cap(req.body.to_string()),
+                body_bytes: req.body.len(),
                 steps: 0,
                 line: None,
                 headers: Vec::new(),
                 trace: Vec::new(),
                 trace_chars: 0,
                 truncated: false,
-                out_buf: JStr::new(),
+                out_buf: String::new(),
+                out_chars: 0,
                 rejected: None,
                 rewritten: None,
             }
         }
 
-        fn push_trace(&mut self, text: JStr) {
+        fn push_trace(&mut self, text: String) {
             if self.truncated {
                 return;
             }
             let s = cap(text);
-            if self.trace.len() >= TRACE_ENTRIES || self.trace_chars + s.len() > TRACE_CHARS {
+            let len = s.chars().count();
+            if self.trace.len() >= TRACE_ENTRIES || self.trace_chars + len > TRACE_CHARS {
                 self.truncated = true;
                 self.trace
-                    .push(js("... trace truncated by the Records Retention Committee"));
+                    .push("... trace truncated by the Records Retention Committee".into());
                 return;
             }
-            self.trace_chars += s.len();
+            self.trace_chars += len;
             self.trace.push(s);
         }
 
+        /// Move buffered output into the trace, one entry per line (`\n` or `<br>`).
         pub fn flush(&mut self) {
             if self.out_buf.is_empty() {
                 return;
             }
-            let b = std::mem::take(&mut self.out_buf);
-            // split on /\r?\n|<br\s*\/?>/i (a dangling \r is trimmed anyway)
-            let lc = |c: u16, ch: u8| c == ch as u16 || c == ch.to_ascii_uppercase() as u16;
+            let b: Vec<char> = std::mem::take(&mut self.out_buf).chars().collect();
+            self.out_chars = 0;
             let mut start = 0;
             let mut i = 0;
             let mut pieces: Vec<(usize, usize)> = Vec::new();
             while i < b.len() {
-                if b[i] == b'\n' as u16 {
+                if b[i] == '\n' {
                     pieces.push((start, i));
                     i += 1;
                     start = i;
                     continue;
                 }
-                if b[i] == b'<' as u16
+                if b[i] == '<'
                     && i + 2 < b.len()
-                    && lc(b[i + 1], b'b')
-                    && lc(b[i + 2], b'r')
+                    && b[i + 1].eq_ignore_ascii_case(&'b')
+                    && b[i + 2].eq_ignore_ascii_case(&'r')
                 {
                     let mut j = i + 3;
-                    while j < b.len() && is_js_space(b[j]) {
+                    while j < b.len() && b[j].is_whitespace() {
                         j += 1;
                     }
-                    if j < b.len() && b[j] == b'/' as u16 {
+                    if j < b.len() && b[j] == '/' {
                         j += 1;
                     }
-                    if j < b.len() && b[j] == b'>' as u16 {
+                    if j < b.len() && b[j] == '>' {
                         pieces.push((start, i));
                         i = j + 1;
                         start = i;
@@ -981,21 +501,23 @@ pub(crate) mod rt {
             }
             pieces.push((start, b.len()));
             for (s, e) in pieces {
-                let t = js_trim(&b[s..e]);
+                let piece: String = b[s..e].iter().collect();
+                let t = piece.trim();
                 if !t.is_empty() {
-                    self.push_trace(t.to_vec());
+                    self.push_trace(t.to_string());
                 }
             }
         }
 
-        pub fn out(&mut self, text: &[u16]) {
-            self.out_buf.extend_from_slice(text);
-            if self.out_buf.len() > VALUE {
+        pub fn out(&mut self, text: &str) {
+            self.out_buf.push_str(text);
+            self.out_chars += text.chars().count();
+            if self.out_chars > VALUE {
                 self.flush();
             }
         }
 
-        pub fn log(&mut self, text: JStr) {
+        pub fn log(&mut self, text: String) {
             self.flush();
             self.push_trace(text);
         }
@@ -1014,14 +536,12 @@ pub(crate) mod rt {
             Ok(())
         }
 
-        pub fn add_header(&mut self, name: &[u16], value: &[u16]) -> Result<(), Fault> {
-            let ok = name.len() >= 3
-                && name.len() <= 62
-                && name[0] == b'X' as u16
-                && name[1] == b'-' as u16
+        pub fn add_header(&mut self, name: &str, value: &str) -> Result<(), Fault> {
+            let ok = (3..=62).contains(&name.len())
+                && name.starts_with("X-")
                 && name[2..]
-                    .iter()
-                    .all(|&c| c < 128 && ((c as u8).is_ascii_alphanumeric() || c == b'-' as u16));
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || c == b'-');
             if !ok {
                 return Err(Fault::new(
                     "E-4705",
@@ -1040,15 +560,14 @@ pub(crate) mod rt {
                 ));
             }
             self.headers
-                .push((lossy(name), printable(value, HEADER_VALUE)));
+                .push((name.to_string(), printable(value, HEADER_VALUE)));
             Ok(())
         }
 
-        pub fn rewrite(&mut self, p: &[u16]) -> Result<(), Fault> {
-            let ok = !p.is_empty()
-                && p.len() <= 256
-                && p[0] == b'/' as u16
-                && p[1..].iter().all(|&c| (0x21..=0x7e).contains(&c));
+        pub fn rewrite(&mut self, p: &str) -> Result<(), Fault> {
+            let ok = p.len() <= 256
+                && p.starts_with('/')
+                && p[1..].chars().all(|c| ('!'..='~').contains(&c));
             if !ok {
                 return Err(Fault::new(
                     "E-4709",
@@ -1059,11 +578,11 @@ pub(crate) mod rt {
                     self.line,
                 ));
             }
-            self.rewritten = Some(lossy(p));
+            self.rewritten = Some(p.to_string());
             Ok(())
         }
 
-        pub fn reject(&mut self, message: &[u16], code: &'static str) {
+        pub fn reject(&mut self, message: &str, code: &'static str) {
             let mut m = printable(message, REJECTION);
             if m.is_empty() {
                 m = "Rejected".into();
@@ -1072,52 +591,49 @@ pub(crate) mod rt {
         }
     }
 
-    /// The JS `execute`: normalise newlines, enforce size limits, run, collect.
+    fn check_size(src: &str) -> Result<(), Fault> {
+        if src.len() > SCRIPT_BYTES {
+            return Err(Fault::new(
+                "E-4701",
+                &format!(
+                    "Script is {} bytes; the mainframe partition holds {SCRIPT_BYTES}.",
+                    src.len()
+                ),
+                None,
+            ));
+        }
+        let lines = src.matches('\n').count() + 1;
+        if lines > LINES {
+            return Err(Fault::new(
+                "E-4701",
+                &format!("Script has {lines} lines; the punch-card tray holds {LINES}."),
+                Some(LINES + 1),
+            ));
+        }
+        Ok(())
+    }
+
+    /// Normalise newlines, enforce the size limits, run, collect.
     pub fn execute(
         script: &str,
         req: &MiddlewareRequest,
-        run: fn(&[u16], &mut Rt) -> Result<(), Fault>,
+        run: fn(&str, &mut Rt) -> Result<(), Fault>,
     ) -> MiddlewareResult {
         let mut rt = Rt::new(req);
-        let norm = script.replace("\r\n", "\n").replace('\r', "\n");
-        let src = js(&norm);
-        let result = (|| {
-            let bytes = if src.len() > SCRIPT_BYTES {
-                src.len()
-            } else {
-                norm.len()
-            };
-            if bytes > SCRIPT_BYTES {
-                return Err(Fault::new(
-                    "E-4701",
-                    &format!(
-                        "Script is {bytes} bytes; the mainframe partition holds {SCRIPT_BYTES}."
-                    ),
-                    None,
-                ));
-            }
-            let lines = src.iter().filter(|&&c| c == b'\n' as u16).count() + 1;
-            if lines > LINES {
-                return Err(Fault::new(
-                    "E-4701",
-                    &format!("Script has {lines} lines; the punch-card tray holds {LINES}."),
-                    Some(LINES + 1),
-                ));
-            }
-            run(&src, &mut rt)
-        })();
+        let src = script.replace("\r\n", "\n").replace('\r', "\n");
+        let result = check_size(&src).and_then(|()| run(&src, &mut rt));
         rt.flush();
         match result {
             Ok(()) => Ok(MiddlewareOutcome {
                 headers: rt.headers,
-                trace: rt.trace.iter().map(|t| lossy(t)).collect(),
+                trace: rt.trace,
                 rejected: rt.rejected,
                 rewritten_path: rt.rewritten,
                 steps: rt.steps,
             }),
             Err(e) => Err(MiddlewareError {
                 code: e.code,
-                message: lossy(&e.message),
+                message: e.message,
                 line: e.line,
             }),
         }
@@ -1128,54 +644,79 @@ pub(crate) mod rt {
         use super::*;
 
         #[test]
-        fn number_formatting_matches_js() {
+        fn number_formatting_table() {
+            let vb = |x: f64| format_number(x, 15, 15);
             let cases: &[(f64, &str)] = &[
                 (0.0, "0"),
                 (-0.0, "0"),
                 (1.0, "1"),
                 (-2.5, "-2.5"),
-                (1e21, "1e+21"),
-                (1e20, "100000000000000000000"),
                 (123.456, "123.456"),
-                (1e-7, "1e-7"),
+                (0.1 + 0.2, "0.3"),
+                (1.0 / 3.0, "0.333333333333333"),
+                (2.0 / 3.0, "0.666666666666667"),
+                (123456789012345.0, "123456789012345"),
+                (999999999999999.0, "999999999999999"),
+                (1e15, "1E+15"),
+                (1e20, "1E+20"),
+                (-1.5e20, "-1.5E+20"),
+                (2147483647.0, "2147483647"),
+                (-2147219505.0, "-2147219505"),
                 (0.000001, "0.000001"),
-                (1.5e-10, "1.5e-10"),
-                (f64::INFINITY, "Infinity"),
-                (f64::NEG_INFINITY, "-Infinity"),
-                (0.1 + 0.2, "0.30000000000000004"),
-                (5e-324, "5e-324"),
+                (0.0000015, "0.0000015"),
+                (1e-7, "1E-07"),
+                (1.25e-10, "1.25E-10"),
+                (1e300, "1E+300"),
+                (5e-324, "4.94065645841247E-324"),
+                (f64::INFINITY, "1.#INF"),
+                (f64::NEG_INFINITY, "-1.#INF"),
+                (f64::NAN, "-1.#IND"),
             ];
             for &(x, want) in cases {
-                assert_eq!(num_to_js(x), want, "{x}");
+                assert_eq!(vb(x), want, "{x:e}");
             }
-            assert_eq!(to_precision(2.5, 1), 3.0);
-            assert_eq!(to_precision(123456789012.5, 12), 123456789013.0);
-            assert_eq!(to_precision(0.125, 2), 0.13);
-            assert_eq!(to_precision(0.1 + 0.2, 15), 0.3);
-            assert_eq!(to_precision(-2.5, 1), -3.0);
+            let cf = |x: f64| format_number(x, 12, 12);
+            assert_eq!(cf(1.0 / 3.0), "0.333333333333");
+            // exact ties round half to even
+            assert_eq!(cf(123456789012.5), "123456789012");
+            assert_eq!(cf(123456789013.5), "123456789014");
+            assert_eq!(cf(1234567890123.5), "1.23456789012E+12");
+            assert_eq!(cf(1e23), "1E+23");
         }
 
         #[test]
-        fn numeric_strings() {
-            for s in ["1", " 1.5 ", "+.5", "-1.", "1e5", "1.e-3", "\u{feff}7"] {
-                assert!(is_num_str(&js(s)), "{s}");
+        fn decimal_literals() {
+            for (s, want) in [
+                ("1", 1.0),
+                ("1.5", 1.5),
+                ("+.5", 0.5),
+                ("-1.", -1.0),
+                ("1e5", 1e5),
+                ("1.E-3", 1e-3),
+            ] {
+                assert_eq!(parse_decimal(s), Some(want), "{s}");
             }
             for s in [
-                "", ".", "e5", "1e", "1e+", "Infinity", "0x10", "1 2", "\u{85}1",
+                "", ".", "e5", "1e", "1e+", "inf", "NaN", "Infinity", "0x10", "1 2", " 1", "1e999",
+                "&HFF",
             ] {
-                assert!(!is_num_str(&js(s)), "{s}");
+                assert_eq!(parse_decimal(s), None, "{s}");
             }
-            assert_eq!(parse_num(&js(" 1.e2 ")), 100.0);
         }
 
         #[test]
-        fn index_of_and_replace() {
-            assert_eq!(index_of(&js("hello"), &js("l"), 0), Some(2));
-            assert_eq!(index_of(&js("hello"), &js("l"), 3), Some(3));
-            assert_eq!(index_of(&js("hello"), &js(""), 9), Some(5));
-            assert_eq!(index_of(&js("aaab"), &js("aab"), 0), Some(1));
-            let r = literal_replace(&js("aXbxc"), &js("x"), &js("-"), -1.0, true);
-            assert_eq!(lossy(&r), "a-b-c");
+        fn search_replace_and_caps_count_chars() {
+            assert_eq!(index_of(&['h', 'e', 'l', 'l', 'o'], &['l'], 3), Some(3));
+            assert_eq!(
+                index_of(&['a', 'a', 'a', 'b'], &['a', 'a', 'b'], 0),
+                Some(1)
+            );
+            assert_eq!(index_of::<char>(&[], &[], 9), Some(0));
+            assert_eq!(literal_replace("aXbxc", "x", "-", None, true), "a-b-c");
+            assert_eq!(literal_replace("aXbxc", "x", "-", None, false), "aXb-c");
+            assert_eq!(literal_replace("😀K😀", "k", "!", Some(1), true), "😀!😀");
+            assert_eq!(cap("😀".repeat(5000)).chars().count(), VALUE);
+            assert_eq!(printable("a\tb😀\u{7f}", 60), "a b??");
         }
     }
 }
@@ -1200,11 +741,11 @@ fn vb_const(k: &str) -> Option<Val> {
         "true" => Val::Bool(true),
         "false" => Val::Bool(false),
         "empty" => Val::Empty,
-        "vbcrlf" => Val::Str(js("\r\n")),
-        "vbcr" => Val::Str(js("\r")),
-        "vblf" => Val::Str(js("\n")),
-        "vbtab" => Val::Str(js("\t")),
-        "vbnullstring" => Val::Str(JStr::new()),
+        "vbcrlf" => Val::Str("\r\n".into()),
+        "vbcr" => Val::Str("\r".into()),
+        "vblf" => Val::Str("\n".into()),
+        "vbtab" => Val::Str("\t".into()),
+        "vbnullstring" => Val::Str(String::new()),
         "vbobjecterror" => Val::Num(-2147221504.0),
         "vbbinarycompare" => Val::Num(0.0),
         "vbtextcompare" => Val::Num(1.0),
@@ -1234,21 +775,16 @@ fn vb_err_desc(num: f64) -> Option<&'static str> {
 const TRAPPABLE: &[&str] = &["E-4703", "E-4705", "E-4706", "E-4707", "E-4709", "E-4710"];
 const VB_NOW: &str = "12/31/1999 11:59:59 PM";
 
-/// `((n >= 0 && n < 65536 ? 0x800a0000 + n : n) >>> 0).toString(16).padStart(8, "0")`
+/// The HRESULT of a VBScript error number as ASP prints it: runtime errors 0..65535
+/// live in facility `0x800A`, anything else (e.g. `vbObjectError + n`) is shown as is.
 fn vb_hex(n: f64) -> String {
-    let v = if (0.0..65536.0).contains(&n) {
-        2148139008.0 + n
+    let n = n as i64;
+    let v = if (0..65536).contains(&n) {
+        0x800a_0000 + n
     } else {
         n
     };
-    // ToUint32
-    let u = if v.is_finite() {
-        let t = v.trunc().rem_euclid(4294967296.0);
-        t as u32
-    } else {
-        0
-    };
-    format!("{u:08x}")
+    format!("{:08x}", v as u32)
 }
 
 fn vb_syn(msg: &str, line: usize) -> Fault {
@@ -1262,7 +798,7 @@ fn vb_syn(msg: &str, line: usize) -> Fault {
 fn vb_err(num: f64, detail: Option<&str>, line: usize, code: Option<&'static str>) -> Fault {
     let desc = vb_err_desc(num).unwrap_or("Unknown runtime error");
     let full = match detail {
-        Some(d) => format!("{desc}: '{}'", clip_str(d)),
+        Some(d) => format!("{desc}: '{}'", clip(d)),
         None => desc.to_string(),
     };
     let c = code.unwrap_or(if num == 500.0 {
@@ -1279,8 +815,8 @@ fn vb_err(num: f64, detail: Option<&str>, line: usize, code: Option<&'static str
     );
     f.vb = Some(Box::new(VbInfo {
         number: num,
-        description: js(&full),
-        source: js("Microsoft VBScript runtime error"),
+        description: full,
+        source: "Microsoft VBScript runtime error".into(),
     }));
     f
 }
@@ -1300,7 +836,7 @@ enum TT {
 #[derive(Clone, Debug)]
 struct Tok {
     t: TT,
-    s: JStr,
+    s: String,
     v: String,
     k: String,
     op: &'static str,
@@ -1312,7 +848,7 @@ impl Tok {
     fn new(t: TT, line: usize) -> Self {
         Tok {
             t,
-            s: JStr::new(),
+            s: String::new(),
             v: String::new(),
             k: String::new(),
             op: "",
@@ -1322,84 +858,64 @@ impl Tok {
     }
 }
 
-const OPS1: &[(&str, u8)] = &[
-    ("+", b'+'),
-    ("-", b'-'),
-    ("*", b'*'),
-    ("/", b'/'),
-    ("\\", b'\\'),
-    ("^", b'^'),
-    ("=", b'='),
-    ("<", b'<'),
-    (">", b'>'),
-    ("(", b'('),
-    (")", b')'),
-    (",", b','),
-    (".", b'.'),
-    (":", b':'),
+const OPS1: &[(&str, char)] = &[
+    ("+", '+'),
+    ("-", '-'),
+    ("*", '*'),
+    ("/", '/'),
+    ("\\", '\\'),
+    ("^", '^'),
+    ("=", '='),
+    ("<", '<'),
+    (">", '>'),
+    ("(", '('),
+    (")", ')'),
+    (",", ','),
+    (".", '.'),
+    (":", ':'),
 ];
 
-fn is_digit(c: u16) -> bool {
-    (b'0' as u16..=b'9' as u16).contains(&c)
-}
-fn is_alpha(c: u16) -> bool {
-    c < 128 && (c as u8).is_ascii_alphabetic()
-}
-fn is_hex(c: u16) -> bool {
-    c < 128 && (c as u8).is_ascii_hexdigit()
-}
-fn at(s: &[u16], i: usize) -> u16 {
-    s.get(i).copied().unwrap_or(0xffff)
-}
-fn starts_with(s: &[u16], p: &str) -> bool {
-    let p = js(p);
-    s.len() >= p.len() && s[..p.len()] == p[..]
-}
-fn ends_with(s: &[u16], p: &str) -> bool {
-    let p = js(p);
-    s.len() >= p.len() && s[s.len() - p.len()..] == p[..]
+fn at(s: &[char], i: usize) -> char {
+    s.get(i).copied().unwrap_or('\0')
 }
 
-fn tokenize(src: &[u16]) -> Result<Vec<Tok>, Fault> {
-    let lines: Vec<&[u16]> = src.split(|&c| c == b'\n' as u16).collect();
+fn tokenize(src: &str) -> Result<Vec<Tok>, Fault> {
+    let lines: Vec<&str> = src.split('\n').collect();
     let mut toks: Vec<Tok> = Vec::new();
     let mut stmt_start = true;
     let push = |toks: &mut Vec<Tok>, t: Tok, stmt_start: &mut bool| {
         *stmt_start = t.t == TT::Eol || (t.t == TT::Op && t.op == ":");
         toks.push(t);
     };
-    for (n, s) in lines.iter().enumerate() {
+    for (n, text) in lines.iter().enumerate() {
         let line = n + 1;
-        let s: &[u16] = s;
-        let tr = rt::js_trim(s);
-        if tr == js("<%").as_slice()
-            || tr == js("%>").as_slice()
-            || (starts_with(tr, "<%@") && ends_with(tr, "%>"))
-        {
+        let tr = text.trim();
+        if tr == "<%" || tr == "%>" || (tr.starts_with("<%@") && tr.ends_with("%>")) {
             push(&mut toks, Tok::new(TT::Eol, line), &mut stmt_start);
             continue;
         }
+        let s: Vec<char> = text.chars().collect();
         let mut i = 0;
         let mut cont = false;
         while i < s.len() {
             let c = s[i];
-            if c == b' ' as u16 || c == b'\t' as u16 {
+            if c == ' ' || c == '\t' {
                 i += 1;
                 continue;
             }
-            if c == b'\'' as u16 {
+            if c == '\'' {
                 break;
             }
-            if c == b'"' as u16 {
+            if c == '"' {
                 let mut j = i + 1;
-                let mut out = JStr::new();
+                let mut out = String::new();
                 loop {
                     if j >= s.len() {
                         return Err(vb_syn("Unterminated string constant", line));
                     }
-                    if s[j] == b'"' as u16 {
-                        if at(s, j + 1) == b'"' as u16 {
-                            out.push(b'"' as u16);
+                    if s[j] == '"' {
+                        if at(&s, j + 1) == '"' {
+                            out.push('"');
                             j += 2;
                             continue;
                         }
@@ -1414,59 +930,63 @@ fn tokenize(src: &[u16]) -> Result<Vec<Tok>, Fault> {
                 i = j + 1;
                 continue;
             }
-            if is_digit(c) || (c == b'.' as u16 && is_digit(at(s, i + 1))) {
+            if c.is_ascii_digit() || (c == '.' && at(&s, i + 1).is_ascii_digit()) {
                 let st = i;
                 let mut j = i;
-                if is_digit(c) {
-                    while j < s.len() && is_digit(s[j]) {
+                if c.is_ascii_digit() {
+                    while j < s.len() && s[j].is_ascii_digit() {
                         j += 1;
                     }
-                    if at(s, j) == b'.' as u16 {
+                    if at(&s, j) == '.' {
                         j += 1;
-                        while j < s.len() && is_digit(s[j]) {
+                        while j < s.len() && s[j].is_ascii_digit() {
                             j += 1;
                         }
                     }
                 } else {
                     j += 1;
-                    while j < s.len() && is_digit(s[j]) {
+                    while j < s.len() && s[j].is_ascii_digit() {
                         j += 1;
                     }
                 }
-                if at(s, j) == b'e' as u16 || at(s, j) == b'E' as u16 {
+                if matches!(at(&s, j), 'e' | 'E') {
                     let mut k = j + 1;
-                    if at(s, k) == b'+' as u16 || at(s, k) == b'-' as u16 {
+                    if matches!(at(&s, k), '+' | '-') {
                         k += 1;
                     }
-                    if is_digit(at(s, k)) {
-                        while k < s.len() && is_digit(s[k]) {
+                    if at(&s, k).is_ascii_digit() {
+                        while k < s.len() && s[k].is_ascii_digit() {
                             k += 1;
                         }
                         j = k;
                     }
                 }
+                let literal: String = s[st..j].iter().collect();
+                let Some(value) = rt::parse_decimal(&literal) else {
+                    return Err(vb_err(6.0, Some(&literal), line, None));
+                };
                 let mut t = Tok::new(TT::Num, line);
-                t.n = parse_num(&s[st..j]);
+                t.n = value;
                 push(&mut toks, t, &mut stmt_start);
                 i = j;
-                if i < s.len() && (is_alpha(s[i]) || s[i] == b'_' as u16) {
+                if i < s.len() && (s[i].is_ascii_alphabetic() || s[i] == '_') {
                     return Err(vb_syn("Expected end of statement", line));
                 }
                 continue;
             }
-            if c == b'&' as u16 {
-                if at(s, i + 1) == b'h' as u16 || at(s, i + 1) == b'H' as u16 {
+            if c == '&' {
+                if matches!(at(&s, i + 1), 'h' | 'H') {
                     let mut j = i + 2;
-                    while j < s.len() && j < i + 10 && is_hex(s[j]) {
+                    while j < s.len() && j < i + 10 && s[j].is_ascii_hexdigit() {
                         j += 1;
                     }
                     if j > i + 2 {
-                        let hex: String = s[i + 2..j].iter().map(|&u| u as u8 as char).collect();
+                        let hex: String = s[i + 2..j].iter().collect();
                         let mut v = i64::from_str_radix(&hex, 16).unwrap_or(0);
                         if v > 0x7fff_ffff {
                             v -= 0x1_0000_0000;
                         }
-                        if at(s, j) == b'&' as u16 {
+                        if at(&s, j) == '&' {
                             j += 1;
                         }
                         let mut t = Tok::new(TT::Num, line);
@@ -1482,12 +1002,12 @@ fn tokenize(src: &[u16]) -> Result<Vec<Tok>, Fault> {
                 i += 1;
                 continue;
             }
-            if is_alpha(c) {
+            if c.is_ascii_alphabetic() {
                 let st = i;
-                while i < s.len() && (is_alpha(s[i]) || is_digit(s[i]) || s[i] == b'_' as u16) {
+                while i < s.len() && (s[i].is_ascii_alphanumeric() || s[i] == '_') {
                     i += 1;
                 }
-                let w: String = s[st..i].iter().map(|&u| u as u8 as char).collect();
+                let w: String = s[st..i].iter().collect();
                 let k = w.to_ascii_lowercase();
                 if k == "rem" && stmt_start {
                     break;
@@ -1498,25 +1018,19 @@ fn tokenize(src: &[u16]) -> Result<Vec<Tok>, Fault> {
                 push(&mut toks, t, &mut stmt_start);
                 continue;
             }
-            if c == b'_' as u16 {
-                if rt::js_trim(&s[i + 1..]).is_empty()
-                    && i > 0
-                    && (s[i - 1] == b' ' as u16 || s[i - 1] == b'\t' as u16)
-                {
+            if c == '_' {
+                let rest_blank = s[i + 1..].iter().all(|&c| c == ' ' || c == '\t');
+                if rest_blank && i > 0 && (s[i - 1] == ' ' || s[i - 1] == '\t') {
                     cont = true;
                     break;
                 }
                 return Err(vb_syn("Invalid character '_'", line));
             }
-            let c2 = at(s, i + 1);
-            let two = if c == b'<' as u16 && c2 == b'>' as u16 {
-                Some("<>")
-            } else if c == b'<' as u16 && c2 == b'=' as u16 {
-                Some("<=")
-            } else if c == b'>' as u16 && c2 == b'=' as u16 {
-                Some(">=")
-            } else {
-                None
+            let two = match (c, at(&s, i + 1)) {
+                ('<', '>') => Some("<>"),
+                ('<', '=') => Some("<="),
+                ('>', '=') => Some(">="),
+                _ => None,
             };
             if let Some(op) = two {
                 let mut t = Tok::new(TT::Op, line);
@@ -1525,7 +1039,7 @@ fn tokenize(src: &[u16]) -> Result<Vec<Tok>, Fault> {
                 i += 2;
                 continue;
             }
-            if let Some(&(op, _)) = OPS1.iter().find(|&&(_, b)| b as u16 == c) {
+            if let Some(&(op, _)) = OPS1.iter().find(|&&(_, b)| b == c) {
                 let mut t = Tok::new(TT::Op, line);
                 t.op = op;
                 push(&mut toks, t, &mut stmt_start);
@@ -1533,7 +1047,7 @@ fn tokenize(src: &[u16]) -> Result<Vec<Tok>, Fault> {
                 continue;
             }
             return Err(vb_syn(
-                &format!("Invalid character '{}'", clip(&s[i..i + 1])),
+                &format!("Invalid character '{}'", clip(&c.to_string())),
                 line,
             ));
         }
@@ -1552,7 +1066,7 @@ enum Val {
     Empty,
     Bool(bool),
     Num(f64),
-    Str(JStr),
+    Str(String),
 }
 
 #[derive(Debug)]
@@ -1574,6 +1088,12 @@ enum Ex {
     Not(Box<Ex>, usize),
     /// Left-associative operator chain, flattened (`a op1 b op2 c ...`).
     Chain(Box<Ex>, Vec<(&'static str, Ex, usize)>),
+}
+
+impl rt::Chainable for Ex {
+    fn chain(first: Self, rest: Vec<(&'static str, Self, usize)>) -> Self {
+        Ex::Chain(Box::new(first), rest)
+    }
 }
 
 #[derive(Debug)]
@@ -1663,9 +1183,7 @@ struct Parser<'a> {
     declared: HashMap<String, usize>,
     consts: HashSet<String>,
     loops: Vec<&'static str>,
-    nest: rt::Nest,
-    /// Depth of single-line `If` bodies (not covered by the 64-level guard).
-    inline_depth: usize,
+    depth: Depth,
 }
 
 type PR<T> = Result<T, Fault>;
@@ -1725,112 +1243,105 @@ impl<'a> Parser<'a> {
         Ok(())
     }
 
+    /// Run `f` one nesting level deeper.
+    fn nested<T>(&mut self, line: usize, f: impl FnOnce(&mut Self) -> PR<T>) -> PR<T> {
+        self.depth.enter(line, vb_syn)?;
+        let r = f(self);
+        self.depth.leave();
+        r
+    }
+
     // ---- expressions --------------------------------------------------------
-    fn bin_loop(&mut self, sub: fn(&mut Self) -> PR<Ex>, ops: &[&'static str]) -> PR<Ex> {
-        let a = sub(self)?;
-        let mut rest = Vec::new();
-        loop {
-            let t = self.peek(0);
-            let op = match t.t {
-                TT::Op => ops.iter().find(|&&o| o == t.op),
-                TT::Id => ops.iter().find(|&&o| o == t.k),
-                _ => None,
-            };
-            let Some(&op) = op else { break };
-            self.p += 1;
-            let b = sub(self)?;
-            rest.push((op, b, t.line));
-        }
-        Ok(if rest.is_empty() {
-            a
-        } else {
-            Ex::Chain(Box::new(a), rest)
+    //
+    // Precedence climbing over VBScript's operator table, loosest first: `Or`/`Xor`,
+    // `And`, prefix `Not`, comparisons, `&`, `+`/`-`, `Mod`, `\`, `*`/`/`, prefix `-`,
+    // `^`. A run of operators of one level becomes one flat, left-associative `Chain`,
+    // so long chains cost neither recursion nor nesting levels.
+
+    /// The binary operator at the cursor and its precedence.
+    fn binop(&self) -> Option<(&'static str, u8)> {
+        let t = self.peek(0);
+        let key = match t.t {
+            TT::Op => t.op,
+            TT::Id => t.k.as_str(),
+            _ => return None,
+        };
+        Some(match key {
+            "or" => ("or", 1),
+            "xor" => ("xor", 1),
+            "and" => ("and", 2),
+            "=" | "<>" | "<" | ">" | "<=" | ">=" => (t.op, 4),
+            "&" => ("&", 5),
+            "+" | "-" => (t.op, 6),
+            "mod" => ("mod", 7),
+            "\\" => ("\\", 8),
+            "*" | "/" => (t.op, 9),
+            "^" => ("^", 11),
+            _ => return None,
         })
     }
     fn expr(&mut self) -> PR<Ex> {
-        self.nest.enter(self.peek(0).line, vb_syn)?;
-        let r = self.or_e();
-        self.nest.leave();
-        r
+        self.nested(self.peek(0).line, |p| p.binary(0))
     }
-    fn or_e(&mut self) -> PR<Ex> {
-        self.bin_loop(Self::and_e, &["or", "xor"])
-    }
-    fn and_e(&mut self) -> PR<Ex> {
-        self.bin_loop(Self::not_e, &["and"])
-    }
-    fn not_e(&mut self) -> PR<Ex> {
-        let t = self.peek(0);
-        if Self::is_kw(t, "not") {
-            self.p += 1;
-            self.nest.enter(t.line, vb_syn)?;
-            let a = self.not_e();
-            self.nest.leave();
-            return Ok(Ex::Not(Box::new(a?), t.line));
+    /// An expression of operators with precedence `min` and above. The climb keeps
+    /// its pending operators on an explicit stack instead of recursing per level.
+    fn binary(&mut self, min: u8) -> PR<Ex> {
+        let mut pending: Vec<rt::Climb<Ex>> = Vec::new();
+        let mut cur = rt::Climb::new(min, self.operand(min)?);
+        loop {
+            if let Some((op, prec)) = self.binop().filter(|&(_, p)| p >= cur.min) {
+                let line = self.peek(0).line;
+                self.p += 1;
+                if op == "^" {
+                    let rhs = self.pow_rhs()?;
+                    cur.push(op, prec, rhs, line);
+                } else {
+                    cur.wait(op, prec, line);
+                    pending.push(cur);
+                    cur = rt::Climb::new(prec + 1, self.operand(prec + 1)?);
+                }
+                continue;
+            }
+            let Some(done) = cur.finish() else {
+                return Err(Fault::new("E-4799", "expression parser fault", None));
+            };
+            match pending.pop() {
+                None => return Ok(done),
+                Some(mut parent) => {
+                    parent.resume(done);
+                    cur = parent;
+                }
+            }
         }
-        self.cmp_e()
     }
-    fn cmp_e(&mut self) -> PR<Ex> {
-        self.bin_loop(Self::cat_e, &["=", "<>", "<", ">", "<=", ">="])
-    }
-    fn cat_e(&mut self) -> PR<Ex> {
-        self.bin_loop(Self::add_e, &["&"])
-    }
-    fn add_e(&mut self) -> PR<Ex> {
-        self.bin_loop(Self::mod_e, &["+", "-"])
-    }
-    fn mod_e(&mut self) -> PR<Ex> {
-        self.bin_loop(Self::idiv_e, &["mod"])
-    }
-    fn idiv_e(&mut self) -> PR<Ex> {
-        self.bin_loop(Self::mul_e, &["\\"])
-    }
-    fn mul_e(&mut self) -> PR<Ex> {
-        self.bin_loop(Self::neg_e, &["*", "/"])
-    }
-    fn neg_e(&mut self) -> PR<Ex> {
+    /// An operand with the prefix operators allowed at precedence `min`.
+    fn operand(&mut self, min: u8) -> PR<Ex> {
         let t = self.peek(0);
+        if min <= 3 && Self::is_kw(t, "not") {
+            self.p += 1;
+            let a = self.nested(t.line, |p| p.binary(3))?;
+            return Ok(Ex::Not(Box::new(a), t.line));
+        }
         if Self::is_op(t, "-") {
             self.p += 1;
-            self.nest.enter(t.line, vb_syn)?;
-            let a = self.neg_e();
-            self.nest.leave();
-            return Ok(Ex::Neg(Box::new(a?), t.line));
+            let a = self.nested(t.line, |p| p.binary(10))?;
+            return Ok(Ex::Neg(Box::new(a), t.line));
         }
         if Self::is_op(t, "+") {
             self.p += 1;
-            self.nest.enter(t.line, vb_syn)?;
-            let a = self.neg_e();
-            self.nest.leave();
-            return a;
+            return self.nested(t.line, |p| p.binary(10));
         }
-        self.pow_e()
+        self.primary()
     }
+    /// The right operand of `^`: optional negations, then a primary.
     fn pow_rhs(&mut self) -> PR<Ex> {
         let t = self.peek(0);
         if Self::is_op(t, "-") {
             self.p += 1;
-            self.nest.enter(t.line, vb_syn)?;
-            let a = self.pow_rhs();
-            self.nest.leave();
-            return Ok(Ex::Neg(Box::new(a?), t.line));
+            let a = self.nested(t.line, Self::pow_rhs)?;
+            return Ok(Ex::Neg(Box::new(a), t.line));
         }
         self.primary()
-    }
-    fn pow_e(&mut self) -> PR<Ex> {
-        let a = self.primary()?;
-        let mut rest = Vec::new();
-        while Self::is_op(self.peek(0), "^") {
-            let t = self.peek(0);
-            self.p += 1;
-            let b = self.pow_rhs()?;
-            rest.push(("^", b, t.line));
-        }
-        Ok(if rest.is_empty() {
-            a
-        } else {
-            Ex::Chain(Box::new(a), rest)
-        })
     }
     fn arg_list(&mut self) -> PR<Vec<Ex>> {
         self.expect_op("(")?;
@@ -1956,22 +1467,14 @@ impl<'a> Parser<'a> {
                     return Ok(out);
                 }
             }
-            self.nest.enter(t.line, vb_syn)?;
-            let s = self.statement(true);
-            self.nest.leave();
-            out.push(s?);
+            out.push(self.nested(t.line, |p| p.statement(true))?);
             self.end_stmt()?;
         }
     }
 
+    /// The statements of a single-line `If` (one nesting level).
     fn inline(&mut self, stop_at_else: bool) -> PR<Vec<St>> {
-        self.inline_depth += 1;
-        if self.inline_depth > self.nest.soft_limit() {
-            return Err(rt::restart());
-        }
-        let r = self.inline_body(stop_at_else);
-        self.inline_depth -= 1;
-        r
+        self.nested(self.peek(0).line, |p| p.inline_body(stop_at_else))
     }
 
     fn inline_body(&mut self, stop_at_else: bool) -> PR<Vec<St>> {
@@ -2048,7 +1551,7 @@ impl<'a> Parser<'a> {
         })
     }
 
-    fn member_ref(&mut self, o: &Tok, args: Vec<Ex>, line: usize, prop: &Tok) -> MemberRef {
+    fn member_ref(o: &Tok, args: Vec<Ex>, line: usize, prop: &Tok) -> MemberRef {
         MemberRef {
             obj: o.k.clone(),
             obj_name: o.v.clone(),
@@ -2065,6 +1568,116 @@ impl<'a> Parser<'a> {
         Ok((w.k == "until", self.expr()?))
     }
 
+    fn for_stmt(&mut self, line: usize) -> PR<St> {
+        self.p += 1;
+        if Self::is_kw(self.peek(0), "each") {
+            return Err(Fault::new(
+                "E-4708",
+                "For Each requires a COM collection; none are licensed.",
+                Some(line),
+            ));
+        }
+        let v = self.ident()?;
+        self.expect_op("=")?;
+        let from = self.expr()?;
+        self.expect_kw("to", "To")?;
+        let to = self.expr()?;
+        let mut step = None;
+        if Self::is_kw(self.peek(0), "step") {
+            self.p += 1;
+            step = Some(self.expr()?);
+        }
+        self.end_stmt()?;
+        self.loops.push("for");
+        let body = self.block(Some(Ender::Next))?;
+        self.loops.pop();
+        self.p += 1;
+        if self.peek(0).t == TT::Id && !Self::is_term(self.peek(0)) {
+            self.p += 1;
+        }
+        Ok(St::For {
+            name: v.k.clone(),
+            display: v.v.clone(),
+            from,
+            to,
+            step,
+            body,
+            line,
+        })
+    }
+
+    fn do_stmt(&mut self, line: usize) -> PR<St> {
+        self.p += 1;
+        let pre = if Self::is_kw(self.peek(0), "while") || Self::is_kw(self.peek(0), "until") {
+            Some(self.cond()?)
+        } else {
+            None
+        };
+        self.end_stmt()?;
+        self.loops.push("do");
+        let body = self.block(Some(Ender::Loop))?;
+        self.loops.pop();
+        self.p += 1;
+        let mut post = None;
+        if Self::is_kw(self.peek(0), "while") || Self::is_kw(self.peek(0), "until") {
+            if pre.is_some() {
+                return Err(self.syn("Loop condition may appear only once"));
+            }
+            post = Some(self.cond()?);
+        }
+        Ok(St::Do {
+            pre,
+            post,
+            body,
+            line,
+        })
+    }
+
+    fn select_stmt(&mut self, line: usize) -> PR<St> {
+        self.p += 1;
+        self.expect_kw("case", "Case")?;
+        let subject = self.expr()?;
+        self.end_stmt()?;
+        let mut cases = Vec::new();
+        let mut else_body: Option<Vec<St>> = None;
+        loop {
+            while self.peek(0).t == TT::Eol || Self::is_op(self.peek(0), ":") {
+                self.p += 1;
+            }
+            let c = self.peek(0);
+            if Self::is_kw(c, "end") && Self::is_kw(self.peek(1), "select") {
+                self.p += 2;
+                break;
+            }
+            if !Self::is_kw(c, "case") || else_body.is_some() {
+                return Err(vb_syn("Expected 'End Select'", c.line));
+            }
+            self.p += 1;
+            if Self::is_kw(self.peek(0), "else") {
+                self.p += 1;
+                self.end_stmt()?;
+                else_body = Some(self.block(Some(Ender::Sel))?);
+                continue;
+            }
+            let mut tests = vec![self.expr()?];
+            while Self::is_op(self.peek(0), ",") {
+                self.p += 1;
+                tests.push(self.expr()?);
+            }
+            self.end_stmt()?;
+            let body = self.block(Some(Ender::Sel))?;
+            cases.push((tests, body));
+        }
+        Ok(St::Select {
+            subject,
+            cases,
+            else_body,
+            line,
+        })
+    }
+
+    /// One statement. Each kind is parsed by its own small function so that the
+    /// recursion through nested blocks stays cheap on the stack.
     fn statement(&mut self, allow_block: bool) -> PR<St> {
         let t = self.peek(0);
         let line = t.line;
@@ -2072,258 +1685,158 @@ impl<'a> Parser<'a> {
         if t.t != TT::Id {
             return Err(self.syn("Expected statement"));
         }
-        let block_only = |s: &Self| -> PR<()> {
-            if !allow_block {
-                return Err(s.syn(&format!("'{}' is not allowed inside a single-line If", t.v)));
-            }
-            Ok(())
-        };
+        let block_only = matches!(t.k.as_str(), "for" | "do" | "select");
+        if block_only && !allow_block {
+            return Err(self.syn(&format!("'{}' is not allowed inside a single-line If", t.v)));
+        }
         match t.k.as_str() {
-            "option" => {
-                self.p += 1;
-                self.expect_kw("explicit", "Explicit")?;
-                if self.stmt_no != 1 {
-                    return Err(
-                        self.syn("Option Explicit must be the first statement of the script")
-                    );
-                }
-                self.explicit = true;
+            "option" => self.option_stmt(line),
+            "dim" => self.dim_stmt(line),
+            "const" => self.const_stmt(line),
+            "if" => self.if_stmt(allow_block),
+            "for" => self.for_stmt(line),
+            "do" => self.do_stmt(line),
+            "select" => self.select_stmt(line),
+            "exit" => self.exit_stmt(line),
+            "on" => self.on_stmt(line),
+            "call" => self.call_stmt(line),
+            "set" | "redim" | "sub" | "function" | "class" | "with" | "while" | "goto"
+            | "randomize" | "erase" => Err(Fault::new(
+                "E-4708",
+                &format!(
+                    "'{}' is not approved for request middleware (see Architecture Board memo 1999-12).",
+                    t.v
+                ),
+                Some(line),
+            )),
+            _ => self.simple_stmt(t),
+        }
+    }
+
+    fn option_stmt(&mut self, line: usize) -> PR<St> {
+        self.p += 1;
+        self.expect_kw("explicit", "Explicit")?;
+        if self.stmt_no != 1 {
+            return Err(self.syn("Option Explicit must be the first statement of the script"));
+        }
+        self.explicit = true;
+        Ok(St::Nop(line))
+    }
+
+    fn dim_stmt(&mut self, line: usize) -> PR<St> {
+        self.p += 1;
+        loop {
+            let id = self.ident()?;
+            if Self::is_op(self.peek(0), "(") {
+                return Err(Fault::new(
+                    "E-4708",
+                    "Arrays require a capital expenditure request; Dim x() is not supported.",
+                    Some(id.line),
+                ));
+            }
+            self.declare(id)?;
+            if !Self::is_op(self.peek(0), ",") {
                 return Ok(St::Nop(line));
             }
-            "dim" => {
-                self.p += 1;
-                loop {
-                    let id = self.ident()?;
-                    if Self::is_op(self.peek(0), "(") {
-                        return Err(Fault::new(
-                            "E-4708",
-                            "Arrays require a capital expenditure request; Dim x() is not supported.",
-                            Some(id.line),
-                        ));
-                    }
-                    self.declare(id)?;
-                    if Self::is_op(self.peek(0), ",") {
-                        self.p += 1;
-                        continue;
-                    }
-                    break;
-                }
-                return Ok(St::Nop(line));
-            }
-            "const" => {
-                self.p += 1;
-                let mut items = Vec::new();
-                loop {
-                    let id = self.ident()?;
-                    self.declare(id)?;
-                    self.consts.insert(id.k.clone());
-                    self.expect_op("=")?;
-                    items.push((id.k.clone(), self.expr()?));
-                    if Self::is_op(self.peek(0), ",") {
-                        self.p += 1;
-                        continue;
-                    }
-                    break;
-                }
+            self.p += 1;
+        }
+    }
+
+    fn const_stmt(&mut self, line: usize) -> PR<St> {
+        self.p += 1;
+        let mut items = Vec::new();
+        loop {
+            let id = self.ident()?;
+            self.declare(id)?;
+            self.consts.insert(id.k.clone());
+            self.expect_op("=")?;
+            items.push((id.k.clone(), self.expr()?));
+            if !Self::is_op(self.peek(0), ",") {
                 return Ok(St::Const(items, line));
             }
-            "if" => return self.if_stmt(allow_block),
-            "for" => {
-                block_only(self)?;
-                self.p += 1;
-                if Self::is_kw(self.peek(0), "each") {
-                    return Err(Fault::new(
-                        "E-4708",
-                        "For Each requires a COM collection; none are licensed.",
-                        Some(line),
-                    ));
-                }
-                let v = self.ident()?;
-                self.expect_op("=")?;
-                let from = self.expr()?;
-                self.expect_kw("to", "To")?;
-                let to = self.expr()?;
-                let mut step = None;
-                if Self::is_kw(self.peek(0), "step") {
-                    self.p += 1;
-                    step = Some(self.expr()?);
-                }
-                self.end_stmt()?;
-                self.loops.push("for");
-                let body = self.block(Some(Ender::Next))?;
-                self.loops.pop();
-                self.p += 1;
-                if self.peek(0).t == TT::Id && !Self::is_term(self.peek(0)) {
-                    self.p += 1;
-                }
-                return Ok(St::For {
-                    name: v.k.clone(),
-                    display: v.v.clone(),
-                    from,
-                    to,
-                    step,
-                    body,
-                    line,
-                });
-            }
-            "do" => {
-                block_only(self)?;
-                self.p += 1;
-                let pre =
-                    if Self::is_kw(self.peek(0), "while") || Self::is_kw(self.peek(0), "until") {
-                        Some(self.cond()?)
-                    } else {
-                        None
-                    };
-                self.end_stmt()?;
-                self.loops.push("do");
-                let body = self.block(Some(Ender::Loop))?;
-                self.loops.pop();
-                self.p += 1;
-                let mut post = None;
-                if Self::is_kw(self.peek(0), "while") || Self::is_kw(self.peek(0), "until") {
-                    if pre.is_some() {
-                        return Err(self.syn("Loop condition may appear only once"));
-                    }
-                    post = Some(self.cond()?);
-                }
-                return Ok(St::Do {
-                    pre,
-                    post,
-                    body,
-                    line,
-                });
-            }
-            "select" => {
-                block_only(self)?;
-                self.p += 1;
-                self.expect_kw("case", "Case")?;
-                let subject = self.expr()?;
-                self.end_stmt()?;
-                let mut cases = Vec::new();
-                let mut else_body: Option<Vec<St>> = None;
-                loop {
-                    while self.peek(0).t == TT::Eol || Self::is_op(self.peek(0), ":") {
-                        self.p += 1;
-                    }
-                    let c = self.peek(0);
-                    if Self::is_kw(c, "end") && Self::is_kw(self.peek(1), "select") {
-                        self.p += 2;
-                        break;
-                    }
-                    if !Self::is_kw(c, "case") || else_body.is_some() {
-                        return Err(vb_syn("Expected 'End Select'", c.line));
-                    }
-                    self.p += 1;
-                    if Self::is_kw(self.peek(0), "else") {
-                        self.p += 1;
-                        self.end_stmt()?;
-                        else_body = Some(self.block(Some(Ender::Sel))?);
-                        continue;
-                    }
-                    let mut tests = vec![self.expr()?];
-                    while Self::is_op(self.peek(0), ",") {
-                        self.p += 1;
-                        tests.push(self.expr()?);
-                    }
-                    self.end_stmt()?;
-                    let body = self.block(Some(Ender::Sel))?;
-                    cases.push((tests, body));
-                }
-                return Ok(St::Select {
-                    subject,
-                    cases,
-                    else_body,
-                    line,
-                });
-            }
-            "exit" => {
-                self.p += 1;
-                let w = self.peek(0);
-                if Self::is_kw(w, "for") || Self::is_kw(w, "do") {
-                    self.p += 1;
-                    if !self.loops.iter().any(|&l| l == w.k) {
-                        return Err(vb_syn("Invalid 'exit' statement", w.line));
-                    }
-                    return Ok(St::Exit(w.k == "for", line));
-                }
-                return Err(Fault::new(
-                    "E-4708",
-                    "Only Exit For and Exit Do are supported (no Subs, no Functions).",
-                    Some(line),
-                ));
-            }
-            "on" => {
-                self.p += 1;
-                self.expect_kw("error", "Error")?;
-                if Self::is_kw(self.peek(0), "resume") {
-                    self.p += 1;
-                    self.expect_kw("next", "Next")?;
-                    return Ok(St::OnError(true, line));
-                }
-                if Self::is_kw(self.peek(0), "goto")
-                    && self.peek(1).t == TT::Num
-                    && self.peek(1).n == 0.0
-                {
-                    self.p += 2;
-                    return Ok(St::OnError(false, line));
-                }
-                return Err(self.syn("Expected 'Resume Next' or 'GoTo 0'"));
-            }
-            "call" => {
-                self.p += 1;
-                let o = self.ident()?;
-                if !Self::is_op(self.peek(0), ".") {
-                    return Err(Fault::new(
-                        "E-4707",
-                        &format!(
-                            "Sub '{}' is not defined. User-defined Subs need a CAB ticket.",
-                            o.v
-                        ),
-                        Some(line),
-                    ));
-                }
-                self.p += 1;
-                let prop = self.peek(0);
-                if prop.t != TT::Id {
-                    return Err(self.syn("Expected identifier"));
-                }
-                self.p += 1;
-                let args = if Self::is_op(self.peek(0), "(") {
-                    self.arg_list()?
-                } else {
-                    Vec::new()
-                };
-                return Ok(St::Invoke(self.member_ref(o, args, line, prop)));
-            }
-            "set" | "redim" | "sub" | "function" | "class" | "with" | "while" | "goto"
-            | "randomize" | "erase" => {
-                return Err(Fault::new(
-                    "E-4708",
-                    &format!(
-                        "'{}' is not approved for request middleware (see Architecture Board memo 1999-12).",
-                        t.v
-                    ),
-                    Some(line),
-                ));
-            }
-            _ => {}
+            self.p += 1;
         }
+    }
+
+    fn exit_stmt(&mut self, line: usize) -> PR<St> {
+        self.p += 1;
+        let w = self.peek(0);
+        if Self::is_kw(w, "for") || Self::is_kw(w, "do") {
+            self.p += 1;
+            if !self.loops.iter().any(|&l| l == w.k) {
+                return Err(vb_syn("Invalid 'exit' statement", w.line));
+            }
+            return Ok(St::Exit(w.k == "for", line));
+        }
+        Err(Fault::new(
+            "E-4708",
+            "Only Exit For and Exit Do are supported (no Subs, no Functions).",
+            Some(line),
+        ))
+    }
+
+    fn on_stmt(&mut self, line: usize) -> PR<St> {
+        self.p += 1;
+        self.expect_kw("error", "Error")?;
+        if Self::is_kw(self.peek(0), "resume") {
+            self.p += 1;
+            self.expect_kw("next", "Next")?;
+            return Ok(St::OnError(true, line));
+        }
+        if Self::is_kw(self.peek(0), "goto") && self.peek(1).t == TT::Num && self.peek(1).n == 0.0 {
+            self.p += 2;
+            return Ok(St::OnError(false, line));
+        }
+        Err(self.syn("Expected 'Resume Next' or 'GoTo 0'"))
+    }
+
+    fn no_such_sub(name: &str, line: usize) -> Fault {
+        Fault::new(
+            "E-4707",
+            &format!("Sub '{name}' is not defined. User-defined Subs need a CAB ticket."),
+            Some(line),
+        )
+    }
+
+    /// The property token after `obj.`.
+    fn property(&mut self) -> PR<&'a Tok> {
+        self.p += 1;
+        let prop = self.peek(0);
+        if prop.t != TT::Id {
+            return Err(self.syn("Expected identifier"));
+        }
+        self.p += 1;
+        Ok(prop)
+    }
+
+    fn call_stmt(&mut self, line: usize) -> PR<St> {
+        self.p += 1;
+        let o = self.ident()?;
+        if !Self::is_op(self.peek(0), ".") {
+            return Err(Self::no_such_sub(&o.v, line));
+        }
+        let prop = self.property()?;
+        let args = if Self::is_op(self.peek(0), "(") {
+            self.arg_list()?
+        } else {
+            Vec::new()
+        };
+        Ok(St::Invoke(Self::member_ref(o, args, line, prop)))
+    }
+
+    /// Assignment, property assignment or method call.
+    fn simple_stmt(&mut self, t: &'a Tok) -> PR<St> {
+        let line = t.line;
         if is_reserved(&t.k) || is_const(&t.k) {
             return Err(self.syn(&format!("Unexpected '{}'", t.v)));
         }
         self.p += 1;
         if Self::is_op(self.peek(0), ".") {
-            self.p += 1;
-            let prop = self.peek(0);
-            if prop.t != TT::Id {
-                return Err(self.syn("Expected identifier"));
-            }
-            self.p += 1;
+            let prop = self.property()?;
             if Self::is_op(self.peek(0), "=") {
                 self.p += 1;
                 let e = self.expr()?;
-                let m = self.member_ref(t, Vec::new(), line, prop);
+                let m = Self::member_ref(t, Vec::new(), line, prop);
                 return Ok(St::PropSet { m, e });
             }
             let mut args = Vec::new();
@@ -2334,28 +1847,21 @@ impl<'a> Parser<'a> {
                     args.push(self.expr()?);
                 }
             }
-            return Ok(St::Invoke(self.member_ref(t, args, line, prop)));
+            return Ok(St::Invoke(Self::member_ref(t, args, line, prop)));
         }
-        if Self::is_op(self.peek(0), "=") {
-            self.p += 1;
-            if self.consts.contains(&t.k) {
-                return Err(vb_syn(&format!("Illegal assignment: '{}'", t.v), t.line));
-            }
-            return Ok(St::Assign {
-                name: t.k.clone(),
-                display: t.v.clone(),
-                e: self.expr()?,
-                line,
-            });
+        if !Self::is_op(self.peek(0), "=") {
+            return Err(Self::no_such_sub(&t.v, line));
         }
-        Err(Fault::new(
-            "E-4707",
-            &format!(
-                "Sub '{}' is not defined. User-defined Subs need a CAB ticket.",
-                t.v
-            ),
-            Some(line),
-        ))
+        self.p += 1;
+        if self.consts.contains(&t.k) {
+            return Err(vb_syn(&format!("Illegal assignment: '{}'", t.v), t.line));
+        }
+        Ok(St::Assign {
+            name: t.k.clone(),
+            display: t.v.clone(),
+            e: self.expr()?,
+            line,
+        })
     }
 }
 
@@ -2365,7 +1871,7 @@ struct Program {
     declared: Vec<String>,
 }
 
-fn parse(toks: &[Tok], big_stack: bool) -> PR<Program> {
+fn parse(toks: &[Tok]) -> PR<Program> {
     let mut p = Parser {
         toks,
         p: 0,
@@ -2374,8 +1880,7 @@ fn parse(toks: &[Tok], big_stack: bool) -> PR<Program> {
         declared: HashMap::new(),
         consts: HashSet::new(),
         loops: Vec::new(),
-        nest: rt::Nest::new(big_stack),
-        inline_depth: 0,
+        depth: Depth::default(),
     };
     let body = p.block(None)?;
     Ok(Program {
@@ -2387,6 +1892,7 @@ fn parse(toks: &[Tok], big_stack: bool) -> PR<Program> {
 
 // ---- coercions ----------------------------------------------------------------
 
+/// Round half to even, as VBScript's `CInt`/`CLng` do.
 fn bankers(x: f64) -> f64 {
     let f = x.floor();
     let d = x - f;
@@ -2403,23 +1909,23 @@ fn bankers(x: f64) -> f64 {
     }
 }
 
-fn vb_str(v: &Val) -> JStr {
+/// `CStr`.
+fn vb_str(v: &Val) -> String {
     match v {
-        Val::Empty => JStr::new(),
-        Val::Bool(true) => js("True"),
-        Val::Bool(false) => js("False"),
-        Val::Num(n) => {
-            if rt::is_integer(*n) {
-                rt::num_js(*n)
-            } else {
-                rt::num_js(to_precision(*n, 15))
-            }
-        }
+        Val::Empty => String::new(),
+        Val::Bool(true) => "True".into(),
+        Val::Bool(false) => "False".into(),
+        Val::Num(n) => rt::format_number(*n, 15, 15),
         Val::Str(s) => s.clone(),
     }
 }
 
-fn mismatch(s: &[u16], line: usize) -> Fault {
+/// A string as `CDbl` reads it: a decimal literal with optional surrounding whitespace.
+fn vb_parse(s: &str) -> Option<f64> {
+    rt::parse_decimal(s.trim_matches(|c: char| c.is_ascii_whitespace()))
+}
+
+fn mismatch(s: &str, line: usize) -> Fault {
     vb_err(
         13.0,
         Some(&format!("[string: \"{}\"]", clip(s))),
@@ -2433,13 +1939,7 @@ fn vb_num(v: &Val, line: usize) -> PR<f64> {
         Val::Num(n) => Ok(*n),
         Val::Bool(b) => Ok(if *b { -1.0 } else { 0.0 }),
         Val::Empty => Ok(0.0),
-        Val::Str(s) => {
-            if is_num_str(s) {
-                Ok(parse_num(s))
-            } else {
-                Err(mismatch(s, line))
-            }
-        }
+        Val::Str(s) => vb_parse(s).ok_or_else(|| mismatch(s, line)),
     }
 }
 
@@ -2449,17 +1949,17 @@ fn vb_bool(v: &Val, line: usize) -> PR<bool> {
         Val::Num(n) => Ok(*n != 0.0),
         Val::Empty => Ok(false),
         Val::Str(s) => {
-            let l = lower(rt::js_trim(s));
-            if l == js("true") {
+            let t = s.trim_matches(|c: char| c.is_ascii_whitespace());
+            if t.eq_ignore_ascii_case("true") {
                 return Ok(true);
             }
-            if l == js("false") {
+            if t.eq_ignore_ascii_case("false") {
                 return Ok(false);
             }
-            if is_num_str(s) {
-                return Ok(parse_num(s) != 0.0);
+            match vb_parse(s) {
+                Some(n) => Ok(n != 0.0),
+                None => Err(mismatch(s, line)),
             }
-            Err(mismatch(s, line))
         }
     }
 }
@@ -2471,136 +1971,79 @@ fn vb_finite(x: f64, line: usize) -> PR<f64> {
     Ok(x)
 }
 
+/// `CLng`: banker's rounding into the 32-bit range.
 fn vb_lng(v: &Val, line: usize) -> PR<f64> {
     let r = bankers(vb_num(v, line)?);
-    if r < -2147483648.0 || r > 2147483647.0 {
+    if !(-2147483648.0..=2147483647.0).contains(&r) {
         return Err(vb_err(6.0, None, line, None));
     }
     Ok(r)
 }
 
-fn vb_compare(a: &Val, b: &Val, line: usize) -> PR<i32> {
-    let a2;
-    let b2;
-    let mut a = a;
-    let mut b = b;
-    if matches!(a, Val::Empty) && matches!(b, Val::Str(_)) {
-        a2 = Val::Str(JStr::new());
-        a = &a2;
-    }
-    if matches!(b, Val::Empty) && matches!(a, Val::Str(_)) {
-        b2 = Val::Str(JStr::new());
-        b = &b2;
-    }
+/// Binary comparison: strings compare by character, a numeric and a non-numeric
+/// string compare as "string is greater", everything else numerically.
+fn vb_compare(a: &Val, b: &Val, line: usize) -> PR<std::cmp::Ordering> {
+    let empty = Val::Str(String::new());
+    let a = if *a == Val::Empty && matches!(b, Val::Str(_)) {
+        &empty
+    } else {
+        a
+    };
+    let b = if *b == Val::Empty && matches!(a, Val::Str(_)) {
+        &empty
+    } else {
+        b
+    };
     match (a, b) {
-        (Val::Str(x), Val::Str(y)) => return Ok(cmp_ord(x.cmp(y))),
-        (Val::Str(s), _) if !is_num_str(s) => return Ok(1),
-        (_, Val::Str(s)) if !is_num_str(s) => return Ok(-1),
+        (Val::Str(x), Val::Str(y)) => return Ok(x.cmp(y)),
+        (Val::Str(s), _) if vb_parse(s).is_none() => return Ok(std::cmp::Ordering::Greater),
+        (_, Val::Str(s)) if vb_parse(s).is_none() => return Ok(std::cmp::Ordering::Less),
         _ => {}
     }
     let x = vb_num(a, line)?;
     let y = vb_num(b, line)?;
-    Ok(if x < y {
-        -1
-    } else if x > y {
-        1
-    } else {
-        0
-    })
+    Ok(x.partial_cmp(&y).unwrap_or(std::cmp::Ordering::Equal))
 }
 
-fn cmp_ord(o: std::cmp::Ordering) -> i32 {
-    match o {
-        std::cmp::Ordering::Less => -1,
-        std::cmp::Ordering::Equal => 0,
-        std::cmp::Ordering::Greater => 1,
-    }
-}
-
-fn substr(s: &[u16], start: usize, len: usize) -> JStr {
-    let st = start.min(s.len());
-    let en = st.saturating_add(len).min(s.len());
-    s[st..en].to_vec()
-}
-
-/// JS `decodeURIComponent`; `None` where JS throws `URIError`.
-fn decode_uri_component(s: &[u16]) -> Option<JStr> {
-    let hexv = |c: u16| -> Option<u8> {
-        if c < 128 {
-            (c as u8 as char).to_digit(16).map(|d| d as u8)
+/// `%XX` decoding of a form field (UTF-8); `None` for malformed input.
+fn url_decode(s: &str) -> Option<String> {
+    let b = s.as_bytes();
+    let hex = |c: Option<&u8>| (*c? as char).to_digit(16).map(|d| d as u8);
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' {
+            out.push(hex(b.get(i + 1))? * 16 + hex(b.get(i + 2))?);
+            i += 3;
         } else {
-            None
+            out.push(b[i]);
+            i += 1;
         }
-    };
-    let byte_at = |k: usize| -> Option<u8> {
-        if s.get(k).copied() != Some(b'%' as u16) {
-            return None;
-        }
-        let h = hexv(*s.get(k + 1)?)?;
-        let l = hexv(*s.get(k + 2)?)?;
-        Some(h * 16 + l)
-    };
-    let mut out = JStr::with_capacity(s.len());
-    let mut k = 0;
-    while k < s.len() {
-        if s[k] != b'%' as u16 {
-            out.push(s[k]);
-            k += 1;
-            continue;
-        }
-        let b = byte_at(k)?;
-        k += 3;
-        if b & 0x80 == 0 {
-            out.push(b as u16);
-            continue;
-        }
-        let n = b.leading_ones() as usize;
-        if n == 1 || n > 4 {
-            return None;
-        }
-        let mut oct = vec![b];
-        for _ in 1..n {
-            let c = byte_at(k)?;
-            if c & 0xc0 != 0x80 {
-                return None;
-            }
-            oct.push(c);
-            k += 3;
-        }
-        let st = std::str::from_utf8(&oct).ok()?;
-        out.extend(st.encode_utf16());
     }
-    Some(out)
+    String::from_utf8(out).ok()
 }
 
-fn plus_to_space(s: &[u16]) -> JStr {
-    s.iter()
-        .map(|&c| if c == b'+' as u16 { b' ' as u16 } else { c })
-        .collect()
-}
-
-fn form_field(body: &[u16], key: &[u16]) -> JStr {
-    let kl = lower(key);
-    for pair in body.split(|&c| c == b'&' as u16) {
-        let eq = pair.iter().position(|&c| c == b'=' as u16);
-        let k = match eq {
-            Some(e) => &pair[..e],
-            None => pair,
+/// `Request.Form(key)` on an `application/x-www-form-urlencoded` body.
+fn form_field(body: &str, key: &str) -> String {
+    let want = key.to_lowercase();
+    for pair in body.split('&') {
+        let (k, v) = match pair.split_once('=') {
+            Some((k, v)) => (k, Some(v)),
+            None => (pair, None),
         };
-        let name = decode_uri_component(&plus_to_space(k)).unwrap_or_else(|| k.to_vec());
-        if lower(&name) == kl {
-            let v = match eq {
-                Some(e) => plus_to_space(&pair[e + 1..]),
-                None => JStr::new(),
-            };
-            return decode_uri_component(&v).unwrap_or(v);
+        let k = k.replace('+', " ");
+        let name = url_decode(&k).unwrap_or(k);
+        if name.to_lowercase() == want {
+            let v = v.unwrap_or("").replace('+', " ");
+            return url_decode(&v).unwrap_or(v);
         }
     }
-    JStr::new()
+    String::new()
 }
 
 // ---- built-in functions -----------------------------------------------------------
 
+/// (min args, max args, callable without parentheses)
 fn fn_arity(name: &str) -> Option<(usize, usize, bool)> {
     Some(match name {
         "len" | "ucase" | "lcase" | "trim" | "ltrim" | "rtrim" | "strreverse" | "cstr" | "cint"
@@ -2616,80 +2059,71 @@ fn fn_arity(name: &str) -> Option<(usize, usize, bool)> {
 
 fn call_builtin(name: &str, a: &[Val], line: usize) -> PR<Val> {
     let s = |i: usize| vb_str(&a[i]);
+    let bad = |f: &str| vb_err(5.0, Some(f), line, None);
     Ok(match name {
         "len" => Val::Num(if a[0] == Val::Empty {
             0.0
         } else {
-            s(0).len() as f64
+            s(0).chars().count() as f64
         }),
         "left" => {
             let k = vb_lng(&a[1], line)?;
             if k < 0.0 {
-                return Err(vb_err(5.0, Some("Left"), line, None));
+                return Err(bad("Left"));
             }
-            let st = s(0);
-            Val::Str(st[..rt::idx(k).min(st.len())].to_vec())
+            Val::Str(s(0).chars().take(rt::idx(k)).collect())
         }
         "right" => {
             let k = vb_lng(&a[1], line)?;
             if k < 0.0 {
-                return Err(vb_err(5.0, Some("Right"), line, None));
+                return Err(bad("Right"));
             }
             let st = s(0);
-            if k == 0.0 {
-                Val::Str(JStr::new())
-            } else {
-                let from = st.len().saturating_sub(rt::idx(k));
-                Val::Str(st[from..].to_vec())
-            }
+            let skip = st.chars().count().saturating_sub(rt::idx(k));
+            Val::Str(st.chars().skip(skip).collect())
         }
         "mid" => {
             let start = vb_lng(&a[1], line)?;
             if start < 1.0 {
-                return Err(vb_err(5.0, Some("Mid"), line, None));
+                return Err(bad("Mid"));
             }
             let st = s(0);
-            let from = rt::idx(start - 1.0);
+            let tail = st.chars().skip(rt::idx(start - 1.0));
             if a.len() < 3 {
-                Val::Str(st[from.min(st.len())..].to_vec())
+                Val::Str(tail.collect())
             } else {
                 let len = vb_lng(&a[2], line)?;
                 if len < 0.0 {
-                    return Err(vb_err(5.0, Some("Mid"), line, None));
+                    return Err(bad("Mid"));
                 }
-                Val::Str(substr(&st, from, rt::idx(len)))
+                Val::Str(tail.take(rt::idx(len)).collect())
             }
         }
-        "ucase" => Val::Str(upper(&s(0))),
-        "lcase" => Val::Str(lower(&s(0))),
-        "trim" => Val::Str(trim_spaces(&s(0)).to_vec()),
-        "ltrim" => {
-            let st = s(0);
-            let b = st.iter().take_while(|&&c| c == b' ' as u16).count();
-            Val::Str(st[b..].to_vec())
-        }
-        "rtrim" => Val::Str(rtrim_spaces(&s(0)).to_vec()),
+        "ucase" => Val::Str(s(0).to_uppercase()),
+        "lcase" => Val::Str(s(0).to_lowercase()),
+        "trim" => Val::Str(s(0).trim_matches(' ').to_string()),
+        "ltrim" => Val::Str(s(0).trim_start_matches(' ').to_string()),
+        "rtrim" => Val::Str(s(0).trim_end_matches(' ').to_string()),
         "instr" => {
             let mut start = 1.0;
-            let mut cmp = 0.0;
+            let mut text_compare = false;
             let (s1, s2) = if a.len() == 2 {
                 (0, 1)
             } else {
                 start = vb_lng(&a[0], line)?;
                 if a.len() == 4 {
-                    cmp = vb_lng(&a[3], line)?;
+                    text_compare = vb_lng(&a[3], line)? == 1.0;
                 }
                 (1, 2)
             };
             if start < 1.0 {
-                return Err(vb_err(5.0, Some("InStr"), line, None));
+                return Err(bad("InStr"));
             }
-            let mut h = s(s1);
-            let mut f = s(s2);
-            if cmp == 1.0 {
-                h = lower(&h);
-                f = lower(&f);
-            }
+            let (h, f): (Vec<char>, Vec<char>) = if text_compare {
+                (rt::fold(&s(s1)), rt::fold(&s(s2)))
+            } else {
+                (s(s1).chars().collect(), s(s2).chars().collect())
+            };
             if start > h.len() as f64 {
                 return Ok(Val::Num(0.0));
             }
@@ -2712,29 +2146,19 @@ fn call_builtin(name: &str, a: &[Val], line: usize) -> PR<Val> {
             } else {
                 -1.0
             };
-            let cmp = if a.len() > 5 {
-                vb_lng(&a[5], line)?
-            } else {
-                0.0
-            };
+            let text_compare = a.len() > 5 && vb_lng(&a[5], line)? == 1.0;
             if start < 1.0 || count < -1.0 {
-                return Err(vb_err(5.0, Some("Replace"), line, None));
+                return Err(bad("Replace"));
             }
-            let st = s(0);
-            let from = rt::idx(start - 1.0).min(st.len());
-            Val::Str(rt::literal_replace(
-                &st[from..],
-                &s(1),
-                &s(2),
-                count,
-                cmp == 1.0,
-            ))
+            let tail: String = s(0).chars().skip(rt::idx(start - 1.0)).collect();
+            let max = (count >= 0.0).then(|| rt::idx(count));
+            Val::Str(rt::literal_replace(&tail, &s(1), &s(2), max, text_compare))
         }
-        "strreverse" => Val::Str(rt::reverse_cp(&s(0))),
+        "strreverse" => Val::Str(s(0).chars().rev().collect()),
         "cstr" => Val::Str(s(0)),
         "cint" => {
             let r = bankers(vb_num(&a[0], line)?);
-            if r < -32768.0 || r > 32767.0 {
+            if !(-32768.0..=32767.0).contains(&r) {
                 return Err(vb_err(6.0, Some("CInt"), line, None));
             }
             Val::Num(r)
@@ -2742,26 +2166,23 @@ fn call_builtin(name: &str, a: &[Val], line: usize) -> PR<Val> {
         "clng" => Val::Num(vb_lng(&a[0], line)?),
         "cdbl" => Val::Num(vb_num(&a[0], line)?),
         "isnumeric" => Val::Bool(match &a[0] {
-            Val::Str(st) => is_num_str(st),
+            Val::Str(st) => vb_parse(st).is_some(),
             _ => true,
         }),
         "chr" => {
             let n = vb_lng(&a[0], line)?;
-            if !(0.0..=255.0).contains(&n) {
-                return Err(vb_err(5.0, Some("Chr"), line, None));
-            }
-            Val::Str(vec![n as u16])
-        }
-        "asc" => {
-            let st = s(0);
-            match st.first() {
-                None => return Err(vb_err(5.0, Some("Asc"), line, None)),
-                Some(&c) => Val::Num(c as f64),
+            match char::from_u32(n as u32).filter(|_| (0.0..=255.0).contains(&n)) {
+                Some(c) => Val::Str(c.to_string()),
+                None => return Err(bad("Chr")),
             }
         }
-        "now" => Val::Str(js(VB_NOW)),
-        "date" => Val::Str(js("12/31/1999")),
-        "time" => Val::Str(js("11:59:59 PM")),
+        "asc" => match s(0).chars().next() {
+            None => return Err(bad("Asc")),
+            Some(c) => Val::Num(c as u32 as f64),
+        },
+        "now" => Val::Str(VB_NOW.into()),
+        "date" => Val::Str("12/31/1999".into()),
+        "time" => Val::Str("11:59:59 PM".into()),
         _ => return Err(Fault::new("E-4799", "unknown function", Some(line))),
     })
 }
@@ -2777,10 +2198,10 @@ struct Vm<'r> {
     vars: HashMap<String, Val>,
     explicit: bool,
     err_number: f64,
-    err_desc: JStr,
-    err_source: JStr,
+    err_desc: String,
+    err_source: String,
     resume_next: bool,
-    status: Option<JStr>,
+    status: Option<String>,
 }
 
 fn cap_val(v: Val) -> Val {
@@ -2799,6 +2220,12 @@ impl Vm<'_> {
         Ok(())
     }
 
+    fn clear_err(&mut self) {
+        self.err_number = 0.0;
+        self.err_desc.clear();
+        self.err_source.clear();
+    }
+
     fn call_fn(&mut self, name: &str, display: &str, args: &[Val], line: usize) -> PR<Val> {
         let Some((min, max, _)) = fn_arity(name) else {
             return Err(vb_err(13.0, Some(display), line, Some("E-4707")));
@@ -2813,37 +2240,30 @@ impl Vm<'_> {
         let name = format!("{}.{}", n.obj_name, n.prop_name);
         let no_args = |n: &MemberRef| -> PR<()> {
             if n.args.as_ref().is_some_and(|a| !a.is_empty()) {
-                return Err(vb_err(
-                    450.0,
-                    Some(&format!("{}.{}", n.obj_name, n.prop_name)),
-                    n.line,
-                    None,
-                ));
+                return Err(vb_err(450.0, Some(&name), n.line, None));
             }
             Ok(())
         };
         match n.obj.as_str() {
-            "request" => {
-                if n.prop == "servervariables" {
+            "request" => match n.prop.as_str() {
+                "servervariables" => {
                     let Some(args) = n.args.as_ref().filter(|a| a.len() == 1) else {
                         return Err(vb_err(450.0, Some(&name), n.line, None));
                     };
-                    let key = upper(&vb_str(&self.ev(&args[0])?));
+                    let key = vb_str(&self.ev(&args[0])?).to_uppercase();
                     let r = &self.rt;
-                    let k = rt::lossy(&key);
-                    return Ok(Val::Str(match k.as_str() {
+                    return Ok(Val::Str(match key.as_str() {
                         "REQUEST_METHOD" => r.verb.clone(),
                         "PATH_INFO" | "URL" | "SCRIPT_NAME" => r.path.clone(),
                         "HTTP_USER_AGENT" => r.ua.clone(),
-                        "CONTENT_LENGTH" => js(&r.body.len().to_string()),
-                        "SERVER_SOFTWARE" => js("Microsoft-IIS/5.0"),
-                        _ => JStr::new(),
+                        "CONTENT_LENGTH" => r.body_bytes.to_string(),
+                        "SERVER_SOFTWARE" => "Microsoft-IIS/5.0".into(),
+                        _ => String::new(),
                     }));
                 }
-                if n.prop == "form" {
-                    let args = match n.args.as_ref() {
-                        None => return Ok(Val::Str(self.rt.body.clone())),
-                        Some(a) if a.is_empty() => return Ok(Val::Str(self.rt.body.clone())),
+                "form" => {
+                    let args = match n.args.as_deref() {
+                        None | Some([]) => return Ok(Val::Str(self.rt.body.clone())),
                         Some(a) => a,
                     };
                     if args.len() != 1 {
@@ -2852,11 +2272,12 @@ impl Vm<'_> {
                     let key = vb_str(&self.ev(&args[0])?);
                     return Ok(Val::Str(form_field(&self.rt.body, &key)));
                 }
-                if n.prop == "totalbytes" {
+                "totalbytes" => {
                     no_args(n)?;
-                    return Ok(Val::Num(self.rt.body.len() as f64));
+                    return Ok(Val::Num(self.rt.body_bytes as f64));
                 }
-            }
+                _ => {}
+            },
             "err" => {
                 no_args(n)?;
                 match n.prop.as_str() {
@@ -2870,7 +2291,7 @@ impl Vm<'_> {
                 no_args(n)?;
                 if n.prop == "status" {
                     return Ok(Val::Str(
-                        self.status.clone().unwrap_or_else(|| js("200 OK")),
+                        self.status.clone().unwrap_or_else(|| "200 OK".into()),
                     ));
                 }
             }
@@ -2879,52 +2300,44 @@ impl Vm<'_> {
         Err(vb_err(438.0, Some(&name), n.line, None))
     }
 
+    /// Evaluate an expression. The work is split over small functions so that deeply
+    /// nested expressions stay cheap on the stack.
     fn ev(&mut self, n: &Ex) -> PR<Val> {
-        if let Ex::Chain(first, rest) = n {
-            for _ in rest {
+        match n {
+            Ex::Chain(first, rest) => self.ev_chain(first, rest),
+            _ => {
                 self.rt.tick()?;
+                self.ev_node(n)
             }
-            let mut acc = self.ev(first)?;
-            for (op, rhs, line) in rest {
-                let b = self.ev(rhs)?;
-                acc = binop(op, acc, b, *line)?;
-            }
-            return Ok(acc);
         }
-        self.rt.tick()?;
+    }
+
+    fn ev_chain(&mut self, first: &Ex, rest: &[(&'static str, Ex, usize)]) -> PR<Val> {
+        for _ in rest {
+            self.rt.tick()?;
+        }
+        let mut acc = self.ev(first)?;
+        for (op, rhs, line) in rest {
+            let b = self.ev(rhs)?;
+            acc = binop(op, acc, b, *line)?;
+        }
+        Ok(acc)
+    }
+
+    fn ev_node(&mut self, n: &Ex) -> PR<Val> {
         match n {
             Ex::Lit(v) => Ok(v.clone()),
             Ex::Var {
                 name,
                 display,
                 line,
-            } => {
-                if let Some(v) = self.vars.get(name) {
-                    return Ok(v.clone());
-                }
-                if fn_arity(name).is_some_and(|f| f.2) {
-                    return self.call_fn(name, display, &[], *line);
-                }
-                if self.explicit {
-                    return Err(vb_err(500.0, Some(display), *line, None));
-                }
-                Ok(Val::Empty)
-            }
+            } => self.ev_var(name, display, *line),
             Ex::Call {
                 name,
                 display,
                 args,
                 line,
-            } => {
-                if self.vars.contains_key(name) {
-                    return Err(vb_err(13.0, Some(display), *line, None));
-                }
-                let mut vals = Vec::with_capacity(args.len());
-                for a in args {
-                    vals.push(self.ev(a)?);
-                }
-                self.call_fn(name, display, &vals, *line)
-            }
+            } => self.ev_call(name, display, args, *line),
             Ex::Member(m) => self.member(m),
             Ex::Neg(a, line) => {
                 let v = self.ev(a)?;
@@ -2937,16 +2350,33 @@ impl Vm<'_> {
                 }
                 Ok(Val::Num(!(vb_lng(&v, *line)? as i32) as f64))
             }
-            Ex::Chain(..) => Err(Fault::new("E-4799", "unreachable", None)),
+            Ex::Chain(first, rest) => self.ev_chain(first, rest),
         }
     }
 
-    fn eval_args(&mut self, args: &[Ex]) -> PR<Vec<Val>> {
-        let mut out = Vec::with_capacity(args.len());
-        for a in args {
-            out.push(self.ev(a)?);
+    fn ev_var(&mut self, name: &str, display: &str, line: usize) -> PR<Val> {
+        if let Some(v) = self.vars.get(name) {
+            return Ok(v.clone());
         }
-        Ok(out)
+        if fn_arity(name).is_some_and(|f| f.2) {
+            return self.call_fn(name, display, &[], line);
+        }
+        if self.explicit {
+            return Err(vb_err(500.0, Some(display), line, None));
+        }
+        Ok(Val::Empty)
+    }
+
+    fn ev_call(&mut self, name: &str, display: &str, args: &[Ex], line: usize) -> PR<Val> {
+        if self.vars.contains_key(name) {
+            return Err(vb_err(13.0, Some(display), line, None));
+        }
+        let vals = self.eval_args(args)?;
+        self.call_fn(name, display, &vals, line)
+    }
+
+    fn eval_args(&mut self, args: &[Ex]) -> PR<Vec<Val>> {
+        args.iter().map(|a| self.ev(a)).collect()
     }
 
     fn invoke(&mut self, s: &MemberRef) -> PR<u8> {
@@ -2993,9 +2423,7 @@ impl Vm<'_> {
             "err" => {
                 if s.prop == "clear" {
                     arity(0)?;
-                    self.err_number = 0.0;
-                    self.err_desc.clear();
-                    self.err_source.clear();
+                    self.clear_err();
                     return Ok(0);
                 }
                 if s.prop == "raise" {
@@ -3003,26 +2431,21 @@ impl Vm<'_> {
                         return Err(vb_err(450.0, Some(&name), s.line, None));
                     }
                     let num = vb_lng(&args[0], s.line)?;
-                    let source = if args.len() > 1 {
-                        vb_str(&args[1])
-                    } else {
-                        js("Middleware.asp")
+                    let source = match args.get(1) {
+                        Some(v) => vb_str(v),
+                        None => "Middleware.asp".into(),
                     };
-                    let desc = if args.len() > 2 {
-                        vb_str(&args[2])
-                    } else {
-                        js(vb_err_desc(num).unwrap_or("Unknown runtime error"))
+                    let description = match args.get(2) {
+                        Some(v) => vb_str(v),
+                        None => vb_err_desc(num).unwrap_or("Unknown runtime error").into(),
                     };
-                    let mut msg = source.clone();
-                    msg.extend(js(&format!(" error '{}': ", vb_hex(num))));
-                    msg.extend_from_slice(&desc);
                     return Err(Fault {
                         code: "E-4710",
-                        message: msg,
+                        message: format!("{source} error '{}': {description}", vb_hex(num)),
                         line: Some(s.line),
                         vb: Some(Box::new(VbInfo {
                             number: num,
-                            description: desc,
+                            description,
                             source,
                         })),
                     });
@@ -3040,15 +2463,7 @@ impl Vm<'_> {
             "response" => {
                 if s.prop == "status" {
                     let st = vb_str(&v);
-                    let ok = st.len() >= 3
-                        && (b'1' as u16..=b'5' as u16).contains(&st[0])
-                        && is_digit(st[1])
-                        && is_digit(st[2])
-                        && (st.len() == 3
-                            || (st[3] == b' ' as u16
-                                && st.len() <= 84
-                                && st[4..].iter().all(|&c| (0x20..=0x7e).contains(&c))));
-                    if !ok {
+                    if !valid_status(&st) {
                         return Err(vb_err(
                             5.0,
                             Some(&format!("Response.Status = \"{}\"", clip(&st))),
@@ -3091,7 +2506,6 @@ impl Vm<'_> {
         self.rt.line = Some(s.line());
         self.rt.tick()?;
         match self.exec_inner(s) {
-            Ok(r) => Ok(r),
             Err(e) if self.resume_next && TRAPPABLE.contains(&e.code) => {
                 match e.vb {
                     Some(vb) => {
@@ -3102,12 +2516,12 @@ impl Vm<'_> {
                     None => {
                         self.err_number = 5.0;
                         self.err_desc = e.message;
-                        self.err_source = js("Microsoft VBScript runtime error");
+                        self.err_source = "Microsoft VBScript runtime error".into();
                     }
                 }
                 Ok(0)
             }
-            Err(e) => Err(e),
+            r => r,
         }
     }
 
@@ -3116,8 +2530,47 @@ impl Vm<'_> {
             return Ok(true);
         };
         let v = self.ev(cond)?;
-        let b = vb_bool(&v, line)?;
-        Ok(if *until { !b } else { b })
+        Ok(vb_bool(&v, line)? != *until)
+    }
+
+    fn exec_for(
+        &mut self,
+        (name, display): (&str, &str),
+        (from, to, step): (&Ex, &Ex, &Option<Ex>),
+        body: &[St],
+        line: usize,
+    ) -> PR<u8> {
+        let v = self.ev(from)?;
+        let from = vb_num(&v, line)?;
+        let v = self.ev(to)?;
+        let to = vb_num(&v, line)?;
+        let step = match step {
+            Some(e) => {
+                let v = self.ev(e)?;
+                vb_num(&v, line)?
+            }
+            None => 1.0,
+        };
+        self.set_var(name, display, Val::Num(from), line)?;
+        loop {
+            let cur = vb_num(self.vars.get(name).unwrap_or(&Val::Empty), line)?;
+            if if step >= 0.0 { cur > to } else { cur < to } {
+                break;
+            }
+            self.rt.tick()?;
+            let r = self.run(body)?;
+            if r == EXIT_FOR {
+                break;
+            }
+            if r != 0 {
+                return Ok(r);
+            }
+            self.rt.line = Some(line);
+            let cur = vb_num(self.vars.get(name).unwrap_or(&Val::Empty), line)?;
+            let next = vb_finite(cur + step, line)?;
+            self.set_var(name, display, Val::Num(next), line)?;
+        }
+        Ok(0)
     }
 
     fn exec_inner(&mut self, s: &St) -> PR<u8> {
@@ -3169,40 +2622,7 @@ impl Vm<'_> {
                 step,
                 body,
                 line,
-            } => {
-                let line = *line;
-                let v = self.ev(from)?;
-                let from = vb_num(&v, line)?;
-                let v = self.ev(to)?;
-                let to = vb_num(&v, line)?;
-                let step = match step {
-                    Some(e) => {
-                        let v = self.ev(e)?;
-                        vb_num(&v, line)?
-                    }
-                    None => 1.0,
-                };
-                self.set_var(name, display, Val::Num(from), line)?;
-                loop {
-                    let cur = vb_num(self.vars.get(name).unwrap_or(&Val::Empty), line)?;
-                    if if step >= 0.0 { cur > to } else { cur < to } {
-                        break;
-                    }
-                    self.rt.tick()?;
-                    let r = self.run(body)?;
-                    if r == EXIT_FOR {
-                        break;
-                    }
-                    if r != 0 {
-                        return Ok(r);
-                    }
-                    self.rt.line = Some(line);
-                    let cur = vb_num(self.vars.get(name).unwrap_or(&Val::Empty), line)?;
-                    let next = vb_finite(cur + step, line)?;
-                    self.set_var(name, display, Val::Num(next), line)?;
-                }
-                Ok(0)
-            }
+            } => self.exec_for((name, display), (from, to, step), body, *line),
             St::Do {
                 pre,
                 post,
@@ -3238,7 +2658,7 @@ impl Vm<'_> {
                 for (tests, body) in cases {
                     for t in tests {
                         let tv = self.ev(t)?;
-                        if vb_compare(&v, &tv, *line)? == 0 {
+                        if vb_compare(&v, &tv, *line)?.is_eq() {
                             return self.run(body);
                         }
                     }
@@ -3251,44 +2671,51 @@ impl Vm<'_> {
             St::Exit(is_for, _) => Ok(if *is_for { EXIT_FOR } else { EXIT_DO }),
             St::OnError(resume, _) => {
                 self.resume_next = *resume;
-                self.err_number = 0.0;
-                self.err_desc.clear();
-                self.err_source.clear();
+                self.clear_err();
                 Ok(0)
             }
         }
     }
 }
 
+/// `Response.Status`: "NNN" or "NNN Reason" (printable ASCII, at most 84 characters),
+/// with a status code from 100 to 599.
+fn valid_status(st: &str) -> bool {
+    let b = st.as_bytes();
+    b.len() >= 3
+        && (b'1'..=b'5').contains(&b[0])
+        && b[1].is_ascii_digit()
+        && b[2].is_ascii_digit()
+        && (b.len() == 3
+            || (b[3] == b' ' && b.len() <= 84 && b[4..].iter().all(|c| (b' '..=b'~').contains(c))))
+}
+
 fn binop(op: &str, a: Val, b: Val, line: usize) -> PR<Val> {
     let num = |x: f64| Ok(Val::Num(x));
+    let concat = |a: &Val, b: &Val| Ok(Val::Str(rt::cap(vb_str(a) + &vb_str(b))));
     match op {
-        "&" => {
-            let mut s = vb_str(&a);
-            s.extend(vb_str(&b));
-            Ok(Val::Str(rt::cap(s)))
-        }
+        "&" => concat(&a, &b),
         "+" => {
             let sa = matches!(a, Val::Str(_));
             let sb = matches!(b, Val::Str(_));
             if (sa || sb) && (sa || a == Val::Empty) && (sb || b == Val::Empty) {
-                let mut s = vb_str(&a);
-                s.extend(vb_str(&b));
-                return Ok(Val::Str(rt::cap(s)));
+                return concat(&a, &b);
             }
             let x = vb_num(&a, line)?;
             let y = vb_num(&b, line)?;
             num(vb_finite(x + y, line)?)
         }
-        "-" => {
+        "-" | "*" | "^" => {
             let x = vb_num(&a, line)?;
             let y = vb_num(&b, line)?;
-            num(vb_finite(x - y, line)?)
-        }
-        "*" => {
-            let x = vb_num(&a, line)?;
-            let y = vb_num(&b, line)?;
-            num(vb_finite(x * y, line)?)
+            num(vb_finite(
+                match op {
+                    "-" => x - y,
+                    "*" => x * y,
+                    _ => x.powf(y),
+                },
+                line,
+            )?)
         }
         "/" => {
             let y = vb_num(&b, line)?;
@@ -3310,17 +2737,12 @@ fn binop(op: &str, a: Val, b: Val, line: usize) -> PR<Val> {
                 (x / y).trunc() + 0.0
             })
         }
-        "^" => {
-            let x = vb_num(&a, line)?;
-            let y = vb_num(&b, line)?;
-            num(vb_finite(rt::js_pow(x, y), line)?)
-        }
-        "=" => Ok(Val::Bool(vb_compare(&a, &b, line)? == 0)),
-        "<>" => Ok(Val::Bool(vb_compare(&a, &b, line)? != 0)),
-        "<" => Ok(Val::Bool(vb_compare(&a, &b, line)? < 0)),
-        ">" => Ok(Val::Bool(vb_compare(&a, &b, line)? > 0)),
-        "<=" => Ok(Val::Bool(vb_compare(&a, &b, line)? <= 0)),
-        ">=" => Ok(Val::Bool(vb_compare(&a, &b, line)? >= 0)),
+        "=" => Ok(Val::Bool(vb_compare(&a, &b, line)?.is_eq())),
+        "<>" => Ok(Val::Bool(vb_compare(&a, &b, line)?.is_ne())),
+        "<" => Ok(Val::Bool(vb_compare(&a, &b, line)?.is_lt())),
+        ">" => Ok(Val::Bool(vb_compare(&a, &b, line)?.is_gt())),
+        "<=" => Ok(Val::Bool(vb_compare(&a, &b, line)?.is_le())),
+        ">=" => Ok(Val::Bool(vb_compare(&a, &b, line)?.is_ge())),
         "and" | "or" | "xor" => {
             if let (Val::Bool(x), Val::Bool(y)) = (&a, &b) {
                 return Ok(Val::Bool(match op {
@@ -3345,20 +2767,18 @@ fn binop(op: &str, a: Val, b: Val, line: usize) -> PR<Val> {
     }
 }
 
-fn execute_program(prog: Program, rt: &mut Rt) -> PR<()> {
+fn run_vb(src: &str, rt: &mut Rt) -> PR<()> {
+    let prog = parse(&tokenize(src)?)?;
     let mut vm = Vm {
         rt,
-        vars: HashMap::new(),
+        vars: prog.declared.into_iter().map(|k| (k, Val::Empty)).collect(),
         explicit: prog.explicit,
         err_number: 0.0,
-        err_desc: JStr::new(),
-        err_source: JStr::new(),
+        err_desc: String::new(),
+        err_source: String::new(),
         resume_next: false,
         status: None,
     };
-    for k in &prog.declared {
-        vm.vars.insert(k.clone(), Val::Empty);
-    }
     match vm.run(&prog.body) {
         Ok(_) => {}
         Err(e) if e.code == "E-4710" => {
@@ -3368,29 +2788,12 @@ fn execute_program(prog: Program, rt: &mut Rt) -> PR<()> {
         }
         Err(e) => return Err(e),
     }
-    if let Some(st) = &vm.status {
-        if parse_num(&st[..3.min(st.len())]) >= 400.0 {
-            let st = st.clone();
+    if let Some(st) = vm.status.take() {
+        if st.get(..3).and_then(|c| c.parse::<u16>().ok()) >= Some(400) {
             vm.rt.reject(&st, "E-4710");
         }
     }
     Ok(())
-}
-
-fn run_vb(src: &[u16], rt: &mut Rt) -> PR<()> {
-    let toks = tokenize(src)?;
-    // Shallow scripts (the norm) run on the caller's stack. Deeply nested ones -- up
-    // to the 64-level limit, or long chains of single-line Ifs, which the JS accepts
-    // without a limit -- are re-parsed and run on a dedicated thread with a big stack.
-    // Parsing has no side effects, so the restart is invisible.
-    match parse(&toks, false) {
-        Ok(prog) => execute_program(prog, rt),
-        Err(e) if e.code == rt::RESTART => {
-            let toks = &toks;
-            rt::on_big_stack(move || execute_program(parse(toks, true)?, rt))
-        }
-        Err(e) => Err(e),
-    }
 }
 
 #[cfg(test)]
@@ -3398,7 +2801,7 @@ mod tests {
     use super::*;
     use crate::middleware_common::{MiddlewareError, MiddlewareOutcome};
 
-    const UA: &str = "Mozilla/4.0 (compatible; MSIE 5.5; Windows NT 5.0)";
+    const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Gecko/20100101 Firefox/128.0";
     const BODY: &str = r#"{"order_id":1999}"#;
 
     fn ctx() -> MiddlewareRequest<'static> {
@@ -3426,11 +2829,11 @@ mod tests {
 
     fn fail(src: &str, code: &str) -> MiddlewareError {
         match run(src, &ctx()) {
-            Ok(o) => panic!("expected failure {code}, got ok {o:?}"),
+            Ok(o) => panic!("expected failure {code} for {src:?}, got ok {o:?}"),
             Err(e) => {
                 assert_eq!(
                     e.code, code,
-                    "expected {code}, got {}: {}",
+                    "expected {code} for {src:?}, got {}: {}",
                     e.code, e.message
                 );
                 e
@@ -3452,89 +2855,7 @@ mod tests {
     }
 
     #[test]
-    fn shared_default_ctx_and_empty_script() {
-        let empty = ok("");
-        assert!(empty.headers.is_empty());
-        let o = ok(
-            r#"Response.Write Request.ServerVariables("REQUEST_METHOD") & " " & Request.ServerVariables("PATH_INFO")"#,
-        );
-        assert_eq!(o.trace, vec!["POST /api/v1/items"]);
-    }
-
-    #[test]
-    fn shared_script_size_and_line_limits() {
-        let big = fail(&"x".repeat(9000), "E-4701");
-        assert!(big.message.contains("8192"));
-        fail(&"\n".repeat(200), "E-4701");
-        // multi-byte characters count as bytes
-        fail(&format!("' {}", "é".repeat(4100)), "E-4701");
-        ok(&format!("' {}", "é".repeat(4094)));
-    }
-
-    #[test]
-    fn shared_header_rules() {
-        fail(r#"Response.AddHeader "Set-Cookie", "x""#, "E-4705");
-        fail(r#"Response.AddHeader "X-Bad Name", "x""#, "E-4705");
-        fail(r#"Response.AddHeader "X-" & String1, "x""#, "E-4705");
-        fail(
-            r#"Response.AddHeader "X-Evil" & vbCrLf & "Set-Cookie: a", "x""#,
-            "E-4705",
-        );
-        fail(
-            &format!(r#"Response.AddHeader "X-{}", "x""#, "A".repeat(61)),
-            "E-4705",
-        );
-        let o = ok("Dim i, s
-For i = 1 To 300
-  s = s & \"v\"
-Next
-Response.AddHeader \"X-Long\", s
-Response.AddHeader \"X-Crlf\", \"a\" & vbCrLf & \"b\" & Chr(7)");
-        assert_eq!(hdr(&o, "X-Long").map(str::len), Some(256));
-        assert_eq!(hdr(&o, "X-Crlf"), Some("a  b?"));
-        let many: Vec<String> = (0..17)
-            .map(|i| format!("Response.AddHeader \"X-H{i}\", \"v\""))
-            .collect();
-        fail(&many.join("\n"), "E-4705");
-    }
-
-    #[test]
-    fn shared_prototype_ish_names_are_plain_variables() {
-        let o = ok("Option Explicit
-Dim constructor, prototype, hasOwnProperty, toString
-constructor = \"c\" : prototype = 2 : hasOwnProperty = True : toString = constructor & prototype
-Response.Write toString & hasOwnProperty");
-        assert_eq!(o.trace, vec!["c2True"]);
-        fail("__proto__ = 1", "E-4702");
-    }
-
-    #[test]
-    fn shared_step_budget_exhaustion() {
-        for src in [
-            "Do While True\nLoop",
-            "Dim i\nFor i = 1 To 1000000000\nNext",
-            "Dim i\nFor i = 1 To 2 Step 0\nNext",
-        ] {
-            let t0 = std::time::Instant::now();
-            let e = fail(src, "E-4704");
-            assert!(t0.elapsed().as_millis() < 1500);
-            assert!(e.line.is_some());
-        }
-    }
-
-    #[test]
-    fn shared_string_values_capped() {
-        let o = ok("Dim s, i
-s = \"x\"
-For i = 1 To 20
-  s = s & s
-Next
-Response.Write Len(s)");
-        assert_eq!(o.trace, vec!["4096"]);
-    }
-
-    #[test]
-    fn sample_passes_on_default_ctx() {
+    fn sample_passes_for_a_browser() {
         let o = ok(SAMPLE);
         assert_eq!(o.rejected, None);
         assert_eq!(o.rewritten_path, None);
@@ -3544,13 +2865,24 @@ Response.Write Len(s)");
         assert_eq!(hdr(&o, "X-ASP-Swallowed-Error"), Some("Overflow: 'CInt'"));
         assert_eq!(hdr(&o, "X-ASP-Generated"), Some("12/31/1999 11:59:59 PM"));
         assert_eq!(o.trace, vec!["Policy evaluated for POST /api/v1/items"]);
-        assert!(o.steps > 0 && o.steps < 1000);
+        assert_eq!(o.steps, 102);
+        let get = ok_with(
+            SAMPLE,
+            &MiddlewareRequest {
+                verb: "GET",
+                body: "",
+                ..ctx()
+            },
+        );
+        assert_eq!(hdr(&get, "X-ASP-Cache"), Some("pray"));
+        assert_eq!(hdr(&get, "X-ASP-Checksum"), Some("0"));
+        assert_eq!(get.steps, 84);
     }
 
     #[test]
     fn sample_rejects_curl() {
         let req = MiddlewareRequest {
-            user_agent: "curl/8.4.0",
+            user_agent: "curl/8.0",
             ..ctx()
         };
         let o = ok_with(SAMPLE, &req);
@@ -3562,6 +2894,52 @@ Response.Write Len(s)");
             ))
         );
         assert!(o.headers.is_empty());
+        assert_eq!(o.steps, 24);
+    }
+
+    #[test]
+    fn empty_script_and_request_variables() {
+        assert_eq!(ok(""), MiddlewareOutcome::default());
+        let o = ok(r#"Response.Write Request.ServerVariables("request_method")
+Response.Write vbCrLf & Request.ServerVariables("PATH_INFO") & "|" & Request.ServerVariables("URL")
+Response.Write vbCrLf & Request.ServerVariables("HTTP_USER_AGENT")
+Response.Write vbCrLf & Request.ServerVariables("CONTENT_LENGTH")
+Response.Write vbCrLf & Request.ServerVariables("SERVER_SOFTWARE")
+Response.Write vbCrLf & "[" & Request.ServerVariables("NO_SUCH_VAR") & "]"
+Response.Write vbCrLf & Request.Form
+Response.Write vbCrLf & Request.TotalBytes"#);
+        assert_eq!(
+            o.trace,
+            vec![
+                "POST",
+                "/api/v1/items|/api/v1/items",
+                UA,
+                "17",
+                "Microsoft-IIS/5.0",
+                "[]",
+                BODY,
+                "17"
+            ]
+        );
+        let req = MiddlewareRequest {
+            body: "name=Bill+Gates&x=%41&utf=%C3%A9&bad=%zz&flag",
+            ..ctx()
+        };
+        let form = ok_with(
+            r#"Response.Write Request.Form("NAME") & "|" & Request.Form("x") & "|" & Request.Form("utf") & "|" & Request.Form("bad") & "|" & Request.Form("flag") & "|" & Request.Form("none")"#,
+            &req,
+        );
+        assert_eq!(form.trace, vec!["Bill Gates|A|é|%zz||"]);
+        // CONTENT_LENGTH and TotalBytes count bytes, Len counts characters.
+        let utf = MiddlewareRequest {
+            body: "é😀",
+            ..ctx()
+        };
+        let o = ok_with(
+            "Response.Write Request.TotalBytes & \" \" & Len(Request.Form)",
+            &utf,
+        );
+        assert_eq!(o.trace, vec!["6 2"]);
     }
 
     #[test]
@@ -3569,34 +2947,85 @@ Response.Write Len(s)");
         let cases = [
             (r#"Len("abc")"#, "3"),
             ("Len(Empty)", "0"),
+            ("Len(12.5)", "4"),
+            (r#"Len("é😀")"#, "2"),
             (r#"Left("abcdef", 2)"#, "ab"),
+            (r#"Left("ab", 9)"#, "ab"),
+            (r#"Left("😀😀x", 2)"#, "😀😀"),
             (r#"Right("abcdef", 2)"#, "ef"),
             (r#"Right("abc", 0)"#, ""),
+            (r#"Right("x😀", 1)"#, "😀"),
             (r#"Mid("abcdef", 2, 3)"#, "bcd"),
             (r#"Mid("abcdef", 3)"#, "cdef"),
-            (r#"UCase("abc")"#, "ABC"),
-            (r#"LCase("ABC")"#, "abc"),
+            (r#"Mid("abc", 9)"#, ""),
+            (r#"Mid("a😀b", 2, 1)"#, "😀"),
+            (r#"UCase("abcé")"#, "ABCÉ"),
+            (r#"LCase("ABCÉ")"#, "abcé"),
             (r#""<" & Trim("  a b  ") & ">""#, "<a b>"),
             (r#""<" & LTrim("  a ") & RTrim(" b  ") & ">""#, "<a  b>"),
+            (r#""<" & Trim(vbTab & " a ") & ">""#, "<\t a>"),
             (r#"InStr("hello", "l")"#, "3"),
             (r#"InStr(4, "hello", "l")"#, "4"),
             (r#"InStr("hello", "z")"#, "0"),
+            (r#"InStr(9, "hello", "l")"#, "0"),
+            (r#"InStr(2, "hello", "")"#, "2"),
             (r#"InStr(1, "HELLO", "l", 1)"#, "3"),
+            (r#"InStr(1, "HELLO", "l", 0)"#, "0"),
+            (r#"InStr("😀x", "x")"#, "2"),
+            (r#"InStr(1, "İx", "x", 1)"#, "2"),
             (r#"Replace("a.b.c", ".", "-")"#, "a-b-c"),
             (r#"Replace("aXbxc", "x", "-", 1, -1, 1)"#, "a-b-c"),
             (r#"Replace("a.b.c", ".", "-", 1, 1)"#, "a-b.c"),
+            (r#"Replace("a.b.c", ".", "-", 3)"#, "b-c"),
+            (r#"Replace("abc", "", "-")"#, "abc"),
             (r#"Replace("(.*)+", ".*", "!")"#, "(!)+"),
-            (r#"StrReverse("abc")"#, "cba"),
+            (r#"StrReverse("abc😀")"#, "😀cba"),
             ("CStr(42)", "42"),
+            ("CStr(True)", "True"),
             (r#"CInt("2.5")"#, "2"),
             ("CInt(3.5)", "4"),
+            ("CInt(-2.5)", "-2"),
             (r#"CLng("123456")"#, "123456"),
+            (r#"CDbl(" 1.5e3 ")"#, "1500"),
             (r#"IsNumeric("12.5")"#, "True"),
+            (r#"IsNumeric(" 12 ")"#, "True"),
             (r#"IsNumeric("abc")"#, "False"),
+            (r#"IsNumeric("1e999")"#, "False"),
+            ("IsNumeric(Empty)", "True"),
             ("Chr(65)", "A"),
+            ("Asc(Chr(233))", "233"),
             (r#"Asc("A")"#, "65"),
+            (r#"Asc("😀")"#, "128512"),
             ("Now", "12/31/1999 11:59:59 PM"),
             ("Now()", "12/31/1999 11:59:59 PM"),
+            ("Date", "12/31/1999"),
+            ("Time", "11:59:59 PM"),
+        ];
+        for (expr, want) in cases {
+            assert_eq!(vb_eval(expr), want, "{expr}");
+        }
+    }
+
+    #[test]
+    fn cstr_number_formatting() {
+        let cases = [
+            ("1 / 3", "0.333333333333333"),
+            ("0.1 + 0.2", "0.3"),
+            ("10 / 4", "2.5"),
+            ("2 ^ 49", "562949953421312"),
+            ("2 ^ 50", "1.12589990684262E+15"),
+            ("1e15", "1E+15"),
+            ("100000000000000000000 * 10", "1E+21"),
+            ("-1.5e20", "-1.5E+20"),
+            ("0.000001", "0.000001"),
+            ("1e-7", "1E-07"),
+            ("1.5e-7 * 1", "1.5E-07"),
+            ("&HFF", "255"),
+            ("&HFFFFFFFF", "-1"),
+            ("&H7FFFFFFF&", "2147483647"),
+            ("vbObjectError", "-2147221504"),
+            ("-0", "0"),
+            ("2 ^ 0.5", "1.4142135623731"),
         ];
         for (expr, want) in cases {
             assert_eq!(vb_eval(expr), want, "{expr}");
@@ -3609,93 +3038,272 @@ Response.Write Len(s)");
             ("1 + 2 * 3", "7"),
             ("(1 + 2) * 3", "9"),
             ("7 \\ 2", "3"),
+            ("-7 \\ 2", "-3"),
             ("7 Mod 3", "1"),
             ("2 ^ 3", "8"),
             ("-2 ^ 2", "-4"),
+            ("2 ^ -1", "0.5"),
             ("10 / 4", "2.5"),
             (r#""1" + 2"#, "3"),
             (r#""a" + "b""#, "ab"),
+            (r#""a" + Empty"#, "a"),
             (r#""a" & 1"#, "a1"),
+            ("True + 1", "0"),
             ("True And False", "False"),
             ("True Or False", "True"),
             ("True Xor True", "False"),
             ("Not False", "True"),
+            ("Not 0", "-1"),
             ("6 And 3", "2"),
+            ("6 Or 3", "7"),
+            ("6 Xor 3", "5"),
             ("3 > 2", "True"),
             ("3 <= 2", "False"),
+            ("3 >= 3", "True"),
             (r#""abc" < "abd""#, "True"),
             (r#""B" = "b""#, "False"),
+            (r#""10" = 10"#, "True"),
+            (r#""x" > 10"#, "True"),
+            (r#"10 < "x""#, "True"),
+            (r#"Empty = """#, "True"),
+            ("Empty = 0", "True"),
             ("1 = 1 Or 1 = 2", "True"),
             ("2 <> 2", "False"),
-            ("&HFF", "255"),
             ("Empty & \"x\"", "x"),
         ];
         for (expr, want) in cases {
             assert_eq!(vb_eval(expr), want, "{expr}");
         }
+        assert_eq!(ok("If \" true \" Then Response.Write 1").trace, vec!["1"]);
+        assert!(ok("If \"0\" Then Response.Write 1").trace.is_empty());
     }
 
     #[test]
-    fn runtime_errors() {
-        let e = fail("Response.Write CInt(40000)", "E-4706");
-        assert!(e.message.contains("800a0006") && e.message.contains("Overflow"));
-        fail("Response.Write Chr(300)", "E-4706");
-        fail(r#"Response.Write Left("a", -1)"#, "E-4706");
-        fail(r#"Response.Write Mid("a", 0)"#, "E-4706");
-        assert!(fail(r#"Response.Write "a" * 2"#, "E-4706")
-            .message
-            .contains("Type mismatch"));
-        fail("Response.Write 1 / 0", "E-4706");
-        fail(r#"Response.Write Len("a", "b")"#, "E-4706");
-        let unk = fail("Response.Write 1\nResponse.Write Foo(1)", "E-4707");
-        assert_eq!(unk.line, Some(2));
-        fail("Response.Fly 1", "E-4707");
-        fail("Server.Transfer 1", "E-4707");
-        fail("DoSomething 1, 2", "E-4707");
+    fn limits_script_size_and_lines() {
+        let big = fail(&"x".repeat(9000), "E-4701");
+        assert!(big.message.contains("9000 bytes") && big.message.contains("8192"));
+        // multi-byte characters count as bytes
+        fail(&format!("' {}", "é".repeat(4096)), "E-4701");
+        ok(&format!("' {}", "é".repeat(4095)));
+        let lines = fail(&"\n".repeat(200), "E-4701");
+        assert_eq!(lines.line, Some(201));
+        ok(&"\n".repeat(199));
+        ok(&"\r\n".repeat(199));
     }
 
     #[test]
-    fn request_objects() {
-        let o = ok(r#"Response.Write Request.ServerVariables("request_method")
-Response.Write vbCrLf & Request.ServerVariables("PATH_INFO")
-Response.Write vbCrLf & Request.ServerVariables("HTTP_USER_AGENT")
-Response.Write vbCrLf & Request.ServerVariables("CONTENT_LENGTH")
-Response.Write vbCrLf & "[" & Request.ServerVariables("NO_SUCH_VAR") & "]"
-Response.Write vbCrLf & Request.Form
-Response.Write vbCrLf & Request.TotalBytes"#);
-        assert_eq!(
-            o.trace,
-            vec!["POST", "/api/v1/items", UA, "17", "[]", BODY, "17"]
-        );
+    fn limits_step_budget() {
+        for src in [
+            "Do While True\nLoop",
+            "Dim i\nFor i = 1 To 1000000000\nNext",
+            "Dim i\nFor i = 1 To 2 Step 0\nNext",
+            "On Error Resume Next\nDo\nLoop",
+        ] {
+            let e = fail(src, "E-4704");
+            assert!(e.message.contains("10000"));
+            assert!(e.line.is_some());
+        }
+        // A step per statement, per loop iteration and per expression node or operator.
+        assert_eq!(ok("Dim i\nFor i = 1 To 3\nNext").steps, 7);
+    }
+
+    #[test]
+    fn limits_string_values_capped_at_4096_chars() {
+        let o = ok("Dim s, i
+s = \"😀\"
+For i = 1 To 20
+  s = s & s
+Next
+Response.Write Len(s) & \" \" & Len(Replace(s, \"😀\", \"ab\")) & \" \" & Len(s + s)");
+        assert_eq!(o.trace, vec!["4096 4096 4096"]);
+        let long = format!("x = \"{}\"\nResponse.Write Len(x)", "y".repeat(5000));
+        assert_eq!(ok(&long).trace, vec!["4096"]);
+        let body = "é".repeat(5000);
         let req = MiddlewareRequest {
-            body: "name=Bill+Gates&x=%41",
+            body: &body,
             ..ctx()
         };
-        let form = ok_with(
-            r#"Response.Write Request.Form("name") & "|" & Request.Form("x")"#,
+        let o = ok_with(
+            "Response.Write Len(Request.Form) & \" \" & Request.TotalBytes",
             &req,
         );
-        assert_eq!(form.trace, vec!["Bill Gates|A"]);
+        assert_eq!(o.trace, vec!["4096 10000"]);
     }
 
     #[test]
-    fn option_explicit() {
+    fn limits_headers() {
+        fail(r#"Response.AddHeader "Set-Cookie", "x""#, "E-4705");
+        fail(r#"Response.AddHeader "X-Bad Name", "x""#, "E-4705");
+        fail(r#"Response.AddHeader "X-", "x""#, "E-4705");
+        fail(r#"Response.AddHeader "x-lower", "x""#, "E-4705");
+        fail(r#"Response.AddHeader "X-é", "x""#, "E-4705");
+        fail(
+            r#"Response.AddHeader "X-Evil" & vbCrLf & "Set-Cookie: a", "x""#,
+            "E-4705",
+        );
+        ok(&format!(
+            r#"Response.AddHeader "X-{}", "x""#,
+            "A".repeat(60)
+        ));
+        fail(
+            &format!(r#"Response.AddHeader "X-{}", "x""#, "A".repeat(61)),
+            "E-4705",
+        );
+        let o = ok("Dim i, s
+For i = 1 To 300
+  s = s & \"v\"
+Next
+Response.AddHeader \"X-Long\", s
+Response.AddHeader \"X-Crlf\", \"a\" & vbCrLf & \"b\" & Chr(7) & \"é😀\"");
+        assert_eq!(hdr(&o, "X-Long").map(str::len), Some(256));
+        assert_eq!(hdr(&o, "X-Crlf"), Some("a  b???"));
+        let many: Vec<String> = (0..16)
+            .map(|i| format!("Response.AddHeader \"X-H{i}\", \"v\""))
+            .collect();
+        assert_eq!(ok(&many.join("\n")).headers.len(), 16);
+        let e = fail(
+            &format!("{}\nResponse.AddHeader \"X-H16\", \"v\"", many.join("\n")),
+            "E-4705",
+        );
+        assert_eq!(e.line, Some(17));
+        assert!(e.message.contains("At most 16"));
+    }
+
+    #[test]
+    fn error_codes() {
+        // E-4702 compile errors, with the line.
+        assert!(fail("Dim x\nIf x = 1 Then\n  x = 2\n", "E-4702")
+            .message
+            .contains("Expected 'End If'"));
+        assert_eq!(fail("Dim x\nx = (1 + ", "E-4702").line, Some(2));
+        assert_eq!(fail("Dim x\n\nx = \"unterminated", "E-4702").line, Some(3));
+        assert_eq!(fail("x = 1\nNext", "E-4702").line, Some(2));
+        assert_eq!(fail("Exit For", "E-4702").line, Some(1));
+        for src in [
+            "x = 1 2",
+            "x = 1 @ 2",
+            "x = 1abc",
+            "x = 1 _ 2",
+            "Dim a, a",
+            "Const K = 1\nK = 2",
+            "Dim a\nOption Explicit",
+            "If 1 Then For i = 1 To 2",
+            "Do While 1\nLoop While 1",
+            "On Error GoTo 1",
+            "Select Case 1\nCase Else\nCase 2\nEnd Select",
+        ] {
+            fail(src, "E-4702");
+        }
+        // E-4703 Option Explicit.
         let e = fail("Option Explicit\nDim a\na = 1\nb = 2", "E-4703");
         assert_eq!(e.line, Some(4));
-        assert!(e.message.contains("Variable is undefined: 'b'"));
+        assert_eq!(
+            e.message,
+            "Microsoft VBScript runtime error '800a01f4': Variable is undefined: 'b'"
+        );
         fail("Option Explicit\nResponse.Write zz", "E-4703");
+        // E-4706 runtime errors.
+        let e = fail("Response.Write CInt(40000)", "E-4706");
+        assert_eq!(
+            e.message,
+            "Microsoft VBScript runtime error '800a0006': Overflow: 'CInt'"
+        );
+        let e = fail(r#"Response.Write "a" * 2"#, "E-4706");
+        assert_eq!(
+            e.message,
+            "Microsoft VBScript runtime error '800a000d': Type mismatch: '[string: \"a\"]'"
+        );
+        for src in [
+            "Response.Write Chr(300)",
+            r#"Response.Write Left("a", -1)"#,
+            r#"Response.Write Right("a", -1)"#,
+            r#"Response.Write Mid("a", 0)"#,
+            r#"Response.Write Mid("a", 1, -1)"#,
+            r#"Response.Write InStr(0, "a", "a")"#,
+            r#"Response.Write Replace("a", "a", "b", 0)"#,
+            r#"Response.Write Asc("")"#,
+            "Response.Write 1 / 0",
+            "Response.Write 1 \\ 0",
+            "Response.Write 1 Mod 0",
+            "Response.Write 10 ^ 400",
+            "Response.Write 1e308 * 10",
+            "Response.Write CLng(3e9)",
+            r#"Response.Write Len("a", "b")"#,
+            "Response.Write Now(1)",
+            "Response.Write 1e999",
+            r#"Response.Status = "teapot""#,
+            r#"Response.Status = "600 Nope""#,
+            r#"If "maybe" Then x = 1"#,
+            "Response.Write Request.Form(1, 2)",
+            "Response.Write Request.ServerVariables",
+            "Response.Write Err.Number(1)",
+            "Response.AddHeader \"X-A\"",
+            "Err.Raise",
+        ] {
+            fail(src, "E-4706");
+        }
+        // E-4707 unknown functions and objects.
+        let unk = fail("Response.Write 1\nResponse.Write Foo(1)", "E-4707");
+        assert_eq!(unk.line, Some(2));
+        for src in [
+            "Response.Fly 1",
+            "Server.Transfer 1",
+            "DoSomething 1, 2",
+            "Call Foo",
+            "x = Server.MapPath",
+            "x = Request.Cookies",
+            "Response.Cookies = 1",
+        ] {
+            fail(src, "E-4707");
+        }
+        // Calling a variable is a type mismatch.
+        fail("Dim x\nx = 1\nResponse.Write x(1)", "E-4706");
+        // E-4708 outside the approved subset.
+        for src in [
+            "Set x = Server.CreateObject(\"ADODB.Connection\")",
+            "Dim a(10)",
+            "For Each x In y\nNext",
+            "Exit Sub",
+            "Function F()",
+            "While True",
+            "Randomize",
+        ] {
+            fail(src, "E-4708");
+        }
+        // E-4709 refused rewrites.
+        fail("Response.Redirect \"http://evil.example/\"", "E-4709");
+        fail("Response.Redirect \"/a b\"", "E-4709");
+        fail("Response.Redirect \"/é\"", "E-4709");
+        fail(
+            &format!("Response.Redirect \"/{}\"", "a".repeat(256)),
+            "E-4709",
+        );
+    }
+
+    #[test]
+    fn option_explicit_and_constants() {
         ok("Option Explicit\na = 1\nDim a");
         assert_eq!(
             ok("b = 2\nResponse.Write b & \"[\" & c & \"]\"").trace,
             vec!["2[]"]
         );
-        assert_eq!(fail("Dim a\nOption Explicit", "E-4702").line, Some(2));
-        fail("Dim a, a", "E-4702");
-        fail("Const K = 1\nK = 2", "E-4702");
         assert_eq!(
             ok("Option Explicit\nConst K = \"k\", N = 2\nResponse.Write K & N").trace,
             vec!["k2"]
         );
+    }
+
+    #[test]
+    fn prototype_like_names_are_ordinary_variables() {
+        let o = ok("Option Explicit
+Dim constructor, prototype, hasOwnProperty, toString, valueOf
+constructor = \"c\" : prototype = 2 : hasOwnProperty = True : toString = constructor & prototype
+Response.Write toString & hasOwnProperty & \"[\" & valueOf & \"]\"");
+        assert_eq!(o.trace, vec!["c2True[]"]);
+        let e = fail("Option Explicit\nResponse.Write constructor", "E-4703");
+        assert!(e.message.contains("Variable is undefined: 'constructor'"));
+        // VBScript identifiers cannot start with an underscore.
+        fail("__proto__ = 1", "E-4702");
     }
 
     #[test]
@@ -3708,6 +3316,8 @@ Err.Clear
 Response.Write "cleared " & Err.Number & vbCrLf
 x = Foo(1)
 Response.Write "foo " & Err.Number & vbCrLf
+Response.AddHeader "Bad Header", "x"
+Response.Write "header " & Err.Number & " " & Err.Source & vbCrLf
 Err.Raise 1234, "Policy", "custom"
 Response.Write "raise " & Err.Number & " " & Err.Source & " " & Err.Description & vbCrLf
 On Error GoTo 0
@@ -3718,6 +3328,7 @@ Response.Write "reset " & Err.Number"#);
                 "after 11 Division by zero",
                 "cleared 0",
                 "foo 13",
+                "header 5 Microsoft VBScript runtime error",
                 "raise 1234 Policy custom",
                 "reset 0"
             ]
@@ -3734,7 +3345,6 @@ If True Then
   Response.Write "still here"
 End If"#);
         assert_eq!(blk.trace, vec!["still here"]);
-        fail("On Error Resume Next\nDo\nLoop", "E-4704");
     }
 
     #[test]
@@ -3761,9 +3371,13 @@ Do
   n = n + 10
 Loop Until n > 40
 s = s & "|" & n
+Do Until n > 50
+  n = n + 5
+Loop
+s = s & "|" & n
 For i = 1 To 100
   If i = 4 Then Exit For
-Next
+Next i
 s = s & "|" & i
 Select Case "HEAD"
   Case "GET", "HEAD"
@@ -3780,12 +3394,16 @@ Select Case 42
     s = s & "|else"
 End Select
 Response.Write s"#);
-        assert_eq!(o.trace, vec!["one,two,other,10,7,4,1,YY|3|43|4|read|else"]);
+        assert_eq!(
+            o.trace,
+            vec!["one,two,other,10,7,4,1,YY|3|43|53|4|read|else"]
+        );
     }
 
     #[test]
     fn case_insensitive_comments_rem_and_continuation() {
-        let o = ok(r#"<%
+        let o = ok(r#"<%@ Language=VBScript %>
+<%
 OPTION EXPLICIT
 dim MyVar ' trailing comment
 REM a remark
@@ -3799,8 +3417,8 @@ IF MYVAR = "abc" THEN RESPONSE.WRITE "matched" : rem trailing remark
 
     #[test]
     fn response_effects() {
-        let w = ok("Response.Write \"a\"\nResponse.Write \"b<br>c\"\nResponse.AppendToLog \"log line\"\nResponse.Write \"d\"");
-        assert_eq!(w.trace, vec!["ab", "c", "log line", "d"]);
+        let w = ok("Response.Write \"a\"\nResponse.Write \"b<br>c<BR />d\"\nResponse.AppendToLog \"log line\"\nResponse.Write \"  e  \" & vbLf & vbLf");
+        assert_eq!(w.trace, vec!["ab", "c", "d", "log line", "e"]);
         let st = ok(
             "Response.Status = \"403 Forbidden\"\nResponse.AddHeader \"X-After\", \"still runs\"",
         );
@@ -3809,81 +3427,138 @@ IF MYVAR = "abc" THEN RESPONSE.WRITE "matched" : rem trailing remark
         let o = ok("Response.Status = \"404 Not Found\"\nResponse.Status = \"200 OK\"\nResponse.Write Response.Status");
         assert_eq!(o.rejected, None);
         assert_eq!(o.trace, vec!["200 OK"]);
-        fail("Response.Status = \"teapot\"", "E-4706");
+        assert_eq!(
+            ok("Response.Status = \"500\"").rejected,
+            Some(("E-4710", "500".into()))
+        );
         let red =
             ok("Response.Redirect \"/legacy/v0/items\"\nResponse.AddHeader \"X-Never\", \"x\"");
         assert_eq!(red.rewritten_path.as_deref(), Some("/legacy/v0/items"));
         assert_eq!(hdr(&red, "X-Never"), None);
-        fail("Response.Redirect \"http://evil.example/\"", "E-4709");
         let end = ok("Response.Write \"x\"\nResponse.End\nResponse.Write \"y\"");
         assert_eq!(end.trace, vec!["x"]);
-        let raise = ok("Err.Raise 5\nResponse.Write \"never\"");
-        let (code, msg) = raise.rejected.unwrap();
-        assert_eq!(code, "E-4710");
-        assert!(msg.contains("800a0005") && msg.contains("Invalid procedure call"));
-        assert!(raise.trace.is_empty());
-        ok("Response.Buffer = True");
+        let raise = ok("Response.Write \"before\"\nErr.Raise 5\nResponse.Write \"never\"");
+        assert_eq!(
+            raise.rejected,
+            Some((
+                "E-4710",
+                "Middleware.asp error '800a0005': Invalid procedure call or argument".into()
+            ))
+        );
+        assert_eq!(raise.trace, vec!["before"]);
+        let call = ok(
+            "Response.Buffer = True\nResponse.Flush\nResponse.Clear\nCall Response.Write(\"c\")",
+        );
+        assert_eq!(call.trace, vec!["c"]);
     }
 
     #[test]
-    fn syntax_errors_report_lines() {
-        assert!(fail("Dim x\nIf x = 1 Then\n  x = 2\n", "E-4702")
-            .message
-            .contains("End If"));
-        assert_eq!(fail("Dim x\nx = (1 + ", "E-4702").line, Some(2));
-        assert_eq!(fail("Dim x\n\nx = \"unterminated", "E-4702").line, Some(3));
-        assert_eq!(fail("x = 1\nNext", "E-4702").line, Some(2));
-        assert_eq!(fail("Exit For", "E-4702").line, Some(1));
-        fail("x = 1 2", "E-4702");
-        fail("x = 1 @ 2", "E-4702");
-        fail(
-            "Set x = Server.CreateObject(\"ADODB.Connection\")",
-            "E-4708",
-        );
-        fail("Dim a(10)", "E-4708");
-        fail(
-            &format!("x = {}1{}", "(".repeat(80), ")".repeat(80)),
-            "E-4702",
+    fn trace_limits() {
+        let o = ok("Dim i\nFor i = 1 To 300\n  Response.AppendToLog i\nNext");
+        assert_eq!(o.trace.len(), 201);
+        assert_eq!(
+            o.trace.last().map(String::as_str),
+            Some("... trace truncated by the Records Retention Committee")
         );
     }
 
-    /// Hostile shapes the 64-level guard does not cover must not blow a small stack.
+    fn deep_ok(src: &str) -> MiddlewareOutcome {
+        match run(src, &ctx()) {
+            Ok(o) => o,
+            Err(e) => panic!("expected ok, got {}: {}", e.code, e.message),
+        }
+    }
+
+    fn too_deep(src: &str) {
+        let e = run(src, &ctx()).expect_err("expected the nesting limit");
+        assert_eq!(e.code, "E-4702");
+        assert!(e.message.contains("64 levels"), "{}", e.message);
+    }
+
+    /// The deepest accepted shapes, and one level more, on a 2 MiB thread stack (the
+    /// proxy's worker threads use the default 2 MiB).
     #[test]
-    fn deep_shapes_on_a_small_stack() {
-        let h = std::thread::Builder::new()
-            .stack_size(1 << 20)
+    fn deepest_shapes_fit_a_2_mib_stack() {
+        std::thread::Builder::new()
+            .stack_size(2 << 20)
             .spawn(|| {
-                let long_chain = format!("x = 1{}\nResponse.Write x", "+1".repeat(4000));
-                assert_eq!(ok(&long_chain).trace, vec!["4001"]);
-                let pow_chain = format!("x = 2{}\nResponse.Write x", "^1".repeat(3000));
-                assert_eq!(ok(&pow_chain).trace, vec!["2"]);
-                let ifs = format!("{}Response.Write \"deep\"", "If 1 Then ".repeat(815));
-                assert_eq!(ok(&ifs).trace, vec!["deep"]);
-                // statement + expression + 62 parentheses = 64 levels (the limit)
-                let parens = format!("x = {}1{}", "(".repeat(62), ")".repeat(62));
-                ok(&parens);
-                let too_deep = format!("x = {}1{}", "(".repeat(63), ")".repeat(63));
-                fail(&too_deep, "E-4702");
-                let blocks = format!(
-                    "{}Response.Write 1\n{}",
-                    "If 1 Then\n".repeat(62),
-                    "End If\n".repeat(62)
-                );
-                assert_eq!(ok(&blocks).trace, vec!["1"]);
+                // statement (1) + expression (2) + 62 parentheses = 64 levels
+                let parens = |n: usize| format!("x = {}1{}", "(".repeat(n), ")".repeat(n));
+                deep_ok(&parens(62));
+                too_deep(&parens(63));
+                let nots = |n: usize| format!("x = {}0\nResponse.Write x", "Not ".repeat(n));
+                assert_eq!(deep_ok(&nots(62)).trace, vec!["0"]);
+                too_deep(&nots(63));
+                let negs = |n: usize| format!("x = {}1\nResponse.Write x", "- ".repeat(n));
+                assert_eq!(deep_ok(&negs(62)).trace, vec!["1"]);
+                too_deep(&negs(63));
+                let pows = |n: usize| format!("x = 2 ^ {}1", "- ".repeat(n));
+                deep_ok(&pows(62));
+                too_deep(&pows(63));
+                let calls = |n: usize| format!("x = {}\"a\"{}", "UCase(".repeat(n), ")".repeat(n));
+                deep_ok(&calls(62));
+                too_deep(&calls(63));
+                // every precedence level in front of each nesting level
+                let ladder = |n: usize, open: &str| {
+                    format!(
+                        "x = {}1{}\nResponse.Write x",
+                        format!("1 Or 1 And 1 = 1 & 1 + 1 Mod 1 \\ 1 * {open}").repeat(n),
+                        ")".repeat(n)
+                    )
+                };
+                assert_eq!(deep_ok(&ladder(62, "(")).trace, vec!["1"]);
+                too_deep(&ladder(63, "("));
+                deep_ok(&ladder(62, "CDbl("));
+                too_deep(&ladder(63, "CDbl("));
+                let ifs = |n: usize| {
+                    format!(
+                        "{}Response.Write \"deep\"\n{}",
+                        "If 1 Then\n".repeat(n),
+                        "End If\n".repeat(n)
+                    )
+                };
+                assert_eq!(deep_ok(&ifs(62)).trace, vec!["deep"]);
+                too_deep(&ifs(63));
+                let inline =
+                    |n: usize| format!("{}Response.Write \"deep\"", "If 1 Then ".repeat(n));
+                assert_eq!(deep_ok(&inline(62)).trace, vec!["deep"]);
+                too_deep(&inline(63));
+                let else_chain =
+                    |n: usize| format!("{}Response.Write \"e\"", "If 0 Then x = 1 Else ".repeat(n));
+                assert_eq!(deep_ok(&else_chain(62)).trace, vec!["e"]);
+                too_deep(&else_chain(63));
+                let loops = |n: usize| {
+                    format!(
+                        "{}Response.Write \"l\"\n{}",
+                        "For i = 1 To 1\nDo\nSelect Case 1\nCase 1\n".repeat(n),
+                        "End Select\nExit Do\nLoop\nNext\n".repeat(n)
+                    )
+                };
+                // three levels per repetition: For, Do, Select
+                assert_eq!(deep_ok(&loops(20)).trace, vec!["l"]);
+                too_deep(&loops(21));
                 let mixed = format!(
-                    "{}x = {}1{}\n{}",
-                    "If 1 Then\n".repeat(31),
-                    "(".repeat(31),
-                    ")".repeat(31),
-                    "End If\n".repeat(31)
+                    "{}x = {}{}Len({}1{})\nResponse.Write x\n{}",
+                    "If 1 Then\n".repeat(30),
+                    "Not ".repeat(10),
+                    "-".repeat(10),
+                    "(".repeat(10),
+                    ")".repeat(10),
+                    "End If\n".repeat(30)
                 );
-                ok(&mixed);
+                deep_ok(&mixed);
+                // Long flat operator chains are iterative, not nested.
+                let chain = format!("x = 1{}\nResponse.Write x", "+1".repeat(4000));
+                assert_eq!(deep_ok(&chain).trace, vec!["4001"]);
+                let pow_chain = format!("x = 2{}\nResponse.Write x", "^1".repeat(3000));
+                assert_eq!(deep_ok(&pow_chain).trace, vec!["2"]);
             })
-            .unwrap();
-        h.join().unwrap();
+            .expect("spawn")
+            .join()
+            .expect("a deep shape failed or overflowed the 2 MiB stack");
     }
 
-    /// Cheap deterministic fuzz: random byte soup and token soup never panic.
+    /// Deterministic fuzz: mutated samples, token soup and byte soup never panic.
     #[test]
     fn fuzz_never_panics() {
         let mut seed: u64 = 0x1999_1231;
@@ -3897,6 +3572,7 @@ IF MYVAR = "abc" THEN RESPONSE.WRITE "matched" : rem trailing remark
             "If",
             "Then",
             "Else",
+            "ElseIf",
             "End",
             "For",
             "To",
@@ -3916,11 +3592,15 @@ IF MYVAR = "abc" THEN RESPONSE.WRITE "matched" : rem trailing remark
             "Error",
             "Resume",
             "GoTo",
+            "Exit",
+            "Call",
             "0",
             "1",
             "-1",
-            "1e999",
+            "1e308",
+            "&HFFFF",
             "\"x\"",
+            "\"\"",
             "\"",
             "(",
             ")",
@@ -3945,14 +3625,22 @@ IF MYVAR = "abc" THEN RESPONSE.WRITE "matched" : rem trailing remark
             "Response",
             "Write",
             "AddHeader",
+            "Status",
+            "Redirect",
             "Request",
             "Form",
+            "ServerVariables",
             "Err",
             "Raise",
             "Number",
             "Len",
             "Mid",
+            "Left",
+            "InStr",
             "Replace",
+            "CInt",
+            "Chr",
+            "Asc",
             "\n",
             " ",
             "_",
@@ -3960,9 +3648,22 @@ IF MYVAR = "abc" THEN RESPONSE.WRITE "matched" : rem trailing remark
             "&H",
             "é",
             "😀",
-            "Exit",
+            "\u{130}",
+            "<br>",
+            "%>",
         ];
-        for _ in 0..3000 {
+        let requests = [
+            ctx(),
+            MiddlewareRequest {
+                verb: "pöst",
+                path: "/ä/€/😀",
+                user_agent: "Ünïcödé ſ agent\u{a0}",
+                body: "SCHEMA-REV:é:😀:%zz&a=%C3",
+            },
+        ];
+        let sample: Vec<char> = SAMPLE.chars().collect();
+        for round in 0..1500 {
+            let req = &requests[round % 2];
             let n = (rnd() % 40) as usize;
             let mut s = String::new();
             for _ in 0..n {
@@ -3971,9 +3672,27 @@ IF MYVAR = "abc" THEN RESPONSE.WRITE "matched" : rem trailing remark
                     s.push(' ');
                 }
             }
-            let _ = run(&s, &ctx());
-            let bytes: Vec<u8> = (0..(rnd() % 64)).map(|_| (rnd() % 128) as u8).collect();
-            let _ = run(&String::from_utf8_lossy(&bytes), &ctx());
+            let _ = run(&s, req);
+            let bytes: Vec<u8> = (0..(rnd() % 64)).map(|_| rnd() as u8).collect();
+            let _ = run(&String::from_utf8_lossy(&bytes), req);
+            let mut m = sample.clone();
+            for _ in 0..1 + rnd() % 4 {
+                let at = (rnd() as usize) % m.len();
+                match rnd() % 3 {
+                    0 => {
+                        m.remove(at);
+                    }
+                    1 => {
+                        let w = words[(rnd() % words.len() as u64) as usize];
+                        m.splice(at..at, w.chars());
+                    }
+                    _ => {
+                        let other = (rnd() as usize) % m.len();
+                        m.swap(at, other);
+                    }
+                }
+            }
+            let _ = run(&m.iter().collect::<String>(), req);
         }
     }
 }

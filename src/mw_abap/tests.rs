@@ -1,17 +1,12 @@
-//! ABAP middleware tests: a port of the ABAP (and shared-contract) cases from
-//! `tests/legacy_middleware.test.mjs`, plus the JS golden replay.
+//! ABAP middleware behaviour tests.
 
 use super::*;
 
-pub(crate) const CTX: MiddlewareRequest<'static> = MiddlewareRequest {
+const CTX: MiddlewareRequest<'static> = MiddlewareRequest {
     verb: "POST",
     path: "/api/v1/items",
-    user_agent: "Mozilla/4.0 (compatible; MSIE 5.5; Windows NT 5.0)",
+    user_agent: "Mozilla/5.0 (Windows NT 5.0; rv:1.0) Gecko/20020530",
     body: "{\"order_id\":1999}",
-};
-const CURL: MiddlewareRequest<'static> = MiddlewareRequest {
-    user_agent: "curl/8.4.0",
-    ..CTX
 };
 
 fn ok_run(src: &str, ctx: &MiddlewareRequest) -> MiddlewareOutcome {
@@ -29,7 +24,7 @@ fn fail_run(src: &str, code: &str) -> MiddlewareError {
         Err(e) => {
             assert_eq!(
                 e.code, code,
-                "expected {code}, got {}: {}",
+                "expected {code}, got {}: {}\n{src}",
                 e.code, e.message
             );
             e
@@ -39,6 +34,11 @@ fn fail_run(src: &str, code: &str) -> MiddlewareError {
 fn out(src: &str) -> Vec<String> {
     ok_run(src, &CTX).trace
 }
+/// Writes one value (assigned to a field of the given declaration) and returns it.
+fn shown(decl: &str, expr: &str) -> String {
+    let t = out(&format!("DATA v TYPE {decl}.\nv = {expr}.\nWRITE v."));
+    t[0].clone()
+}
 fn hdr<'a>(o: &'a MiddlewareOutcome, name: &str) -> Option<&'a str> {
     o.headers
         .iter()
@@ -46,65 +46,25 @@ fn hdr<'a>(o: &'a MiddlewareOutcome, name: &str) -> Option<&'a str> {
         .map(|(_, v)| v.as_str())
 }
 
-#[test]
-fn shared_limits_and_catalogue() {
-    assert_eq!(limits::STEPS, 10000);
-    assert_eq!(limits::SCRIPT_BYTES, 8192);
-    assert_eq!(limits::LINES, 200);
-    for code in [
-        "E-4701", "E-4702", "E-4703", "E-4704", "E-4705", "E-4706", "E-4707", "E-4708", "E-4709",
-        "E-4710", "E-4720", "E-4730", "E-4799",
-    ] {
-        assert!(ERROR_CODES.iter().any(|(c, _)| *c == code), "{code}");
-    }
-    let n = SAMPLE.split('\n').count();
-    assert!((10..=25).contains(&n), "sample has {n} lines");
-}
+// ---- samples --------------------------------------------------------------------
 
 #[test]
-fn shared_script_size_and_line_limits() {
-    let big = fail_run(&"x".repeat(9000), "E-4701");
-    assert!(big.message.contains("8192"));
-    fail_run(&"\n".repeat(200), "E-4701");
-    // multi-byte characters count as bytes
-    fail_run(&format!("* {}", "é".repeat(4100)), "E-4701");
-}
-
-#[test]
-fn shared_header_refusal_and_prototype_names() {
-    fail_run(
-        "response->set_header_field( name = 'Location' value = 'x' ).",
-        "E-4705",
-    );
-    let o = ok_run(
-        "DATA: __proto__ TYPE string, constructor TYPE i, prototype TYPE c LENGTH 3.\n__proto__ = 'polluted'. constructor = 7. prototype = 'abc'.\nWRITE: / __proto__, constructor, prototype.",
-        &CTX,
-    );
-    assert_eq!(o.trace, ["polluted 7 abc"]);
-}
-
-#[test]
-fn shared_step_budget_exhaustion_returns_quickly() {
-    for src in [
-        "DO.\nENDDO.",
-        "DATA n TYPE i.\nDO 2000000000 TIMES.\n  n = n + 1.\nENDDO.",
-    ] {
-        let t0 = std::time::Instant::now();
-        let d = run_detailed(src, &CTX);
-        let e = d.result.expect_err("must fail");
-        assert_eq!(e.code, "E-4704");
-        assert!(t0.elapsed().as_millis() < 1500);
-        assert!(d.steps > limits::STEPS);
-        assert!(e.line.is_some());
-    }
-}
-
-#[test]
-fn sample_passes_on_default_ctx() {
+fn sample_passes_for_a_browser() {
     let r = ok_run(SAMPLE, &CTX);
     assert_eq!(r.rejected, None);
-    assert_eq!(hdr(&r, "X-ABAP-Client-Verb"), Some("MANDT-800/POST"));
-    assert_eq!(hdr(&r, "X-ABAP-BSP-Path"), Some("/sap/bc/bsp/v1/items"));
+    assert_eq!(
+        r.headers,
+        [
+            (
+                "X-ABAP-Client-Verb".to_string(),
+                "MANDT-800/POST".to_string()
+            ),
+            (
+                "X-ABAP-BSP-Path".to_string(),
+                "/sap/bc/bsp/v1/items".to_string()
+            )
+        ]
+    );
     assert_eq!(
         r.trace,
         [
@@ -112,7 +72,14 @@ fn sample_passes_on_default_ctx() {
             "Payload bytes: 17"
         ]
     );
-    let opts = ok_run(
+    // web/docs.html shows "Steps: 43" for this request
+    assert_eq!(r.steps, 43);
+    assert_eq!(r.rewritten_path, None);
+}
+
+#[test]
+fn sample_truncates_options_to_opti() {
+    let r = ok_run(
         SAMPLE,
         &MiddlewareRequest {
             verb: "OPTIONS",
@@ -120,13 +87,19 @@ fn sample_passes_on_default_ctx() {
             ..CTX
         },
     );
-    assert_eq!(hdr(&opts, "X-ABAP-Client-Verb"), Some("MANDT-800/OPTI"));
-    assert_eq!(opts.trace, ["Payload bytes: 16"]);
+    assert_eq!(hdr(&r, "X-ABAP-Client-Verb"), Some("MANDT-800/OPTI"));
+    assert_eq!(r.trace, ["Payload bytes: 16"]);
 }
 
 #[test]
 fn sample_rejects_curl() {
-    let r = ok_run(SAMPLE, &CURL);
+    let r = ok_run(
+        SAMPLE,
+        &MiddlewareRequest {
+            user_agent: "curl/8.0",
+            ..CTX
+        },
+    );
     assert_eq!(
         r.rejected,
         Some((
@@ -135,41 +108,184 @@ fn sample_rejects_curl() {
         ))
     );
     assert!(r.headers.is_empty());
+    assert_eq!(r.steps, 16);
+}
+
+// ---- data types and number formatting ---------------------------------------------
+
+#[test]
+fn type_i_rounds_commercially_and_is_32_bit() {
+    let cases = [
+        ("7 / 2", "4"),
+        ("-7 / 2", "4-"),
+        ("5 / 3", "2"),
+        ("'2.5'", "3"),
+        ("'-2.5'", "3-"),
+        ("'2.4999'", "2"),
+        ("' 42 '", "42"),
+        ("'17-'", "17-"),
+        ("''", "0"),
+        ("2147483647", "2147483647"),
+        ("-2147483647 - 1", "2147483648-"),
+        ("7 DIV 2", "3"),
+        ("-7 DIV 2", "4-"),
+        ("7 MOD -2", "1"),
+        ("-7 MOD 3", "2"),
+        ("2 ** 10", "1024"),
+        ("2 ** -1", "1"),
+        ("( 1 + 2 ) * - 3", "9-"),
+        ("0 / 0", "0"),
+        ("0 DIV 0", "0"),
+        ("0 MOD 0", "0"),
+        ("'1.5' * 3", "5"),
+    ];
+    for (expr, want) in cases {
+        assert_eq!(shown("i", expr), want, "{expr}");
+    }
+    for expr in [
+        "2147483647 + 1",
+        "'2147483648'",
+        "65536 * 65536",
+        "2 ** 31",
+        "3000000000",
+    ] {
+        let e = fail_run(&format!("DATA v TYPE i.\nv = {expr}."), "E-4706");
+        assert!(e.message.contains("BCD_OVERFLOW"), "{expr}: {}", e.message);
+    }
 }
 
 #[test]
-fn data_types_c_length_i_rounding_p_decimals() {
-    assert_eq!(
-        out("DATA: c3 TYPE c LENGTH 3, n TYPE i, s TYPE string.\nc3 = 'ABCDEF'.\nn = STRLEN( c3 ).\nWRITE: / c3, n.\nc3 = 'A'.\nn = STRLEN( c3 ).\nCONCATENATE '[' c3 ']' INTO s.\nWRITE: / s, n."),
-        ["ABC 3", "[A] 1"]
-    );
-    assert_eq!(
-        out("DATA: n TYPE i, p TYPE p DECIMALS 2, c TYPE c LENGTH 6, one TYPE c.\nn = 7 / 2.\nWRITE / n.\nn = '2.5'.\nWRITE / n.\nn = -5.\nWRITE / n.\np = 10 / 3.\nWRITE / p.\nc = 42.\nWRITE / c.\none = 'XYZ'.\nWRITE / one."),
-        ["4", "3", "5-", "3.33", "   42", "X"]
-    );
-    assert_eq!(
-        out("DATA: c TYPE c LENGTH 3, s TYPE string.\nc = 123456.\ns = c.\nWRITE / s."),
-        ["*56"]
-    );
-    assert_eq!(
-        out("DATA: n TYPE i VALUE 5, s TYPE string VALUE `hi`, c TYPE c LENGTH 2 VALUE 'xyz', z TYPE i VALUE IS INITIAL.\nWRITE: / n, s, c, z."),
-        ["5 hi xy 0"]
-    );
-    fail_run("DATA n TYPE i.\nn = 'abc'.", "E-4706");
-    fail_run("DATA n TYPE i.\nn = 2147483647 + 1.", "E-4706");
-    fail_run("DATA n TYPE i.\nn = 1 / 0.", "E-4706");
-    assert_eq!(out("DATA n TYPE i VALUE 9.\nn = 0 / 0.\nWRITE n."), ["0"]);
-    assert_eq!(
-        out("DATA n TYPE i.\nn = 7 DIV 2.\nWRITE n.\nn = -7 MOD 3.\nWRITE n.\nn = 2 ** 10.\nWRITE n.\nn = ( 1 + 2 ) * - 3.\nWRITE n."),
-        ["3 2 1024 9-"]
-    );
-    fail_run("DATA d TYPE f.", "E-4708");
-    fail_run("DATA d TYPE zzz.", "E-4702");
-    fail_run("DATA d TYPE string.\nDATA d TYPE i.", "E-4702");
+fn type_p_is_exact_decimal() {
+    let cases = [
+        ("p DECIMALS 2", "10 / 3", "3.33"),
+        ("p DECIMALS 2", "2 / 3", "0.67"),
+        ("p DECIMALS 2", "'0.125'", "0.13"),
+        ("p DECIMALS 2", "'1.005'", "1.01"),
+        ("p DECIMALS 2", "'-1.005'", "1.01-"),
+        ("p DECIMALS 2", "7", "7.00"),
+        ("p DECIMALS 3", "'0.1' + '0.2'", "0.300"),
+        ("p", "'2.5'", "3"),
+        ("p LENGTH 16", "10 ** 26", "100000000000000000000000000"),
+        ("p LENGTH 16 DECIMALS 14", "1 / 3", "0.33333333333333"),
+        ("p LENGTH 3 DECIMALS 2", "'999.994'", "999.99"),
+        ("p DECIMALS 1", "VALUE IS INITIAL", "0.0"),
+    ];
+    for (decl, expr, want) in cases {
+        if expr.starts_with("VALUE") {
+            let t = out(&format!("DATA v TYPE {decl} {expr}.\nWRITE v."));
+            assert_eq!(t[0], want, "{decl} {expr}");
+            continue;
+        }
+        assert_eq!(shown(decl, expr), want, "{decl} = {expr}");
+    }
+    for (decl, expr) in [
+        ("p LENGTH 2", "1000"),
+        ("p LENGTH 3 DECIMALS 2", "'999.995'"),
+        ("p LENGTH 16", "10 ** 31"),
+    ] {
+        let e = fail_run(&format!("DATA v TYPE {decl}.\nv = {expr}."), "E-4706");
+        assert!(e.message.contains("BCD_OVERFLOW"), "{expr}: {}", e.message);
+    }
 }
 
 #[test]
-fn move_clear_concatenate_condense_translate_replace_subrc() {
+fn intermediate_results_print_without_trailing_zero_decimals() {
+    let cases = [
+        ("1 / 3 + 0", "0"),
+        ("'1' / 3", "0.33333333333333"),
+        ("'10' / 4", "2.5"),
+        ("'1.50' * 2", "3"),
+        ("'0.1' + '0.2'", "0.3"),
+        ("- '0.5'", "0.5-"),
+        ("2 ** '0.5'", "1.4142135623731"),
+        ("4 ** '0.5'", "2"),
+        ("'2' ** -2", "0.25"),
+        ("99999999999999999999", "99999999999999999999"),
+        ("- 99999999999999999999", "99999999999999999999-"),
+        (
+            "'123456789012345678901234567890' / 7",
+            "17636684144620811271604938270",
+        ),
+        (
+            "'1234567.12345678901234' * '1234567.12345678901234'",
+            "1524155982320.3705227738668",
+        ),
+    ];
+    for (expr, want) in cases {
+        assert_eq!(shown("string", expr), want, "{expr}");
+    }
+}
+
+#[test]
+fn numbers_into_type_c_are_right_aligned_with_a_sign_position() {
+    let cases = [
+        ("c LENGTH 6", "42", "   42"),
+        ("c LENGTH 6", "-42", "   42-"),
+        ("c LENGTH 3", "123", "123"),
+        ("c LENGTH 3", "-123", "*3-"),
+        ("c LENGTH 3", "123456", "*56"),
+        ("c LENGTH 8", "'1.5' * 1", "    1.5"),
+    ];
+    for (decl, expr, want) in cases {
+        let t = out(&format!(
+            "DATA: v TYPE {decl}, s TYPE string.\nv = {expr}.\nCONCATENATE '[' v ']' INTO s.\nWRITE s."
+        ));
+        assert_eq!(t[0], format!("[{want}]"), "{decl} = {expr}");
+    }
+}
+
+#[test]
+fn type_c_truncates_and_pads_by_characters() {
+    assert_eq!(
+        out("DATA: c3 TYPE c LENGTH 3, n TYPE i, s TYPE string.\nc3 = 'ABCDEF'.\nn = STRLEN( c3 ).\nWRITE: / c3, n.\nc3 = 'A'.\nn = STRLEN( c3 ).\nCONCATENATE '[' c3 ']' INTO s.\nWRITE: / s, n.\nc3 = 'äöü€x'.\nWRITE / c3."),
+        ["ABC 3", "[A] 1", "äöü"]
+    );
+    assert_eq!(
+        out("DATA: one TYPE c, s TYPE string VALUE `hi`, c TYPE c LENGTH 2 VALUE 'xyz', z TYPE i VALUE IS INITIAL, n TYPE i VALUE -5.\none = 'XYZ'.\nWRITE: / one, s, c, z, n."),
+        ["X hi xy 0 5-"]
+    );
+}
+
+#[test]
+fn text_that_is_not_a_number_is_a_runtime_error() {
+    for text in ["abc", "1.", ".5", "1e3", "1,5", "--1", "0x10"] {
+        let e = fail_run(&format!("DATA n TYPE i.\nn = '{text}'."), "E-4706");
+        assert!(e.message.contains("CONVT_NO_NUMBER"), "{text}");
+        assert_eq!(e.line, Some(2));
+    }
+    let big = "9".repeat(40);
+    let e = fail_run(&format!("DATA n TYPE p.\nn = '{big}'."), "E-4706");
+    assert!(e.message.contains("CONVT_OVERFLOW"), "{}", e.message);
+}
+
+#[test]
+fn arithmetic_runtime_errors() {
+    let cases = [
+        ("DATA n TYPE i.\nn = 1 / 0.", "COMPUTE_INT_ZERODIVIDE"),
+        ("DATA n TYPE i.\nn = 5 MOD 0.", "COMPUTE_INT_ZERODIVIDE"),
+        ("DATA n TYPE p.\nn = 1 / 0.", "BCD_ZERODIVIDE"),
+        ("DATA n TYPE p.\nn = 0 ** -1.", "BCD_ZERODIVIDE"),
+        ("DATA n TYPE p.\nn = 0 ** '-0.5'.", "BCD_ZERODIVIDE"),
+        ("DATA n TYPE p.\nn = -8 ** '0.5'.", "COMPUTE_POW_DOMAIN"),
+        ("DATA n TYPE p.\nn = 10 ** 400.", "BCD_OVERFLOW"),
+        ("DATA n TYPE p.\nn = '1.5' ** 1000.", "BCD_OVERFLOW"),
+        (
+            "DATA s TYPE string.\ns = 99999999999999999999 * 99999999999999999999.",
+            "BCD_OVERFLOW",
+        ),
+    ];
+    for (src, dump) in cases {
+        let e = fail_run(src, "E-4706");
+        assert!(e.message.contains(dump), "{src}: {}", e.message);
+        assert!(e.message.contains("CX_SY_"), "{src}");
+    }
+    assert_eq!(shown("p DECIMALS 2", "'0.5' ** 1000"), "0.00");
+}
+
+// ---- statements ---------------------------------------------------------------------
+
+#[test]
+fn string_statements_and_subrc() {
     let src = "DATA: a TYPE string, b TYPE string, c4 TYPE c LENGTH 4.
 MOVE 'hello' TO a.
 b = a.
@@ -199,6 +315,9 @@ REPLACE '::' WITH '+' INTO a.
 WRITE / a.
 REPLACE ALL OCCURRENCES OF 'zzz' IN a WITH 'q'.
 WRITE / sy-subrc.
+c4 = 'ab'.
+REPLACE 'b' WITH 'xyzw' INTO c4.
+WRITE: / c4, sy-subrc.
 CLEAR a.
 WRITE: / '[', a, ']'.";
     assert_eq!(
@@ -215,6 +334,7 @@ WRITE: / '[', a, ']'.";
             "a-b::c",
             "a-b+c",
             "4",
+            "axyz 2",
             "[  ]"
         ]
     );
@@ -224,6 +344,28 @@ WRITE: / '[', a, ']'.";
     );
     fail_run("DATA n TYPE i.\nTRANSLATE n TO UPPER CASE.", "E-4702");
     fail_run("sy-datum = '20000101'.", "E-4702");
+}
+
+#[test]
+fn case_mapping_is_one_character_to_one_character() {
+    assert_eq!(
+        out("DATA s TYPE string VALUE `straße äÖ`.\nTRANSLATE s TO UPPER CASE.\nWRITE s.\nTRANSLATE s TO LOWER CASE.\nWRITE / s."),
+        ["STRAßE ÄÖ", "straße äö"]
+    );
+    assert_eq!(
+        out("IF 'ÄRGER' CS 'ärg'.\n  WRITE sy-fdpos.\nENDIF.\nIF 'xÄRGER' CP '+är*'.\n  WRITE 'cp'.\nENDIF."),
+        ["0 cp"]
+    );
+}
+
+#[test]
+fn lengths_and_positions_count_characters() {
+    let o = ok_run(
+        "DATA s TYPE string.\ns = `emoji 😀 x`.\nWRITE: s, STRLEN( s ).\nIF s CA '😀'.\n  WRITE sy-fdpos.\nENDIF.\nIF s CP '*😀+x'.\n  WRITE 'cp'.\nENDIF.\nresponse->set_header_field( name = 'X-E' value = s ).",
+        &CTX,
+    );
+    assert_eq!(o.trace, ["emoji 😀 x 9 6 cp"]);
+    assert_eq!(hdr(&o, "X-E"), Some("emoji ? x"));
 }
 
 #[test]
@@ -261,6 +403,11 @@ DO.
 ENDDO.
 WRITE / n.
 CLEAR s.
+DO '2.5' TIMES.
+  CONCATENATE s 'r' INTO s.
+ENDDO.
+WRITE / s.
+CLEAR s.
 DO 5 TIMES.
   CHECK sy-index <> 3.
   n = sy-index.
@@ -271,16 +418,20 @@ CHECK request-method = 'GET'.
 WRITE / 'unreachable'.";
     assert_eq!(
         out(src),
-        ["onetwomanymany", "write", "others", "5", "xxxx 0"]
+        ["onetwomanymany", "write", "others", "5", "rrr", "xxxx 0"]
     );
     assert_eq!(out("WRITE / 'a'.\nEXIT.\nWRITE / 'b'."), ["a"]);
+    assert_eq!(
+        out("DO -3 TIMES.\n  WRITE 'x'.\nENDDO.\nWRITE 'done'."),
+        ["done"]
+    );
 }
 
 #[test]
 fn comparison_operators() {
     let check = |cond: &str| -> String {
         let t = out(&format!(
-            "DATA: c10 TYPE c LENGTH 10, s TYPE string, n TYPE i.\nc10 = 'AB'.\nIF {cond}.\n  WRITE 'T'.\nELSE.\n  WRITE 'F'.\nENDIF."
+            "DATA: c10 TYPE c LENGTH 10, c2 TYPE c LENGTH 2, s TYPE string, n TYPE i, p TYPE p DECIMALS 2.\nc10 = 'AB'.\nc2 = 'AB'.\np = '1.5'.\nIF {cond}.\n  WRITE 'T'.\nELSE.\n  WRITE 'F'.\nENDIF."
         ));
         t[0].clone()
     };
@@ -298,8 +449,15 @@ fn comparison_operators() {
         ("2 <= 1", "F"),
         ("2 >= 2", "T"),
         ("'10' > 9", "T"),
+        ("p = '1.50'", "T"),
+        ("p > '1.499'", "T"),
+        ("p < 2", "T"),
+        ("'-0.5' < 0", "T"),
+        ("99999999999999999999 > 2147483647", "T"),
         ("c10 = 'AB'", "T"),
+        ("c10 = c2", "T"),
         ("c10 = `AB`", "T"),
+        ("'a' < 'b'", "T"),
         ("'ABBA' CO 'AB'", "T"),
         ("'ABC' CO 'AB'", "F"),
         ("c10 CO 'AB'", "F"),
@@ -316,6 +474,7 @@ fn comparison_operators() {
         ("'abc' CP '*'", "T"),
         ("'a*c' CP 'a#*c'", "T"),
         ("'abc' CP 'a#*c'", "F"),
+        ("'Abc' CP '#abc'", "F"),
         ("'abc' NP 'x*'", "T"),
         ("'' CP '*'", "T"),
         ("'ab' CP '++'", "T"),
@@ -323,6 +482,7 @@ fn comparison_operators() {
         ("s IS INITIAL", "T"),
         ("n IS NOT INITIAL", "F"),
         ("c10 IS INITIAL", "F"),
+        ("p IS INITIAL", "F"),
         ("NOT 1 = 2", "T"),
         ("1 = 1 AND 2 = 3", "F"),
         ("1 = 2 OR 2 = 2", "T"),
@@ -333,9 +493,10 @@ fn comparison_operators() {
         assert_eq!(check(cond), want, "{cond}");
     }
     assert_eq!(
-        out("IF 'Hello World' CS 'world'.\n  WRITE sy-fdpos.\nENDIF."),
-        ["6"]
+        out("IF 'Hello World' CS 'world'.\n  WRITE sy-fdpos.\nENDIF.\nIF 'abc' CO 'ab'.\nELSE.\n  WRITE sy-fdpos.\nENDIF.\nIF 'xyz' NA 'q'.\n  WRITE sy-fdpos.\nENDIF."),
+        ["6 2 3"]
     );
+    fail_run("IF 'abc' = 1.\nENDIF.", "E-4706");
 }
 
 #[test]
@@ -363,8 +524,11 @@ data: a type string, \" end-of-line comment
 a = 'x'. b = 2. \" two statements on a line
 Write: / a, b, / 'second line'.
    * indented full-line comment
-WRITE 'appended'.";
-    assert_eq!(out(src), ["x 2", "second line appended"]);
+WRITE 'appended'.
+DATA: constructor TYPE string, tostring TYPE i.
+constructor = 'plain name'. tostring = 7.
+WRITE: / constructor, tostring.";
+    assert_eq!(out(src), ["x 2", "second line appended", "plain name 7"]);
 }
 
 #[test]
@@ -378,39 +542,57 @@ fn request_structure_and_path_rewrite() {
         r.rewritten_path.as_deref(),
         Some("/sap/bc/gui/sap/its/webgui")
     );
-    fail_run("request-path = 'not a path'.", "E-4709");
+    for bad in ["not a path", "/with space", "/ümlaut"] {
+        fail_run(&format!("request-path = '{bad}'."), "E-4709");
+    }
+    fail_run(&format!("request-path = '/{}'.", "a".repeat(256)), "E-4709");
     assert_eq!(
-        out("WRITE: / sy-datum, sy-uzeit, sy-mandt."),
-        ["19991231 235959 800"]
+        out("WRITE: / sy-datum, sy-uzeit, sy-mandt, sy-uname, sy-sysid."),
+        ["19991231 235959 800 DDIC MYS"]
     );
 }
 
 #[test]
-fn effects_header_write_message_raise() {
+fn headers_messages_and_exceptions() {
     let h = ok_run(
-        "DATA v TYPE string VALUE `val`.\nCALL METHOD response->set_header_field\n  EXPORTING\n    name  = 'X-Old-Style'\n    value = v.\nresponse->set_header_field( name = 'X-New-Style' value = 'functional' ).\nCALL METHOD response->set_header_field( value = v name = 'X-Mixed' ).",
+        "DATA v TYPE string VALUE `val`.\nCALL METHOD response->set_header_field\n  EXPORTING\n    name  = 'X-Old-Style'\n    value = v.\nresponse->set_header_field( name = 'X-New-Style' value = 'functional' ).\nCALL METHOD response->set_header_field( value = v name = 'X-Mixed' ).\nresponse->set_header_field( EXPORTING name = 'X-Num' value = 42 ).\nresponse->set_header_field( name = 'X-Ctl' value = `a\tb€` ).",
         &CTX,
     );
     let want: Vec<(String, String)> = [
         ("X-Old-Style", "val"),
         ("X-New-Style", "functional"),
         ("X-Mixed", "val"),
+        ("X-Num", "42"),
+        ("X-Ctl", "a b?"),
     ]
     .iter()
     .map(|(a, b)| (a.to_string(), b.to_string()))
     .collect();
     assert_eq!(h.headers, want);
+    let long = ok_run(
+        &format!(
+            "response->set_header_field( name = 'X-Long' value = `{}` ).",
+            "v".repeat(300)
+        ),
+        &CTX,
+    );
+    assert_eq!(hdr(&long, "X-Long").map(str::len), Some(256));
     fail_run(
         "CALL METHOD response->delete_everything EXPORTING name = 'X'.",
         "E-4707",
     );
     fail_run("response->set_header_field( name = 'X-A' ).", "E-4702");
+    fail_run("response->set_header_field( value = 'X-A' ).", "E-4702");
     fail_run(
         "response->set_header_field( name = 'X-A' value = 'b' colour = 'c' ).",
         "E-4702",
     );
+    fail_run(
+        "response->set_header_field( name = 'X-A' name = 'X-B' value = 'c' ).",
+        "E-4702",
+    );
     let m = ok_run(
-        "WRITE / 'before'.\nMESSAGE 'informational' TYPE 'I'.\nMESSAGE 'status' TYPE 'S'.\nMESSAGE 'warning' TYPE 'W'.\nMESSAGE 'Transport not released' TYPE 'E'.\nWRITE / 'unreachable'.",
+        "WRITE / 'before'.\nMESSAGE 'informational' TYPE 'I'.\nMESSAGE 'status' TYPE 's'.\nMESSAGE 'warning' TYPE 'W'.\nMESSAGE 'Transport not released' TYPE 'E'.\nWRITE / 'unreachable'.",
         &CTX,
     );
     assert_eq!(
@@ -421,6 +603,12 @@ fn effects_header_write_message_raise() {
         m.rejected,
         Some(("E-4720", "Transport not released".to_string()))
     );
+    for ty in ["A", "X"] {
+        let r = ok_run(&format!("MESSAGE 'stop' TYPE '{ty}'."), &CTX);
+        assert_eq!(r.rejected, Some(("E-4720", "stop".to_string())));
+    }
+    let empty = ok_run("MESSAGE `` TYPE 'E'.", &CTX);
+    assert_eq!(empty.rejected, Some(("E-4720", "Rejected".to_string())));
     let x = ok_run(
         "RAISE EXCEPTION TYPE cx_mystifier_reject.\nWRITE / 'unreachable'.",
         &CTX,
@@ -430,12 +618,51 @@ fn effects_header_write_message_raise() {
     assert!(msg.starts_with(
         "CX_MYSTIFIER_REJECT: An exception with the type CX_MYSTIFIER_REJECT occurred"
     ));
+    assert!(ok_run("RAISE EXCEPTION TYPE zcx_local.", &CTX)
+        .rejected
+        .is_some());
     fail_run("RAISE EXCEPTION TYPE lcl_whatever.", "E-4707");
     fail_run("MESSAGE 'x' TYPE 'Q'.", "E-4706");
 }
 
 #[test]
-fn compile_errors_report_lines() {
+fn header_name_rules_and_count() {
+    for bad in [
+        "Location",
+        "X-",
+        "x-lower-prefix",
+        "X-Under_score",
+        "X-Ümlaut",
+        &format!("X-{}", "A".repeat(61)),
+    ] {
+        let e = fail_run(
+            &format!("response->set_header_field( name = `{bad}` value = 'x' )."),
+            "E-4705",
+        );
+        assert!(e.message.contains("X-[A-Za-z0-9-]{1,60}"), "{bad}");
+    }
+    let max = format!("X-{}", "A".repeat(60));
+    assert!(
+        ok_run(
+            &format!("response->set_header_field( name = `{max}` value = 'x' )."),
+            &CTX
+        )
+        .headers
+        .len()
+            == 1
+    );
+    let sixteen =
+        "DO 16 TIMES.\n  response->set_header_field( name = 'X-Many' value = sy-index ).\nENDDO.";
+    assert_eq!(ok_run(sixteen, &CTX).headers.len(), 16);
+    let e = fail_run(&sixteen.replace("16", "17"), "E-4705");
+    assert!(e.message.contains("At most 16"));
+    assert_eq!(e.line, Some(2));
+}
+
+// ---- compile errors -------------------------------------------------------------------
+
+#[test]
+fn compile_errors_report_codes_and_lines() {
     let u = fail_run("DATA a TYPE string.\na = lv_missing.", "E-4703");
     assert_eq!(u.line, Some(2));
     assert!(u.message.contains("LV_MISSING"));
@@ -450,98 +677,223 @@ fn compile_errors_report_lines() {
         Some(2)
     );
     assert_eq!(fail_run("WRITE 'a'.\nENDIF.", "E-4702").line, Some(2));
-    fail_run("DATA a TYPE string.\nREPORT zlate.", "E-4702");
-    fail_run("SELECT * FROM mara.", "E-4708");
-    fail_run("DATA s TYPE string.\ns = |template|.", "E-4708");
-    fail_run("DATA n TYPE i.\nn = to_upper( 'x' ).", "E-4707");
     assert_eq!(
         fail_run("WRITE 'a'.\nWRITE 'unterminated.", "E-4702").line,
         Some(2)
     );
-    fail_run("DATA s TYPE string.\nIF s FOO 'x'.\nENDIF.", "E-4702");
+    let e702 = [
+        "DATA a TYPE string.\nREPORT zlate.",
+        "DATA s TYPE string.\nIF s FOO 'x'.\nENDIF.",
+        "DATA d TYPE zzz.",
+        "DATA d TYPE string.\nDATA d TYPE i.",
+        "DATA d TYPE c LENGTH 0.",
+        "DATA d TYPE c LENGTH 4097.",
+        "DATA d TYPE c DECIMALS 2.",
+        "DATA d TYPE i LENGTH 4.",
+        "DATA d TYPE p LENGTH 17.",
+        "DATA d TYPE p LENGTH 2 DECIMALS 4.",
+        "DATA d TYPE p LENGTH 16 DECIMALS 15.",
+        "DATA d TYPE i VALUE x.",
+        "DATA 1 TYPE i.",
+        "WRITE: 'a',, 'b'.",
+        "WRITE: 'a': 'b'.",
+        "DATA n TYPE i.\nn = 12abc.",
+        &format!("DATA n TYPE p.\nn = {}.", "1".repeat(32)),
+        "WRITE 'a' ~ 'b'.",
+        "IF 1 = 1.\nELSE.\nELSEIF 1 = 2.\nENDIF.",
+        "CASE 1.\nWRITE 'x'.\nENDCASE.",
+        "CASE 1.\nWHEN OTHERS.\nWHEN 1.\nENDCASE.",
+        "CASE 1.",
+        "DO 2.\nENDDO.",
+        "WRITE 'a' 'b'.",
+        "space = 'x'.",
+        "( 1 ).",
+    ];
+    for src in e702 {
+        let e = fail_run(src, "E-4702");
+        assert!(e
+            .message
+            .starts_with("Syntax error in program ZMYSTIFIER: "));
+    }
+    fail_run("SELECT * FROM mara.", "E-4708");
+    fail_run("DATA s TYPE string.\ns = |template|.", "E-4708");
+    fail_run("DATA d TYPE f.", "E-4708");
+    fail_run("DATA n TYPE i.\nn = to_upper( 'x' ).", "E-4707");
+    let e = fail_run("WRITE 'a'.\nWRITE 'b'.\nFOO.", "E-4708");
+    assert_eq!(
+        e.message,
+        "Statement \"FOO\" is not defined (or not approved on this 4.6C kernel). Check your spelling."
+    );
+    assert_eq!(e.line, Some(3));
+}
+
+// ---- limits ---------------------------------------------------------------------------
+
+#[test]
+fn script_size_and_line_limits() {
+    let big = fail_run(&"x".repeat(9000), "E-4701");
+    assert_eq!(
+        big.message,
+        "Script is 9000 bytes; the mainframe partition holds 8192."
+    );
+    // the limit counts UTF-8 bytes
+    let multi = fail_run(&format!("* {}", "é".repeat(4100)), "E-4701");
+    assert!(multi.message.contains("8202 bytes"));
+    assert!(run(&format!("* {}", "x".repeat(8190)), &CTX).is_ok());
+    let lines = fail_run(&"\n".repeat(200), "E-4701");
+    assert_eq!(lines.line, Some(201));
+    assert!(run(&"\n".repeat(199), &CTX).is_ok());
+    // CRLF counts as one line break
+    assert!(run(&"\r\n".repeat(199), &CTX).is_ok());
 }
 
 #[test]
-fn js_number_helpers() {
-    assert_eq!(js::num_to_string(1e21), "1e+21");
-    assert_eq!(js::num_to_string(1e20), "100000000000000000000");
-    assert_eq!(js::num_to_string(1.5e-7), "1.5e-7");
-    assert_eq!(js::num_to_string(0.000001), "0.000001");
-    assert_eq!(js::num_to_string(-0.0), "0");
-    assert_eq!(js::to_fixed(2.5, 0), "3");
-    assert_eq!(js::to_fixed(0.125, 2), "0.13");
-    assert_eq!(js::to_fixed(1.005, 2), "1.00");
-    assert_eq!(
-        js::num_to_string(js::round_precision(1000000000000005.0, 15)),
-        "1000000000000010"
-    );
-    assert_eq!(
-        js::num_to_string(js::pow(10.0, 26.0)),
-        "9.999999999999999e+25"
-    );
-    assert_eq!(
-        js::num_to_string(js::pow(10.0, -4.0)),
-        "0.00009999999999999999"
-    );
-    assert_eq!(js::num_to_string(js::pow(7.0, -0.5)), "0.37796447300922725");
-    assert_eq!(js::num_to_string(js::pow(2.0, 10.0)), "1024");
-    assert!(js::pow(1.0, f64::INFINITY).is_nan());
-    assert_eq!(js::string_to_number(&u(" 0x10 ")), 16.0);
-    assert_eq!(js::string_to_number(&u("")), 0.0);
-    assert!(js::string_to_number(&u("inf")).is_nan());
-    assert_eq!(js::string_to_number(&u("-Infinity")), f64::NEG_INFINITY);
-    assert_eq!(js::string_to_number(&u(".5e1")), 5.0);
+fn step_budget_exhaustion_returns_quickly() {
+    for src in [
+        "DO.\nENDDO.",
+        "DATA n TYPE i.\nDO 2000000000 TIMES.\n  n = n + 1.\nENDDO.",
+    ] {
+        let t0 = std::time::Instant::now();
+        let e = fail_run(src, "E-4704");
+        assert!(t0.elapsed().as_millis() < 1500);
+        assert!(e.message.contains("10000 steps"));
+        assert!(e.line.is_some());
+    }
+    // statements, loop passes, expression and condition nodes each cost one step
+    assert_eq!(ok_run("WRITE 'a'.", &CTX).steps, 2);
+    assert_eq!(ok_run("DATA n TYPE i.\nn = 1 + 2 + 3.", &CTX).steps, 7);
+    assert_eq!(ok_run("IF 1 = 1 AND 2 = 2.\nENDIF.", &CTX).steps, 8);
+    assert_eq!(ok_run("DO 3 TIMES.\nENDDO.", &CTX).steps, 5);
 }
 
 #[test]
-fn deep_chains_do_not_overflow_the_stack() {
-    // run on a small (test-thread sized) stack in debug builds
+fn values_are_capped_at_4096_characters() {
+    let o = ok_run(
+        "DATA s TYPE string.\nDO 5 TIMES.\n  CONCATENATE s request-agent INTO s.\nENDDO.\nWRITE: STRLEN( s ), sy-subrc.",
+        &MiddlewareRequest {
+            user_agent: &"ä".repeat(1000),
+            ..CTX
+        },
+    );
+    assert_eq!(o.trace, ["4096 4"]);
+    let ua = "😀".repeat(5000);
+    let o = ok_run(
+        "DATA n TYPE i.\nn = STRLEN( request-agent ).\nWRITE n.",
+        &MiddlewareRequest {
+            user_agent: &ua,
+            ..CTX
+        },
+    );
+    assert_eq!(o.trace, ["4096"]);
+    let o = ok_run(
+        "DATA s TYPE string VALUE `aaaa`.\nDO 12 TIMES.\n  REPLACE ALL OCCURRENCES OF 'a' IN s WITH 'aa'.\nENDDO.\nWRITE STRLEN( s ).",
+        &CTX,
+    );
+    assert_eq!(o.trace, ["4096"]);
+    assert_eq!(limits::VALUE, 4096);
+}
+
+#[test]
+fn trace_is_bounded() {
+    let o = ok_run("DO 250 TIMES.\n  WRITE / sy-index.\nENDDO.", &CTX);
+    assert_eq!(o.trace.len(), limits::TRACE_ENTRIES + 1);
+    assert_eq!(
+        o.trace.last().map(String::as_str),
+        Some("... trace truncated by the Records Retention Committee")
+    );
+}
+
+// ---- nesting and the native stack ---------------------------------------------------------
+
+/// Statement and expression shapes nested `n` levels deep.
+fn shape(kind: &str, n: usize) -> String {
+    let rep = |s: &str| s.repeat(n);
+    match kind {
+        "parens" => format!("DATA v TYPE i.\nv = {}1{}.\nWRITE v.", rep("( "), rep(" )")),
+        "neg" => format!("DATA v TYPE i.\nv = {}1.\nWRITE v.", rep("- ")),
+        "pow" => format!("DATA v TYPE i.\nv = 1{}.\nWRITE v.", rep(" ** 1")),
+        "strlen" => format!(
+            "DATA v TYPE i.\nv = {}'x'{}.\nWRITE v.",
+            rep("STRLEN( "),
+            rep(" )")
+        ),
+        "not" => format!(
+            "IF {}1 = 1.\n  WRITE 'T'.\nELSE.\n  WRITE 'F'.\nENDIF.",
+            rep("NOT ")
+        ),
+        "cond" => format!(
+            "IF {}1 = 1{}.\n  WRITE 'T'.\nENDIF.",
+            rep("( 1 = 1 AND "),
+            rep(" )")
+        ),
+        "if" => format!("{}WRITE 'T'.\n{}", rep("IF 1 = 1.\n"), rep("ENDIF.\n")),
+        "do" => format!("{}WRITE 'T'.\n{}", rep("DO 1 TIMES.\n"), rep("ENDDO.\n")),
+        "case" => format!(
+            "{}WRITE 'T'.\n{}",
+            rep("CASE 1.\nWHEN 1.\n"),
+            rep("ENDCASE.\n")
+        ),
+        // blocks half way, then an expression for the rest
+        _ => format!(
+            "DATA v TYPE i.\n{}v = {}1{}.\nWRITE v.\n{}",
+            "IF 1 = 1.\nDO 1 TIMES.\n".repeat(16),
+            rep("( "),
+            rep(" )"),
+            "ENDDO.\nENDIF.\n".repeat(16)
+        ),
+    }
+}
+
+#[test]
+fn nesting_limit_holds_on_a_2_mib_stack() {
+    // (shape, deepest accepted n): one counter covers blocks, expressions and conditions
+    const DEEPEST: [(&str, usize); 10] = [
+        ("parens", 62),
+        ("neg", 62),
+        ("pow", 62),
+        ("strlen", 62),
+        ("not", 61),
+        ("cond", 61),
+        ("if", 62),
+        ("do", 63),
+        ("case", 63),
+        ("mixed", 30),
+    ];
     let h = std::thread::Builder::new()
-        .stack_size(1 << 20)
+        .stack_size(2 << 20)
         .spawn(|| {
-            let src = format!(
-                "DATA: s TYPE string.\ns = 1{}.\nWRITE s.",
-                " + 1".repeat(2030)
-            );
-            let r = run(&src, &CTX);
-            let cond = format!("IF 1 = 2{}.\nENDIF.", " OR 1 = 2".repeat(900));
-            let r2 = run(&cond, &CTX);
-            let nest = format!(
-                "DATA n TYPE i.\nn = {}1{}.",
-                "( ".repeat(63),
-                " )".repeat(63)
-            );
-            let r3 = run(&nest, &CTX);
-            (r, r2, r3)
+            let mut report = Vec::new();
+            for (kind, n) in DEEPEST {
+                let ok = run(&shape(kind, n), &CTX);
+                let deeper = run(&shape(kind, n + 1), &CTX);
+                report.push((kind, ok, deeper));
+            }
+            report
         })
         .expect("spawn");
-    let (r, r2, r3) = h.join().expect("no stack overflow");
-    // deep legal statement + expression nesting, executed, on a 512 KiB stack
-    let h2 = std::thread::Builder::new()
-        .stack_size(512 << 10)
-        .spawn(|| {
-            let mut src = String::from("DATA n TYPE i.\n");
-            for _ in 0..30 {
-                src.push_str("DO 1 TIMES.\nIF 1 = 1.\n");
-            }
-            src.push_str(&format!(
-                "n = {}1{}.\nWRITE n.\n",
-                "( ".repeat(2),
-                " )".repeat(2)
-            ));
-            for _ in 0..30 {
-                src.push_str("ENDIF.\nENDDO.\n");
-            }
-            run(&src, &CTX)
-        })
-        .expect("spawn");
-    assert_eq!(
-        h2.join().expect("no stack overflow").expect("ok").trace,
-        ["1"]
+    for (kind, ok, deeper) in h.join().expect("no stack overflow on 2 MiB") {
+        let o = ok.unwrap_or_else(|e| panic!("{kind}: {e:?}"));
+        assert_eq!(o.trace.len(), 1, "{kind}");
+        let e = deeper.expect_err(kind);
+        assert_eq!(e.code, "E-4702", "{kind}");
+        assert!(
+            e.message.contains("Nesting deeper than 64 levels"),
+            "{kind}: {}",
+            e.message
+        );
+    }
+}
+
+#[test]
+fn long_flat_chains_are_not_nesting() {
+    let src = format!(
+        "DATA: s TYPE string.\ns = 1{}.\nWRITE s.",
+        " + 1".repeat(2030)
     );
-    assert_eq!(r.expect("ok").trace, ["2031"]);
-    assert!(r2.is_ok() || r2.unwrap_err().code == "E-4704");
-    assert_eq!(r3.unwrap_err().code, "E-4702");
+    assert_eq!(out(&src), ["2031"]);
+    let cond = format!("IF 1 = 2{}.\nENDIF.", " OR 1 = 2".repeat(900));
+    let r = run(&cond, &CTX);
+    assert!(r.is_ok() || r.unwrap_err().code == "E-4704");
 }
 
 /// Quick no-panic fuzz: random byte soup and mutated samples.
@@ -554,7 +906,7 @@ fn fuzz_no_panics() {
         seed ^= seed << 17;
         seed
     };
-    let alphabet: Vec<char> = "abcxyzXYZ019 '\"`.,:;()*+-/=<>|#$@{}\t\n~éä€😀"
+    let alphabet: Vec<char> = "abcxyzXYZ019 '\"`.,:;()*+-/=<>|#$@{}\t\n\r~éäß€😀\u{0}"
         .chars()
         .collect();
     let words = [
@@ -577,6 +929,7 @@ fn fuzz_no_panics() {
         "WRITE",
         "CP",
         "CS",
+        "CA",
         "**",
         "DIV",
         "MOD",
@@ -597,6 +950,11 @@ fn fuzz_no_panics() {
         ".",
         ":",
         ",",
+        "/",
+        "99999999999999999999",
+        "'0.5'",
+        "'1.5-'",
+        "-",
     ];
     let iters: u64 = std::env::var("MW_FUZZ_ITERS")
         .ok()
@@ -620,280 +978,4 @@ fn fuzz_no_panics() {
         }
         let _ = run(&s, &CTX);
     }
-}
-
-// ============================================================================
-// Golden replay against the JS reference
-// ============================================================================
-
-pub(crate) mod json {
-    //! Minimal JSON reader for the golden fixture (no external crates).
-    #[derive(Debug, Clone, PartialEq)]
-    pub(crate) enum J {
-        Null,
-        Bool(bool),
-        Num(f64),
-        Str(String),
-        Arr(Vec<J>),
-        Obj(Vec<(String, J)>),
-    }
-    impl J {
-        pub(crate) fn get(&self, k: &str) -> &J {
-            match self {
-                J::Obj(m) => m
-                    .iter()
-                    .find(|(n, _)| n == k)
-                    .map(|(_, v)| v)
-                    .unwrap_or(&J::Null),
-                _ => &J::Null,
-            }
-        }
-        pub(crate) fn has(&self, k: &str) -> bool {
-            matches!(self, J::Obj(m) if m.iter().any(|(n, _)| n == k))
-        }
-        pub(crate) fn s(&self) -> &str {
-            match self {
-                J::Str(s) => s,
-                _ => "",
-            }
-        }
-        pub(crate) fn arr(&self) -> &[J] {
-            match self {
-                J::Arr(a) => a,
-                _ => &[],
-            }
-        }
-        pub(crate) fn strs(&self) -> Vec<String> {
-            self.arr().iter().map(|x| x.s().to_string()).collect()
-        }
-        pub(crate) fn pairs(&self) -> Vec<(String, String)> {
-            self.arr()
-                .iter()
-                .map(|p| (p.arr()[0].s().to_string(), p.arr()[1].s().to_string()))
-                .collect()
-        }
-    }
-    pub(crate) fn parse(src: &str) -> J {
-        let b: Vec<char> = src.chars().collect();
-        let mut i = 0;
-        value(&b, &mut i)
-    }
-    fn ws(b: &[char], i: &mut usize) {
-        while *i < b.len() && b[*i].is_whitespace() {
-            *i += 1;
-        }
-    }
-    fn value(b: &[char], i: &mut usize) -> J {
-        ws(b, i);
-        match b[*i] {
-            '{' => {
-                *i += 1;
-                let mut m = Vec::new();
-                loop {
-                    ws(b, i);
-                    if b[*i] == '}' {
-                        *i += 1;
-                        break;
-                    }
-                    let k = string(b, i);
-                    ws(b, i);
-                    assert_eq!(b[*i], ':');
-                    *i += 1;
-                    let v = value(b, i);
-                    m.push((k, v));
-                    ws(b, i);
-                    if b[*i] == ',' {
-                        *i += 1;
-                    }
-                }
-                J::Obj(m)
-            }
-            '[' => {
-                *i += 1;
-                let mut a = Vec::new();
-                loop {
-                    ws(b, i);
-                    if b[*i] == ']' {
-                        *i += 1;
-                        break;
-                    }
-                    a.push(value(b, i));
-                    ws(b, i);
-                    if b[*i] == ',' {
-                        *i += 1;
-                    }
-                }
-                J::Arr(a)
-            }
-            '"' => J::Str(string(b, i)),
-            't' => {
-                *i += 4;
-                J::Bool(true)
-            }
-            'f' => {
-                *i += 5;
-                J::Bool(false)
-            }
-            'n' => {
-                *i += 4;
-                J::Null
-            }
-            _ => {
-                let s = *i;
-                while *i < b.len() && "+-0123456789.eE".contains(b[*i]) {
-                    *i += 1;
-                }
-                J::Num(b[s..*i].iter().collect::<String>().parse().expect("number"))
-            }
-        }
-    }
-    fn string(b: &[char], i: &mut usize) -> String {
-        assert_eq!(b[*i], '"');
-        *i += 1;
-        let mut units: Vec<u16> = Vec::new();
-        loop {
-            let c = b[*i];
-            *i += 1;
-            match c {
-                '"' => break,
-                '\\' => {
-                    let e = b[*i];
-                    *i += 1;
-                    match e {
-                        'n' => units.push(10),
-                        't' => units.push(9),
-                        'r' => units.push(13),
-                        'b' => units.push(8),
-                        'f' => units.push(12),
-                        'u' => {
-                            let h: String = b[*i..*i + 4].iter().collect();
-                            *i += 4;
-                            units.push(u16::from_str_radix(&h, 16).expect("hex"));
-                        }
-                        other => {
-                            let mut buf = [0u16; 2];
-                            units.extend_from_slice(other.encode_utf16(&mut buf));
-                        }
-                    }
-                }
-                other => {
-                    let mut buf = [0u16; 2];
-                    units.extend_from_slice(other.encode_utf16(&mut buf));
-                }
-            }
-        }
-        String::from_utf16_lossy(&units)
-    }
-}
-
-pub(crate) fn golden() -> json::J {
-    json::parse(include_str!(
-        "../../tests/fixtures/mw_abap_perl_golden.json"
-    ))
-}
-
-#[test]
-fn golden_replay_matches_js_reference() {
-    let g = golden();
-    assert_eq!(
-        g.get("samples").get("abap").s(),
-        SAMPLE,
-        "SAMPLE must equal the JS ABAP_SAMPLE"
-    );
-    let cases = g.get("abap").arr();
-    assert!(cases.len() >= 300, "golden has {} ABAP cases", cases.len());
-    let mut failures = Vec::new();
-    for (n, c) in cases.iter().enumerate() {
-        let script = c.get("script").s();
-        let ctx = c.get("ctx");
-        let req = MiddlewareRequest {
-            verb: ctx.get("verb").s(),
-            path: ctx.get("path").s(),
-            user_agent: ctx.get("ua").s(),
-            body: ctx.get("body").s(),
-        };
-        let want = c.get("result");
-        let d = run_detailed(script, &req);
-        let steps = match want.get("steps") {
-            json::J::Num(n) => *n as u32,
-            _ => u32::MAX,
-        };
-        let mut diffs = Vec::new();
-        if d.steps != steps {
-            diffs.push(format!("steps {} != {}", d.steps, steps));
-        }
-        if d.trace != want.get("trace").strs() {
-            diffs.push(format!(
-                "trace {:?} != {:?}",
-                d.trace,
-                want.get("trace").strs()
-            ));
-        }
-        match (&d.result, want.get("ok")) {
-            (Ok(o), json::J::Bool(true)) => {
-                if o.headers != want.get("headers").pairs() {
-                    diffs.push(format!(
-                        "headers {:?} != {:?}",
-                        o.headers,
-                        want.get("headers").pairs()
-                    ));
-                }
-                let rej = match want.get("rejectionCode") {
-                    json::J::Str(code) => {
-                        Some((code.clone(), want.get("rejected").s().to_string()))
-                    }
-                    _ => None,
-                };
-                if o.rejected.as_ref().map(|(c, m)| (c.to_string(), m.clone())) != rej {
-                    diffs.push(format!("rejected {:?} != {:?}", o.rejected, rej));
-                }
-                let rw = match want.get("rewrittenPath") {
-                    json::J::Str(s) => Some(s.clone()),
-                    _ => None,
-                };
-                if o.rewritten_path != rw {
-                    diffs.push(format!("rewritten {:?} != {:?}", o.rewritten_path, rw));
-                }
-            }
-            (Err(e), json::J::Bool(false)) => {
-                if e.code != want.get("code").s() || e.message != want.get("message").s() {
-                    diffs.push(format!(
-                        "error {}: {} != {}: {}",
-                        e.code,
-                        e.message,
-                        want.get("code").s(),
-                        want.get("message").s()
-                    ));
-                }
-                let line = match want.get("line") {
-                    json::J::Num(n) => Some(*n as usize),
-                    _ => None,
-                };
-                if e.line != line {
-                    diffs.push(format!("line {:?} != {:?}", e.line, line));
-                }
-            }
-            (got, _) => diffs.push(format!("ok/err mismatch: got {got:?}, want {want:?}")),
-        }
-        if !diffs.is_empty() {
-            let text = format!(
-                "case #{n} {:?}\n  {}",
-                &script[..script.len().min(160)],
-                diffs.join("\n  ")
-            );
-            failures.push(text);
-        }
-    }
-    assert!(
-        failures.is_empty(),
-        "{} of {} ABAP golden cases differ:\n{}",
-        failures.len(),
-        cases.len(),
-        failures
-            .iter()
-            .take(15)
-            .cloned()
-            .collect::<Vec<_>>()
-            .join("\n")
-    );
 }

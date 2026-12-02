@@ -1,8 +1,7 @@
-//! **Legacy Wire Encodings Division** — Rust port of `netlify/lib/wire_codecs.mjs`.
+//! **Legacy Wire Encodings Division**.
 //!
 //! Deliberately painful, but genuinely correct, transport encodings. Every codec is a
-//! pure function on bytes with zero dependencies (`std` only) and byte-for-byte the same
-//! wire format as the JavaScript reference:
+//! pure function on bytes with zero dependencies (`std` only):
 //!
 //! - [`lzw_compress`] / [`lzw_decompress`] — Unix `compress(1)` `.Z` (LZW, 9..16-bit codes)
 //! - [`rs_encode`] / [`rs_decode`] — Reed–Solomon RS(255,223) over GF(2^8)/0x11D, fcr = 0
@@ -13,27 +12,11 @@
 //! Decoders never panic on hostile input: every length that comes off the wire is
 //! bounds-checked (in `u64` where it is summed) before it is used to slice or allocate.
 //!
-//! Floating point: the modulator mirrors the JS evaluation order exactly, uses
-//! `Math.round` semantics (ties toward +∞) and a pure-Rust fdlibm `sin`/`cos`, so the
-//! output is deterministic on every platform. V8's `Math.sin` can differ from it by one
-//! ulp, but samples are quantised to integers (the nearest pre-rounding value observed
-//! sits ~1e-3 away from a .5 boundary) and then to 8-bit μ-law, so the WAV bytes are
-//! identical to the JS output on every input tested (see the fixture tests below).
+//! The modulator uses the platform's `f64::sin`; the last bit of a sample can differ
+//! between libms, which may move a rare sample by one μ-law step. The demodulator is
+//! non-coherent and does not care.
 
 // ───────────────────────────── shared helpers ─────────────────────────────
-
-/// JavaScript `Math.round`: nearest integer, ties toward +∞.
-fn js_round(x: f64) -> f64 {
-    if !x.is_finite() {
-        return x;
-    }
-    let f = x.floor();
-    if x - f >= 0.5 {
-        f + 1.0
-    } else {
-        f
-    }
-}
 
 fn be16(b: &[u8], off: usize) -> u16 {
     u16::from_be_bytes([b[off], b[off + 1]])
@@ -46,173 +29,6 @@ fn le32(b: &[u8], off: usize) -> u32 {
 }
 fn lef32(b: &[u8], off: usize) -> f32 {
     f32::from_le_bytes([b[off], b[off + 1], b[off + 2], b[off + 3]])
-}
-/// Node's `buf.toString("ascii")` clears the high bit of every byte; compare the same way.
-fn ascii_eq(b: &[u8], id: &[u8]) -> bool {
-    b.len() == id.len() && b.iter().zip(id).all(|(x, y)| x & 0x7f == *y)
-}
-
-// ─────────────────── fdlibm sin/cos (deterministic, ≤1 ulp) ───────────────────
-
-fn hi_word(x: f64) -> i32 {
-    (x.to_bits() >> 32) as u32 as i32
-}
-const fn words(h: u32, l: u32) -> f64 {
-    f64::from_bits(((h as u64) << 32) | l as u64)
-}
-
-fn kernel_sin(x: f64, y: f64, iy: bool) -> f64 {
-    const S1: f64 = words(0xBFC55555, 0x55555549);
-    const S2: f64 = words(0x3F811111, 0x1110F8A6);
-    const S3: f64 = words(0xBF2A01A0, 0x19C161D5);
-    const S4: f64 = words(0x3EC71DE3, 0x57B1FE7D);
-    const S5: f64 = words(0xBE5AE5E6, 0x8A2B9CEB);
-    const S6: f64 = words(0x3DE5D93A, 0x5ACFD57C);
-    if hi_word(x) & 0x7fff_ffff < 0x3e40_0000 && (x as i32) == 0 {
-        return x;
-    }
-    let z = x * x;
-    let v = z * x;
-    let r = S2 + z * (S3 + z * (S4 + z * (S5 + z * S6)));
-    if !iy {
-        x + v * (S1 + z * r)
-    } else {
-        x - ((z * (0.5 * y - v * r) - y) - v * S1)
-    }
-}
-
-fn kernel_cos(x: f64, y: f64) -> f64 {
-    const C1: f64 = words(0x3FA55555, 0x5555554C);
-    const C2: f64 = words(0xBF56C16C, 0x16C15177);
-    const C3: f64 = words(0x3EFA01A0, 0x19CB1590);
-    const C4: f64 = words(0xBE927E4F, 0x809C52AD);
-    const C5: f64 = words(0x3E21EE9E, 0xBDB4B1C4);
-    const C6: f64 = words(0xBDA8FAE9, 0xBE8838D4);
-    let ix = hi_word(x) & 0x7fff_ffff;
-    if ix < 0x3e40_0000 && (x as i32) == 0 {
-        return 1.0;
-    }
-    let z = x * x;
-    let r = z * (C1 + z * (C2 + z * (C3 + z * (C4 + z * (C5 + z * C6)))));
-    if ix < 0x3FD3_3333 {
-        1.0 - (0.5 * z - (z * r - x * y))
-    } else {
-        let qx = if ix > 0x3fe9_0000 {
-            0.28125
-        } else {
-            words((ix - 0x0020_0000) as u32, 0)
-        };
-        let hz = 0.5 * z - qx;
-        let a = 1.0 - qx;
-        a - (hz - (z * r - x * y))
-    }
-}
-
-const NPIO2_HW: [i32; 32] = [
-    0x3FF921FB, 0x400921FB, 0x4012D97C, 0x401921FB, 0x401F6A7A, 0x4022D97C, 0x4025FDBB, 0x402921FB,
-    0x402C463A, 0x402F6A7A, 0x4031475C, 0x4032D97C, 0x40346B9C, 0x4035FDBB, 0x40378FDB, 0x403921FB,
-    0x403AB41B, 0x403C463A, 0x403DD85A, 0x403F6A7A, 0x40407E4C, 0x4041475C, 0x4042106C, 0x4042D97C,
-    0x4043A28C, 0x40446B9C, 0x404534AC, 0x4045FDBB, 0x4046C6CB, 0x40478FDB, 0x404858EB, 0x404921FB,
-];
-
-/// fdlibm `__ieee754_rem_pio2` for |x| ≤ ~2^19·π/2; `None` beyond that (caller falls back).
-fn rem_pio2(x: f64) -> Option<(i32, f64, f64)> {
-    const INVPIO2: f64 = words(0x3FE45F30, 0x6DC9C883);
-    const PIO2_1: f64 = words(0x3FF921FB, 0x54400000);
-    const PIO2_1T: f64 = words(0x3DD0B461, 0x1A626331);
-    const PIO2_2: f64 = words(0x3DD0B461, 0x1A600000);
-    const PIO2_2T: f64 = words(0x3BA3198A, 0x2E037073);
-    const PIO2_3: f64 = words(0x3BA3198A, 0x2E000000);
-    const PIO2_3T: f64 = words(0x397B839A, 0x252049C1);
-    let hx = hi_word(x);
-    let ix = hx & 0x7fff_ffff;
-    if ix <= 0x3fe9_21fb {
-        return Some((0, x, 0.0));
-    }
-    if ix < 0x4002_d97c {
-        let sign = if hx > 0 { 1.0 } else { -1.0 };
-        let mut z = x - sign * PIO2_1;
-        let (y0, y1) = if ix != 0x3ff9_21fb {
-            let y0 = z - sign * PIO2_1T;
-            (y0, (z - y0) - sign * PIO2_1T)
-        } else {
-            z -= sign * PIO2_2;
-            let y0 = z - sign * PIO2_2T;
-            (y0, (z - y0) - sign * PIO2_2T)
-        };
-        return Some((if hx > 0 { 1 } else { -1 }, y0, y1));
-    }
-    if ix > 0x4139_21fb {
-        return None;
-    }
-    let t = x.abs();
-    let n = (t * INVPIO2 + 0.5) as i32;
-    let fnn = f64::from(n);
-    let mut r = t - fnn * PIO2_1;
-    let mut w = fnn * PIO2_1T;
-    let mut y0 = r - w;
-    let early = (1..32).contains(&n) && ix != NPIO2_HW[(n - 1) as usize];
-    if !early {
-        let j = ix >> 20;
-        let mut i = j - ((hi_word(y0) >> 20) & 0x7ff);
-        if i > 16 {
-            let t = r;
-            w = fnn * PIO2_2;
-            r = t - w;
-            w = fnn * PIO2_2T - ((t - r) - w);
-            y0 = r - w;
-            i = j - ((hi_word(y0) >> 20) & 0x7ff);
-            if i > 49 {
-                let t = r;
-                w = fnn * PIO2_3;
-                r = t - w;
-                w = fnn * PIO2_3T - ((t - r) - w);
-                y0 = r - w;
-            }
-        }
-    }
-    let y1 = (r - y0) - w;
-    if hx < 0 {
-        Some((-n, -y0, -y1))
-    } else {
-        Some((n, y0, y1))
-    }
-}
-
-fn det_sin(x: f64) -> f64 {
-    if hi_word(x) & 0x7fff_ffff <= 0x3fe9_21fb {
-        return kernel_sin(x, 0.0, false);
-    }
-    if !x.is_finite() {
-        return f64::NAN;
-    }
-    match rem_pio2(x) {
-        Some((n, y0, y1)) => match n & 3 {
-            0 => kernel_sin(y0, y1, true),
-            1 => kernel_cos(y0, y1),
-            2 => -kernel_sin(y0, y1, true),
-            _ => -kernel_cos(y0, y1),
-        },
-        None => x.sin(),
-    }
-}
-
-fn det_cos(x: f64) -> f64 {
-    if hi_word(x) & 0x7fff_ffff <= 0x3fe9_21fb {
-        return kernel_cos(x, 0.0);
-    }
-    if !x.is_finite() {
-        return f64::NAN;
-    }
-    match rem_pio2(x) {
-        Some((n, y0, y1)) => match n & 3 {
-            0 => kernel_cos(y0, y1),
-            1 => -kernel_sin(y0, y1, true),
-            2 => -kernel_cos(y0, y1),
-            _ => kernel_sin(y0, y1, true),
-        },
-        None => x.cos(),
-    }
 }
 
 // ─────────────────────── 1. Reed–Solomon RS(255,223) ───────────────────────
@@ -336,7 +152,7 @@ fn rs_correct_block(cw: &mut [u8], block_no: usize) -> Result<usize, String> {
         return Ok(0);
     };
     let fail = |why: String| {
-        format!("RS(255,223) codeword {block_no}: uncorrectable ({why}); more than {RS_T} symbol errors")
+        format!("Reed-Solomon RS(255,223): codeword {block_no} uncorrectable ({why}); more than {RS_T} symbol errors")
     };
     // Berlekamp–Massey → error locator Λ(x), low→high.
     let mut c: Vec<u8> = vec![1];
@@ -440,18 +256,18 @@ pub fn rs_encode(bytes: &[u8]) -> Vec<u8> {
 pub fn rs_decode(bytes: &[u8]) -> Result<(Vec<u8>, usize), String> {
     if bytes.len() < RS_HEADER {
         return Err(format!(
-            "rsDecode: {} bytes is shorter than the {RS_HEADER}-byte RS255 header",
+            "Reed-Solomon RS(255,223): {} bytes is shorter than the {RS_HEADER}-byte RS255 header",
             bytes.len()
         ));
     }
     if &bytes[..RS_MAGIC.len()] != RS_MAGIC {
-        return Err("rsDecode: bad magic (expected \"RS255\")".into());
+        return Err("Reed-Solomon RS(255,223): bad magic (expected \"RS255\")".into());
     }
     let len = u32::from_be_bytes([bytes[5], bytes[6], bytes[7], bytes[8]]) as u64;
     let expected = RS_HEADER as u64 + len + len.div_ceil(RS_K as u64) * RS_NSYM as u64;
     if bytes.len() as u64 != expected {
         return Err(format!(
-            "rsDecode: header declares {len} data bytes ({expected} bytes total) but got {} bytes",
+            "Reed-Solomon RS(255,223): header declares {len} data bytes ({expected} bytes total) but got {} bytes",
             bytes.len()
         ));
     }
@@ -643,22 +459,22 @@ pub fn lzw_decompress_with_limit(
     let src = bytes;
     if src.len() < 3 {
         return Err(format!(
-            "lzwDecompress: {} bytes is too short for a .Z header",
+            "compress(1) .Z: {} bytes is too short for a .Z header",
             src.len()
         ));
     }
     if src[0] != LZW_MAGIC0 || src[1] != LZW_MAGIC1 {
-        return Err("lzwDecompress: bad magic (expected 1F 9D, Unix compress)".into());
+        return Err("compress(1) .Z: bad magic (expected 1F 9D, Unix compress)".into());
     }
     let flags = src[2];
     if flags & 0x60 != 0 {
         return Err(format!(
-            "lzwDecompress: reserved flag bits set (0x{flags:x})"
+            "compress(1) .Z: reserved flag bits set (0x{flags:x})"
         ));
     }
     let maxbits = u32::from(flags & 0x1f);
     if !(9..=16).contains(&maxbits) {
-        return Err(format!("lzwDecompress: maxbits {maxbits} outside 9..16"));
+        return Err(format!("compress(1) .Z: maxbits {maxbits} outside 9..16"));
     }
     let block_mode = flags & LZW_BLOCK_MODE != 0;
     let maxmax: u32 = 1 << maxbits;
@@ -670,7 +486,7 @@ pub fn lzw_decompress_with_limit(
     let mut out: Vec<u8> =
         Vec::with_capacity(max_output.min(1024.max(src.len().saturating_mul(4))));
     let bomb =
-        || format!("lzwDecompress: output exceeds {max_output} bytes (decompression bomb guard)");
+        || format!("compress(1) .Z: output exceeds {max_output} bytes (decompression bomb guard)");
     let read_code = |pos: u64, n: u32| -> u32 {
         let mut v = 0u32;
         let mut k = 0u32;
@@ -719,7 +535,9 @@ pub fn lzw_decompress_with_limit(
         pos += u64::from(n_bits);
         let Some(old) = oldcode else {
             if code >= 256 {
-                return Err(format!("lzwDecompress: first code {code} is not a literal"));
+                return Err(format!(
+                    "compress(1) .Z: first code {code} is not a literal"
+                ));
             }
             finchar = code as u8;
             oldcode = Some(code);
@@ -744,7 +562,7 @@ pub fn lzw_decompress_with_limit(
         if code >= free_ent {
             if code > free_ent {
                 return Err(format!(
-                    "lzwDecompress: corrupt input, code {code} > next free entry {free_ent}"
+                    "compress(1) .Z: corrupt input, code {code} > next free entry {free_ent}"
                 ));
             }
             stack[sp] = finchar; // KwKwK
@@ -753,14 +571,14 @@ pub fn lzw_decompress_with_limit(
         }
         while code >= 256 {
             if sp >= stack.len() || code >= maxmax {
-                return Err("lzwDecompress: corrupt input, string table chain is cyclic".into());
+                return Err("compress(1) .Z: corrupt input, string table chain is cyclic".into());
             }
             stack[sp] = suffix[code as usize];
             sp += 1;
             code = prefix[code as usize];
         }
         if sp >= stack.len() {
-            return Err("lzwDecompress: corrupt input, string table chain is cyclic".into());
+            return Err("compress(1) .Z: corrupt input, string table chain is cyclic".into());
         }
         finchar = code as u8;
         stack[sp] = finchar;
@@ -863,18 +681,18 @@ pub fn ac3_frame(bytes: &[u8]) -> Vec<u8> {
 /// flags and lengths are all checked).
 pub fn ac3_unframe(bytes: &[u8]) -> Result<Vec<u8>, String> {
     if bytes.is_empty() {
-        return Err("ac3Unframe: no frames (an empty payload is still one sync frame)".into());
+        return Err("AC-3 framing: no frames (an empty payload is still one sync frame)".into());
     }
     if !bytes.len().is_multiple_of(AC3_FRAME_BYTES) {
         return Err(format!(
-            "ac3Unframe: {} bytes is not a whole number of {AC3_FRAME_BYTES}-byte sync frames",
+            "AC-3 framing: {} bytes is not a whole number of {AC3_FRAME_BYTES}-byte sync frames",
             bytes.len()
         ));
     }
     let n_frames = bytes.len() / AC3_FRAME_BYTES;
     let mut out = Vec::with_capacity(n_frames * AC3_PAYLOAD_BYTES);
     for (f, fr) in bytes.as_chunks::<AC3_FRAME_BYTES>().0.iter().enumerate() {
-        let w = format!("ac3Unframe: frame {f}");
+        let w = format!("AC-3 framing: frame {f}");
         let sync = be16(fr, 0);
         if sync != AC3_SYNC {
             return Err(format!(
@@ -942,9 +760,9 @@ pub fn ac3_unframe(bytes: &[u8]) -> Result<Vec<u8>, String> {
 const ULAW_BIAS: i32 = 0x84;
 const ULAW_CLIP: i32 = 32635;
 
-/// G.711 μ-law encode a linear sample (rounded like JS `Math.round`, clamped to i16).
+/// G.711 μ-law encode a linear sample (rounded to nearest, clamped to i16, NaN → 0).
 pub fn linear_to_ulaw(sample: f64) -> u8 {
-    let r = js_round(sample);
+    let r = sample.round();
     let mut s = if r.is_nan() {
         0
     } else {
@@ -1045,8 +863,10 @@ fn nr_gain(env: f64, p: NrParams) -> f64 {
     p.a_max * (1.0 - env / p.thresh).max(0.0)
 }
 
+/// First sample of bit `i`: round(i · rate / baud), computed exactly in integers.
 fn bit_start(i: usize) -> usize {
-    js_round(i as f64 * SPB) as usize
+    let (rate, baud) = (AFSK_SAMPLE_RATE as usize, AFSK_BAUD as usize);
+    (2 * i * rate + baud) / (2 * baud)
 }
 
 fn riff_chunk(out: &mut Vec<u8>, id: &[u8; 4], body: &[u8]) {
@@ -1062,9 +882,9 @@ fn riff_chunk(out: &mut Vec<u8>, id: &[u8; 4], body: &[u8]) {
 pub fn afsk_modulate(bytes: &[u8], noise_reduction: NoiseReduction) -> Result<Vec<u8>, String> {
     if bytes.len() > AFSK_MAX_BYTES {
         return Err(format!(
-            "afskModulate: {} bytes exceeds the {AFSK_MAX_BYTES}-byte Bell 202 session limit (that would be {} s of modem audio)",
+            "Bell 202 AFSK: {} bytes exceeds the {AFSK_MAX_BYTES}-byte Bell 202 session limit (that would be {} s of modem audio)",
             bytes.len(),
-            js_round((bytes.len() * 10) as f64 / f64::from(AFSK_BAUD))
+            ((bytes.len() * 10) as f64 / f64::from(AFSK_BAUD)).round()
         ));
     }
     let mut bits: Vec<bool> =
@@ -1083,7 +903,7 @@ pub fn afsk_modulate(bytes: &[u8], noise_reduction: NoiseReduction) -> Result<Ve
         let hz = if bit { AFSK_MARK_HZ } else { AFSK_SPACE_HZ };
         let step = (TWO_PI * f64::from(hz)) / f64::from(AFSK_SAMPLE_RATE);
         for s in &mut pcm[bit_start(i)..bit_start(i + 1)] {
-            *s = AFSK_AMPLITUDE * det_sin(phase);
+            *s = AFSK_AMPLITUDE * phase.sin();
             phase += step;
             if phase > TWO_PI {
                 phase -= TWO_PI;
@@ -1152,7 +972,7 @@ pub struct WavInfo<'a> {
 }
 
 impl<'a> WavInfo<'a> {
-    /// Body of the first chunk with this id (ids compared as Node `"ascii"` strings).
+    /// Body of the first chunk with this id.
     pub fn chunk(&self, id: &[u8; 4]) -> Option<&'a [u8]> {
         self.chunks
             .iter()
@@ -1163,7 +983,7 @@ impl<'a> WavInfo<'a> {
 
 /// Parse a RIFF/WAVE container, bounds-checking every chunk.
 pub fn parse_wav(bytes: &[u8]) -> Result<WavInfo<'_>, String> {
-    if bytes.len() < 12 || !ascii_eq(&bytes[0..4], b"RIFF") || !ascii_eq(&bytes[8..12], b"WAVE") {
+    if bytes.len() < 12 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
         return Err("WAV: not a RIFF/WAVE file".into());
     }
     let riff_end = (bytes.len() as u64).min(8 + u64::from(le32(bytes, 4)));
@@ -1171,10 +991,7 @@ pub fn parse_wav(bytes: &[u8]) -> Result<WavInfo<'_>, String> {
     let mut p: u64 = 12;
     while p + 8 <= riff_end {
         let pu = p as usize;
-        let mut id = [0u8; 4];
-        for (d, s) in id.iter_mut().zip(&bytes[pu..pu + 4]) {
-            *d = s & 0x7f;
-        }
+        let id: [u8; 4] = [bytes[pu], bytes[pu + 1], bytes[pu + 2], bytes[pu + 3]];
         let size = u64::from(le32(bytes, pu + 4));
         if p + 8 + size > riff_end {
             return Err(format!(
@@ -1210,15 +1027,17 @@ fn bit_energies(x: &[f64], s: f64, e: f64) -> (f64, f64) {
     let (mut mi, mut mq, mut si, mut sq) = (0f64, 0f64, 0f64, 0f64);
     let wm = (TWO_PI * f64::from(AFSK_MARK_HZ)) / f64::from(AFSK_SAMPLE_RATE);
     let ws = (TWO_PI * f64::from(AFSK_SPACE_HZ)) / f64::from(AFSK_SAMPLE_RATE);
-    let lo = js_round(s).max(0.0);
-    let hi = js_round(e).min(x.len() as f64);
+    let lo = s.round().max(0.0);
+    let hi = e.round().min(x.len() as f64);
     if hi > lo {
         for (n, &v) in x.iter().enumerate().take(hi as usize).skip(lo as usize) {
             let nf = n as f64;
-            mi += v * det_cos(wm * nf);
-            mq += v * det_sin(wm * nf);
-            si += v * det_cos(ws * nf);
-            sq += v * det_sin(ws * nf);
+            let (sm, cm) = (wm * nf).sin_cos();
+            let (ss, cs) = (ws * nf).sin_cos();
+            mi += v * cm;
+            mq += v * sm;
+            si += v * cs;
+            sq += v * ss;
         }
     }
     (mi * mi + mq * mq, si * si + sq * sq)
@@ -1229,25 +1048,25 @@ pub fn afsk_demodulate(wav_bytes: &[u8]) -> Result<Vec<u8>, String> {
     let wav = parse_wav(wav_bytes)?;
     if wav.format_tag != 7 {
         return Err(format!(
-            "afskDemodulate: WAV format tag {}, expected 7 (G.711 μ-law)",
+            "Bell 202 AFSK: WAV format tag {}, expected 7 (G.711 μ-law)",
             wav.format_tag
         ));
     }
     if wav.channels != 1 {
         return Err(format!(
-            "afskDemodulate: {} channels, Bell 202 is mono",
+            "Bell 202 AFSK: {} channels, Bell 202 is mono",
             wav.channels
         ));
     }
     if wav.sample_rate != AFSK_SAMPLE_RATE {
         return Err(format!(
-            "afskDemodulate: sample rate {} Hz, expected {AFSK_SAMPLE_RATE}",
+            "Bell 202 AFSK: sample rate {} Hz, expected {AFSK_SAMPLE_RATE}",
             wav.sample_rate
         ));
     }
     if wav.bits_per_sample != 8 {
         return Err(format!(
-            "afskDemodulate: {} bits/sample, μ-law is 8",
+            "Bell 202 AFSK: {} bits/sample, μ-law is 8",
             wav.bits_per_sample
         ));
     }
@@ -1257,8 +1076,8 @@ pub fn afsk_demodulate(wav_bytes: &[u8]) -> Result<Vec<u8>, String> {
         .map(|&u| f64::from(ULAW_DECODE[usize::from(u)]))
         .collect();
     if let Some(nr) = wav.chunk(b"nrsy") {
-        if nr.len() < 16 || !ascii_eq(&nr[0..4], NR_TAG) {
-            return Err("afskDemodulate: unrecognised \"nrsy\" noise-reduction chunk".into());
+        if nr.len() < 16 || &nr[0..4] != NR_TAG {
+            return Err("Bell 202 AFSK: unrecognised \"nrsy\" noise-reduction chunk".into());
         }
         let p = NrParams {
             a_max: f64::from(lef32(nr, 4)),
@@ -1268,7 +1087,7 @@ pub fn afsk_demodulate(wav_bytes: &[u8]) -> Result<Vec<u8>, String> {
         let plausible =
             p.a_max >= 0.0 && p.a_max < 4.0 && p.thresh > 0.0 && p.decay > 0.0 && p.decay < 1.0;
         if !plausible {
-            return Err("afskDemodulate: implausible \"nrsy\" parameters".into());
+            return Err("Bell 202 AFSK: implausible \"nrsy\" parameters".into());
         }
         // Invert the Dolby-B-style (unofficial emulation) pre-emphasis.
         let mut env = 0f64;
@@ -1283,7 +1102,7 @@ pub fn afsk_demodulate(wav_bytes: &[u8]) -> Result<Vec<u8>, String> {
     }
     let peak = x.iter().fold(0f64, |m, v| m.max(v.abs()));
     if peak < 500.0 {
-        return Err("afskDemodulate: no carrier (signal level too low)".into());
+        return Err("Bell 202 AFSK: no carrier (signal level too low)".into());
     }
     let len = x.len() as f64;
     let is_mark = |t0: f64, j: f64| {
@@ -1343,7 +1162,7 @@ pub fn afsk_demodulate(wav_bytes: &[u8]) -> Result<Vec<u8>, String> {
         }
         if !is_mark(t0, j + 9.0) {
             return Err(format!(
-                "afskDemodulate: framing error at bit {j} (stop bit is space), character {}",
+                "Bell 202 AFSK: framing error at bit {j} (stop bit is space), character {}",
                 out.len()
             ));
         }
@@ -1368,7 +1187,7 @@ pub fn painful_stack_encode(
     let framed = ac3_frame(&rs_encode(&lzw_compress(bytes)));
     if framed.len() > AFSK_MAX_BYTES {
         return Err(format!(
-            "painfulStackEncode: {} input bytes became {} bytes after LZW+RS+AC-3 framing, over the {AFSK_MAX_BYTES}-byte Bell 202 limit (incompressible input tops out around 2390 bytes)",
+            "Painful stack: {} input bytes became {} bytes after LZW+RS+AC-3 framing, over the {AFSK_MAX_BYTES}-byte Bell 202 limit (incompressible input tops out around 2390 bytes)",
             bytes.len(),
             framed.len()
         ));
@@ -1390,7 +1209,7 @@ mod tests {
     use super::*;
     use std::process::{Command, Stdio};
 
-    /// mulberry32, bit-identical to the JS test suite's PRNG.
+    /// mulberry32: a small deterministic PRNG for test data.
     struct Rng(u32);
     impl Rng {
         fn next(&mut self) -> f64 {
@@ -1408,27 +1227,23 @@ mod tests {
         let mut r = Rng(seed);
         (0..n).map(|_| r.below(256) as u8).collect()
     }
-    fn fnv64(b: &[u8]) -> u64 {
-        b.iter().fold(0xcbf2_9ce4_8422_2325, |h, &x| {
-            (h ^ u64::from(x)).wrapping_mul(0x100_0000_01b3)
-        })
-    }
-    fn fixture(name: &str) -> Vec<u8> {
-        let p = format!("{}/tests/fixtures/wire/{name}", env!("CARGO_MANIFEST_DIR"));
-        std::fs::read(&p).unwrap_or_else(|e| panic!("fixture {p}: {e}"))
+    fn json() -> Vec<u8> {
+        br#"{"order_id":1999,"customer":"Acme Corp","total":42.95,"priority":true}"#.to_vec()
     }
     fn text() -> Vec<u8> {
         "{\"api\":\"mystifier\",\"msg\":\"Synergy through obsolescence ✓ — ünïcödé\"}"
             .repeat(5)
             .into_bytes()
     }
+    /// Empty, 1 byte, JSON, random 300 bytes, and sizes around the RS block boundary.
     fn samples() -> Vec<(String, Vec<u8>)> {
         let mut v = vec![
             ("empty".to_string(), vec![]),
             ("1 byte".to_string(), vec![0x42]),
+            ("json".to_string(), json()),
             ("text".to_string(), text()),
         ];
-        for n in [222usize, 223, 224, 446, 1000] {
+        for n in [222usize, 223, 224, 300, 446, 1000] {
             v.push((format!("random {n}"), rand_bytes(n, n as u32)));
         }
         v
@@ -1444,6 +1259,8 @@ mod tests {
             .map(|s| s.success())
             .unwrap_or(false)
     }
+    /// Run `cmd` with `input` on stdin (written from a helper thread so a large output cannot
+    /// deadlock the pipes) and return (success, stdout).
     fn pipe(cmd: &str, args: &[&str], input: &[u8]) -> (bool, Vec<u8>) {
         use std::io::Write;
         let mut child = Command::new(cmd)
@@ -1463,165 +1280,11 @@ mod tests {
         (out.status.success(), out.stdout)
     }
 
-    // ───────────── cross-language parity with the JS reference ─────────────
-
-    const FIXTURE_INPUTS: [&str; 4] = ["empty", "one", "json", "rand300"];
-
-    #[test]
-    fn fixture_inputs_match_rust_generators() {
-        assert_eq!(fixture("input_empty.bin"), Vec::<u8>::new());
-        assert_eq!(fixture("input_one.bin"), vec![0x42]);
-        assert_eq!(
-            fixture("input_json.bin"),
-            br#"{"order_id":1999,"customer":"Acme Corp","total":42.95,"priority":true}"#.to_vec()
-        );
-        assert_eq!(fixture("input_rand300.bin"), rand_bytes(300, 300));
-    }
-
-    #[test]
-    fn encoders_are_byte_identical_to_js() {
-        for name in FIXTURE_INPUTS {
-            let input = fixture(&format!("input_{name}.bin"));
-            assert_eq!(
-                rs_encode(&input),
-                fixture(&format!("rs_{name}.bin")),
-                "rs {name}"
-            );
-            assert_eq!(
-                lzw_compress(&input),
-                fixture(&format!("lzw_{name}.Z")),
-                "lzw {name}"
-            );
-            assert_eq!(
-                ac3_frame(&input),
-                fixture(&format!("ac3_{name}.bin")),
-                "ac3 {name}"
-            );
-            for (tag, nr) in [
-                ("none", NoiseReduction::None),
-                ("dolby", NoiseReduction::DolbyBStyle),
-            ] {
-                let wav = afsk_modulate(&input, nr).unwrap();
-                assert!(
-                    wav == fixture(&format!("afsk_{tag}_{name}.wav")),
-                    "afsk {tag} {name}"
-                );
-                let stack = painful_stack_encode(&input, nr).unwrap();
-                assert!(
-                    stack == fixture(&format!("stack_{tag}_{name}.wav")),
-                    "stack {tag} {name}"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn decoders_accept_js_output() {
-        for name in FIXTURE_INPUTS {
-            let input = fixture(&format!("input_{name}.bin"));
-            assert_eq!(
-                rs_decode(&fixture(&format!("rs_{name}.bin"))).unwrap(),
-                (input.clone(), 0)
-            );
-            assert_eq!(
-                lzw_decompress(&fixture(&format!("lzw_{name}.Z"))).unwrap(),
-                input
-            );
-            assert_eq!(
-                ac3_unframe(&fixture(&format!("ac3_{name}.bin"))).unwrap(),
-                input
-            );
-            for tag in ["none", "dolby"] {
-                assert_eq!(
-                    afsk_demodulate(&fixture(&format!("afsk_{tag}_{name}.wav"))).unwrap(),
-                    input
-                );
-                assert_eq!(
-                    painful_stack_decode(&fixture(&format!("stack_{tag}_{name}.wav"))).unwrap(),
-                    input
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn large_outputs_match_js_hashes() {
-        let r4096 = rand_bytes(4096, 77);
-        let all: Vec<u8> = (0..=255).collect();
-        let doc = format!("{{\"a\":1,\"b\":[1,2,3],\"c\":\"{}\"}}", "x".repeat(2000)).into_bytes();
-        let r500 = rand_bytes(500, 55);
-        let mut abc = b"abc".repeat(30000);
-        abc.extend(rand_bytes(120000, 24));
-        let none = NoiseReduction::None;
-        let dolby = NoiseReduction::DolbyBStyle;
-        let r1000 = rand_bytes(1000, 1000);
-        let outputs: Vec<(&str, Vec<u8>)> = vec![
-            (
-                "afsk_none_rand4096_seed77",
-                afsk_modulate(&r4096, none).unwrap(),
-            ),
-            (
-                "afsk_dolby_rand4096_seed77",
-                afsk_modulate(&r4096, dolby).unwrap(),
-            ),
-            ("afsk_none_all256", afsk_modulate(&all, none).unwrap()),
-            ("afsk_dolby_all256", afsk_modulate(&all, dolby).unwrap()),
-            (
-                "stack_none_doc2000",
-                painful_stack_encode(&doc, none).unwrap(),
-            ),
-            (
-                "stack_dolby_doc2000",
-                painful_stack_encode(&doc, dolby).unwrap(),
-            ),
-            (
-                "stack_none_rand500_seed55",
-                painful_stack_encode(&r500, none).unwrap(),
-            ),
-            (
-                "stack_dolby_rand500_seed55",
-                painful_stack_encode(&r500, dolby).unwrap(),
-            ),
-            (
-                "lzw_rand200000_seed23",
-                lzw_compress(&rand_bytes(200000, 23)),
-            ),
-            ("lzw_zeros70000", lzw_compress(&vec![0u8; 70000])),
-            ("lzw_abc90000_rand120000_seed24", lzw_compress(&abc)),
-            ("rs_rand1000_seed1000", rs_encode(&r1000)),
-            ("ac3_rand1000_seed1000", ac3_frame(&r1000)),
-        ];
-        let hashes = String::from_utf8(fixture("hashes.txt")).unwrap();
-        let mut checked = 0;
-        for line in hashes.lines().filter(|l| !l.is_empty()) {
-            let mut it = line.split(' ');
-            let (label, len, hash) = (it.next().unwrap(), it.next().unwrap(), it.next().unwrap());
-            let (_, out) = outputs.iter().find(|(l, _)| *l == label).expect(label);
-            assert_eq!(out.len().to_string(), len, "{label} length");
-            assert_eq!(format!("{:016x}", fnv64(out)), hash, "{label} hash");
-            checked += 1;
-        }
-        assert_eq!(checked, outputs.len());
-    }
-
-    #[test]
-    fn deterministic_trig_sanity() {
-        for i in 0..20000 {
-            let x = f64::from(i) * 0.0123456789 - 50.0;
-            assert!((det_sin(x) - x.sin()).abs() < 1e-15, "sin {x}");
-            assert!((det_cos(x) - x.cos()).abs() < 1e-15, "cos {x}");
-        }
-        assert_eq!(js_round(-0.5), 0.0);
-        assert_eq!(js_round(2.5), 3.0);
-        assert_eq!(js_round(-2.5), -2.0);
-        assert_eq!(js_round(0.49999999999999994), 0.0);
-    }
-
     // ───────────── Reed–Solomon ─────────────
 
     fn codeword_spans(len: usize) -> Vec<(usize, usize)> {
         let mut spans = vec![];
-        let mut p = 9;
+        let mut p = RS_HEADER;
         let mut off = 0;
         while off < len {
             let k = RS_K.min(len - off);
@@ -1649,6 +1312,37 @@ mod tests {
     }
 
     #[test]
+    fn gf256_and_generator_match_the_code_definition() {
+        // x^8 + x^4 + x^3 + x^2 + 1: α^8 = 0x1D, and α is primitive (order 255).
+        assert_eq!(gf_pow(8), 0x1d);
+        assert_eq!(gf_pow(255), 1);
+        assert_eq!((1..255).filter(|&e| gf_pow(e) == 1).count(), 0);
+        for a in 1..=255u8 {
+            assert_eq!(gf_mul(a, gf_div(1, a)), 1, "inverse of {a}");
+        }
+        // g(x) = Π (x − α^i), i = 0..31 (fcr = 0): monic, degree 32, roots exactly α^0..α^31.
+        assert_eq!(RS_GEN[0], 1);
+        let low: Vec<u8> = RS_GEN.iter().rev().copied().collect();
+        for i in 0..RS_NSYM as i64 {
+            assert_eq!(poly_eval_low(&low, gf_pow(i)), 0, "g(α^{i})");
+        }
+        assert_ne!(poly_eval_low(&low, gf_pow(RS_NSYM as i64)), 0);
+    }
+
+    #[test]
+    fn rs_codewords_have_zero_syndromes() {
+        for (name, data) in samples() {
+            let enc = rs_encode(&data);
+            for (start, size) in codeword_spans(data.len()) {
+                assert!(rs_syndromes(&enc[start..start + size]).is_none(), "{name}");
+            }
+        }
+        // All-zero data is the zero codeword: its parity is all zero too.
+        let zeros = rs_encode(&[0u8; RS_K]);
+        assert!(zeros[RS_HEADER..].iter().all(|&b| b == 0));
+    }
+
+    #[test]
     fn rs_round_trips() {
         for (name, data) in samples() {
             let enc = rs_encode(&data);
@@ -1659,7 +1353,13 @@ mod tests {
             );
             assert_eq!(
                 enc.len(),
-                9 + data.len() + data.len().div_ceil(RS_K) * RS_NSYM
+                RS_HEADER + data.len() + data.len().div_ceil(RS_K) * RS_NSYM
+            );
+            let first = data.len().min(RS_K);
+            assert_eq!(
+                &enc[RS_HEADER..RS_HEADER + first],
+                &data[..first],
+                "systematic"
             );
             assert_eq!(rs_decode(&enc).unwrap(), (data, 0), "{name}");
         }
@@ -1687,10 +1387,10 @@ mod tests {
             let data = rand_bytes(len, len as u32 + 99);
             let enc = rs_encode(&data);
             for _ in 0..5 {
-                let bad = corrupt(&enc, len, 16, &mut r);
+                let bad = corrupt(&enc, len, RS_T, &mut r);
                 let (out, corrected) = rs_decode(&bad).unwrap();
                 assert_eq!(out, data);
-                assert_eq!(corrected, 16 * codeword_spans(len).len(), "len {len}");
+                assert_eq!(corrected, RS_T * codeword_spans(len).len(), "len {len}");
             }
         }
     }
@@ -1704,6 +1404,10 @@ mod tests {
             let n_err = 17 + trial % 24;
             let err = rs_decode(&corrupt(&enc, data.len(), n_err, &mut r)).unwrap_err();
             assert!(err.contains("uncorrectable"), "trial {trial}: {err}");
+            assert!(
+                err.starts_with("Reed-Solomon RS(255,223): codeword 0"),
+                "{err}"
+            );
         }
         // Shortened block: errors must never be "corrected" into virtual padding.
         let small = rand_bytes(10, 6);
@@ -1736,6 +1440,24 @@ mod tests {
     }
 
     // ───────────── LZW .Z ─────────────
+
+    const TOBE: &[u8] = b"TOBEORNOTTOBEORTOBEORNOT";
+    /// `printf TOBEORNOTTOBEORTOBEORNOT | compress -c`
+    const TOBE_Z: [u8; 21] = [
+        0x1f, 0x9d, 0x90, 0x54, 0x9e, 0x08, 0x29, 0xf2, 0x44, 0x8a, 0x93, 0x27, 0x54, 0x02, 0x0e,
+        0x2c, 0xa8, 0x90, 0xa0, 0x41, 0x84,
+    ];
+
+    #[test]
+    fn lzw_reference_vectors() {
+        // Block mode, 16-bit maximum, LSB-first 9-bit codes, as emitted by compress(1).
+        assert_eq!(lzw_compress(b""), [0x1f, 0x9d, 0x90]);
+        assert_eq!(lzw_compress(b"A"), [0x1f, 0x9d, 0x90, 0x41, 0x00]);
+        assert_eq!(lzw_compress(b"AB"), [0x1f, 0x9d, 0x90, 0x41, 0x84, 0x00]);
+        assert_eq!(lzw_compress(TOBE), TOBE_Z);
+        assert_eq!(lzw_decompress(&TOBE_Z).unwrap(), TOBE);
+        assert_eq!(lzw_decompress(&[0x1f, 0x9d, 0x90]).unwrap(), b"");
+    }
 
     #[test]
     fn lzw_round_trips_and_header() {
@@ -1771,8 +1493,8 @@ mod tests {
         mixed.extend(rand_bytes(120000, 24));
         let inputs = vec![
             vec![0x42],
-            text(),
-            rand_bytes(400, 21),
+            json(),
+            rand_bytes(300, 300),
             rand_bytes(5000, 22),
             rand_bytes(200000, 23),
             mixed,
@@ -1785,22 +1507,46 @@ mod tests {
     }
 
     #[test]
-    fn lzw_decodes_system_compress_output() {
-        if !have("compress") {
-            eprintln!("skipped: compress not installed");
+    fn lzw_interoperates_with_compress_and_uncompress() {
+        if !have("compress") || !have("uncompress") {
+            eprintln!("skipped: compress/uncompress not installed");
             return;
         }
         let lines = b"the quick brown fox jumps over the lazy middleware\n".repeat(6000);
-        let mut data = lines.clone();
-        data.extend(rand_bytes(300000, 31));
-        for (i, input) in [text(), lines, data].into_iter().enumerate() {
-            let (_, z) = pipe("compress", &["-c", "-f"], &input);
+        let mut big = lines.clone();
+        big.extend(rand_bytes(300000, 31));
+        // (input, dictionary never fills): until it fills, the encoders agree byte for byte;
+        // afterwards compress(1) may CLEAR adaptively while we CLEAR only when full.
+        let cases = [
+            (TOBE.to_vec(), true),
+            (json(), true),
+            (rand_bytes(300, 300), true),
+            (rand_bytes(5000, 22), true),
+            (lines, true),
+            (big, false),
+        ];
+        for (input, small) in &cases {
+            let (_, z) = pipe("compress", &["-c", "-f"], input);
             assert!(z.len() > 3, "compress produced no output");
             let mut stats = LzwStats::default();
             let out = lzw_decompress_with_limit(&z, LZW_MAX_OUTPUT, Some(&mut stats)).unwrap();
-            assert!(out == input);
-            if i == 2 {
-                assert!(stats.clears >= 1, "expected compress to emit CLEAR");
+            assert!(
+                out == *input,
+                "decoding compress(1) output, {} bytes",
+                input.len()
+            );
+            if !small {
+                assert!(stats.clears >= 1, "expected compress(1) to emit CLEAR");
+            }
+            let ours = lzw_compress(input);
+            let (ok, back) = pipe("uncompress", &["-c"], &ours);
+            assert!(ok && back == *input, "uncompress of {} bytes", input.len());
+            if *small {
+                assert!(
+                    ours == z,
+                    "byte mismatch vs compress(1), {} bytes",
+                    input.len()
+                );
             }
         }
     }
@@ -1809,7 +1555,8 @@ mod tests {
     fn lzw_rejects_corrupt_input_and_bombs() {
         let e = |b: &[u8]| lzw_decompress(b).unwrap_err();
         assert!(e(&[0x1f, 0x8b, 0x08]).contains("magic"));
-        assert!(e(&[0x1f, 0x9d, 0x91]).contains("maxbits"));
+        assert!(e(&[0x1f, 0x9d, 0x91]).contains("maxbits 17"));
+        assert!(e(&[0x1f, 0x9d, 0x88]).contains("maxbits 8"));
         assert!(e(&[0x1f, 0x9d, 0xf0]).contains("reserved"));
         assert!(e(&[0x1f, 0x9d]).contains("too short"));
         assert!(e(&[0x1f, 0x9d, 0x90, (300 & 0xff) as u8, (300 >> 8) as u8]).contains("literal"));
@@ -1835,17 +1582,23 @@ mod tests {
         );
     }
 
-    // ───────────── μ-law + AFSK ─────────────
+    // ───────────── μ-law ─────────────
 
     #[test]
     fn ulaw_reference_values_and_monotonicity() {
+        // ITU-T G.711 μ-law, code words transmitted with all bits inverted.
         assert_eq!(linear_to_ulaw(0.0), 0xff);
         assert_eq!(ulaw_to_linear(0xff), 0);
         assert_eq!(ulaw_to_linear(0x7f), 0);
         assert_eq!(ulaw_to_linear(0x00), -32124);
         assert_eq!(ulaw_to_linear(0x80), 32124);
+        assert_eq!(ulaw_to_linear(0x0f), -16764);
+        assert_eq!(ulaw_to_linear(0x70), -120);
+        assert_eq!(ulaw_to_linear(0x7e), -8);
+        assert_eq!(ulaw_to_linear(0xfe), 8);
         assert_eq!(linear_to_ulaw(32767.0), 0x80);
         assert_eq!(linear_to_ulaw(-32768.0), 0x00);
+        assert_eq!(linear_to_ulaw(1e9), 0x80);
         assert_eq!(linear_to_ulaw(f64::NAN), 0xff);
         for u in 0..=255u8 {
             let want = if u == 0x7f { 0xff } else { u };
@@ -1857,6 +1610,27 @@ mod tests {
             assert!(y >= prev);
             prev = y;
         }
+    }
+
+    // ───────────── Bell 202 AFSK ─────────────
+
+    /// (offset, length) of the "data" chunk body inside `wav`.
+    fn data_span(wav: &[u8]) -> (usize, usize) {
+        let info = parse_wav(wav).unwrap();
+        (
+            info.data.as_ptr() as usize - wav.as_ptr() as usize,
+            info.data.len(),
+        )
+    }
+
+    #[test]
+    fn afsk_timing_is_1200_baud_at_8000_hz() {
+        // round(i · 20/3): 0, 7, 13, 20, 27, 33, 40, ...
+        let starts: Vec<usize> = (0..7).map(bit_start).collect();
+        assert_eq!(starts, [0, 7, 13, 20, 27, 33, 40]);
+        assert_eq!(bit_start(1200), 8000);
+        let wav = afsk_modulate(b"hi", NoiseReduction::None).unwrap();
+        assert_eq!(data_span(&wav).1, bit_start(30 + 2 * 10 + 10));
     }
 
     #[test]
@@ -1890,17 +1664,15 @@ mod tests {
     #[test]
     fn afsk_round_trips_with_and_without_nr() {
         let all: Vec<u8> = (0..=255).collect();
-        let cases = vec![
-            vec![],
-            vec![0],
+        let mut cases: Vec<Vec<u8>> = samples().into_iter().map(|(_, d)| d).collect();
+        cases.extend([
             vec![0x00; 300],
             vec![0xff; 300],
             vec![0x55; 300],
             vec![0xaa; 300],
             all,
-            text(),
             rand_bytes(AFSK_MAX_BYTES, 77),
-        ];
+        ]);
         for nr in modes() {
             for data in &cases {
                 let wav = afsk_modulate(data, nr).unwrap();
@@ -1917,29 +1689,69 @@ mod tests {
     }
 
     #[test]
+    fn afsk_survives_line_noise_and_level_changes() {
+        // Uniform noise of ±800 (about 5 % of the carrier amplitude) and level changes of
+        // roughly ±3 dB, applied to the transmitted μ-law samples. Measured margin: both modes
+        // still decode with ±4000 at 0.7× and ±6000 at 1×.
+        let data = rand_bytes(600, 42);
+        let mut r = Rng(7);
+        for nr in modes() {
+            let wav = afsk_modulate(&data, nr).unwrap();
+            let (off, n) = data_span(&wav);
+            for gain in [0.7, 1.0, 1.4] {
+                let mut w = wav.clone();
+                for s in &mut w[off..off + n] {
+                    let x = f64::from(ulaw_to_linear(*s)) * gain + 800.0 * (2.0 * r.next() - 1.0);
+                    *s = linear_to_ulaw(x);
+                }
+                assert_eq!(afsk_demodulate(&w).unwrap(), data, "{nr:?} gain {gain}");
+            }
+        }
+    }
+
+    #[test]
     fn afsk_limits_and_validation() {
         let err = afsk_modulate(&vec![0; AFSK_MAX_BYTES + 1], NoiseReduction::None).unwrap_err();
-        assert!(err.contains("4096-byte"));
+        assert!(err.contains("4096-byte"), "{err}");
         assert!(afsk_demodulate(b"not a wav file at all")
             .unwrap_err()
             .contains("RIFF"));
         let wav = afsk_modulate(b"x", NoiseReduction::None).unwrap();
-        let mut pcm = wav.clone();
-        pcm[20..22].copy_from_slice(&1u16.to_le_bytes());
-        assert!(afsk_demodulate(&pcm).unwrap_err().contains("format tag 1"));
-        let mut rate = wav.clone();
-        rate[24..28].copy_from_slice(&11025u32.to_le_bytes());
-        assert!(afsk_demodulate(&rate).unwrap_err().contains("sample rate"));
-        let data_len = parse_wav(&wav).unwrap().data.len();
+        let patched = |off: usize, bytes: &[u8]| {
+            let mut w = wav.clone();
+            w[off..off + bytes.len()].copy_from_slice(bytes);
+            afsk_demodulate(&w).unwrap_err()
+        };
+        assert!(patched(20, &1u16.to_le_bytes()).contains("format tag 1"));
+        assert!(patched(22, &2u16.to_le_bytes()).contains("2 channels"));
+        assert!(patched(24, &11025u32.to_le_bytes()).contains("sample rate 11025"));
+        assert!(patched(34, &16u16.to_le_bytes()).contains("16 bits/sample"));
+        assert!(patched(12, b"fmtX").contains("missing or short \"fmt \""));
+        assert!(patched(16, &u32::MAX.to_le_bytes()).contains("overruns"));
+        let data_id = wav.windows(4).position(|w| w == b"data").unwrap();
+        assert!(patched(data_id, b"dat\xe1").contains("missing \"data\""));
+        let (off, n) = data_span(&wav);
         let mut silent = wav.clone();
-        let n = silent.len();
-        silent[n - data_len..].fill(0xff);
+        silent[off..off + n].fill(0xff);
         assert!(afsk_demodulate(&silent).unwrap_err().contains("no carrier"));
-        let mut overrun = wav.clone();
-        overrun[16..20].copy_from_slice(&u32::MAX.to_le_bytes());
-        assert!(afsk_demodulate(&overrun).unwrap_err().contains("overruns"));
-        let mut bad_nr = afsk_modulate(b"x", NoiseReduction::DolbyBStyle).unwrap();
-        let p = bad_nr.windows(4).position(|w| w == b"NRB1").unwrap();
+        // Replace the stop bit of the only character (bit 39) with the space tone of bit 38.
+        let zero = afsk_modulate(&[0x00], NoiseReduction::None).unwrap();
+        let (off, _) = data_span(&zero);
+        let (a, b, c) = (bit_start(38), bit_start(39), bit_start(40));
+        assert_eq!(c - b, b - a);
+        let mut framing = zero.clone();
+        framing.copy_within(off + a..off + b, off + b);
+        assert!(afsk_demodulate(&framing)
+            .unwrap_err()
+            .contains("framing error"));
+        let dolby = afsk_modulate(b"x", NoiseReduction::DolbyBStyle).unwrap();
+        let p = dolby.windows(4).position(|w| w == b"NRB1").unwrap();
+        let mut bad_tag = dolby.clone();
+        bad_tag[p + 3] = b'2';
+        assert!(afsk_demodulate(&bad_tag)
+            .unwrap_err()
+            .contains("unrecognised"));
+        let mut bad_nr = dolby.clone();
         bad_nr[p + 12..p + 16].copy_from_slice(&1.5f32.to_le_bytes());
         assert!(afsk_demodulate(&bad_nr)
             .unwrap_err()
@@ -1949,28 +1761,41 @@ mod tests {
     // ───────────── AC-3-style frames ─────────────
 
     #[test]
-    fn crc16_check_value() {
+    fn crc16_umts_check_value() {
+        // Poly 0x8005, init 0, MSB first, no final XOR: CRC-16/UMTS (alias CRC-16/BUYPASS).
         assert_eq!(crc16_ac3(b"123456789"), 0xfee8);
+        assert_eq!(crc16_ac3(b""), 0);
     }
 
     #[test]
     fn ac3_round_trips_and_layout() {
+        assert_eq!(AC3_FIVE_EIGHTHS, 80);
         let mut cases = samples();
         cases.push(("115".into(), rand_bytes(115, 1)));
         cases.push(("116".into(), rand_bytes(116, 2)));
         cases.push(("230".into(), rand_bytes(230, 3)));
         for (name, data) in cases {
             let f = ac3_frame(&data);
-            assert_eq!(
-                f.len(),
-                data.len().div_ceil(AC3_PAYLOAD_BYTES).max(1) * AC3_FRAME_BYTES,
-                "{name}"
-            );
-            for fr in f.chunks(AC3_FRAME_BYTES) {
+            let n = data.len().div_ceil(AC3_PAYLOAD_BYTES).max(1);
+            assert_eq!(f.len(), n * AC3_FRAME_BYTES, "{name}");
+            for (i, fr) in f.chunks(AC3_FRAME_BYTES).enumerate() {
                 assert_eq!(be16(fr, 0), 0x0b77);
+                assert_eq!(be16(fr, 2), crc16_ac3(&fr[4..80]));
+                assert_eq!(&fr[4..6], &[0x00, 0x40]);
+                assert_eq!(usize::from(be16(fr, 6)), i);
+                assert_eq!(fr[9], u8::from(i == n - 1));
+                assert_eq!(be16(fr, 126), crc16_ac3(&fr[80..126]));
             }
             assert_eq!(ac3_unframe(&f).unwrap(), data, "{name}");
         }
+    }
+
+    /// Recompute both CRCs of a hand-edited frame.
+    fn reseal(fr: &mut [u8]) {
+        let c1 = crc16_ac3(&fr[4..AC3_FIVE_EIGHTHS]);
+        fr[2..4].copy_from_slice(&c1.to_be_bytes());
+        let c2 = crc16_ac3(&fr[AC3_FIVE_EIGHTHS..AC3_FRAME_BYTES - 2]);
+        fr[AC3_FRAME_BYTES - 2..].copy_from_slice(&c2.to_be_bytes());
     }
 
     #[test]
@@ -1996,6 +1821,20 @@ mod tests {
         let reordered = [&f[128..256], &f[..128], &f[256..]].concat();
         assert!(ac3_unframe(&reordered).unwrap_err().contains("sequence"));
         assert!(ac3_unframe(&f[..256]).unwrap_err().contains("truncated"));
+        // Header violations behind valid CRCs.
+        let edit = |frame: usize, change: &dyn Fn(&mut [u8])| {
+            let mut b = f.clone();
+            let fr = &mut b[frame * AC3_FRAME_BYTES..(frame + 1) * AC3_FRAME_BYTES];
+            change(fr);
+            reseal(fr);
+            ac3_unframe(&b).unwrap_err()
+        };
+        assert!(edit(0, &|fr| fr[4] = 0x01).contains("fscod"));
+        assert!(edit(0, &|fr| fr[5] = 0x48).contains("bsid"));
+        assert!(edit(2, &|fr| fr[8] = 116).contains("exceeds 115"));
+        assert!(edit(2, &|fr| fr[9] = 0x03).contains("reserved flag"));
+        assert!(edit(0, &|fr| fr[9] = 0x01).contains("final flag before the last frame"));
+        assert!(edit(1, &|fr| fr[8] = 100).contains("short payload"));
     }
 
     // ───────────── Full stack ─────────────
@@ -2003,7 +1842,14 @@ mod tests {
     #[test]
     fn painful_stack_round_trips() {
         let doc = format!("{{\"a\":1,\"b\":[1,2,3],\"c\":\"{}\"}}", "x".repeat(2000)).into_bytes();
-        let cases = vec![vec![], vec![7], text(), rand_bytes(500, 55), doc];
+        let cases = vec![
+            vec![],
+            vec![7],
+            json(),
+            rand_bytes(300, 300),
+            rand_bytes(500, 55),
+            doc,
+        ];
         for nr in modes() {
             for data in &cases {
                 let wav = painful_stack_encode(data, nr).unwrap();
@@ -2014,48 +1860,73 @@ mod tests {
     }
 
     #[test]
-    fn painful_stack_reports_its_size_limit() {
+    fn painful_stack_limits_and_layer_errors() {
         let err = painful_stack_encode(&rand_bytes(3000, 66), NoiseReduction::None).unwrap_err();
-        assert!(err.contains("Bell 202 limit"));
+        assert!(err.contains("Bell 202 limit"), "{err}");
+        let nr = NoiseReduction::None;
+        // Valid audio, but no AC-3 frames inside.
+        let wav = afsk_modulate(b"hello", nr).unwrap();
+        assert!(painful_stack_decode(&wav)
+            .unwrap_err()
+            .starts_with("AC-3 framing"));
+        // Valid frames, but no RS container inside.
+        let wav = afsk_modulate(&ac3_frame(b"hello"), nr).unwrap();
+        assert!(painful_stack_decode(&wav)
+            .unwrap_err()
+            .starts_with("Reed-Solomon"));
+        // Valid RS container, but no .Z stream inside.
+        let wav = afsk_modulate(&ac3_frame(&rs_encode(b"hello")), nr).unwrap();
+        assert!(painful_stack_decode(&wav)
+            .unwrap_err()
+            .starts_with("compress(1) .Z"));
     }
 
     // ───────────── hostile input ─────────────
 
+    fn mutate(seed: &[u8], trial: usize, r: &mut Rng) -> Vec<u8> {
+        let mut b = seed.to_vec();
+        match trial % 4 {
+            0 => b.truncate(r.below(b.len() + 1)),
+            1 => {
+                for _ in 0..1 + r.below(8) {
+                    let i = r.below(b.len());
+                    b[i] ^= 1 + r.below(255) as u8;
+                }
+            }
+            2 => {
+                // Corrupt header-ish bytes, where lengths and sizes live.
+                for _ in 0..1 + r.below(4) {
+                    let i = r.below(b.len().min(64));
+                    b[i] = r.below(256) as u8;
+                }
+            }
+            _ => b = (0..r.below(600)).map(|_| r.below(256) as u8).collect(),
+        }
+        b
+    }
+
     #[test]
     fn decoders_never_panic_on_hostile_input() {
-        let mut r = Rng(0xdead_beef);
-        let seeds: Vec<Vec<u8>> = vec![
-            rs_encode(&text()),
-            lzw_compress(&text()),
-            ac3_frame(&text()),
-            afsk_modulate(b"hostile", NoiseReduction::DolbyBStyle).unwrap(),
-            painful_stack_encode(b"{\"x\":1}", NoiseReduction::None).unwrap(),
+        type Decoder = fn(&[u8]) -> bool;
+        let decoders: [(Vec<u8>, usize, Decoder); 5] = [
+            (rs_encode(&text()), 2000, |b| rs_decode(b).is_ok()),
+            (lzw_compress(&text()), 2000, |b| lzw_decompress(b).is_ok()),
+            (ac3_frame(&text()), 2000, |b| ac3_unframe(b).is_ok()),
+            (
+                afsk_modulate(b"hostile", NoiseReduction::DolbyBStyle).unwrap(),
+                400,
+                |b| afsk_demodulate(b).is_ok(),
+            ),
+            (
+                painful_stack_encode(b"{\"x\":1}", NoiseReduction::None).unwrap(),
+                200,
+                |b| painful_stack_decode(b).is_ok(),
+            ),
         ];
-        for seed in &seeds {
-            for trial in 0..120 {
-                let mut b = seed.clone();
-                match trial % 4 {
-                    0 => b.truncate(r.below(b.len() + 1)),
-                    1 => {
-                        for _ in 0..1 + r.below(8) {
-                            let i = r.below(b.len());
-                            b[i] ^= 1 + r.below(255) as u8;
-                        }
-                    }
-                    2 => {
-                        // Corrupt header-ish bytes, where lengths and sizes live.
-                        for _ in 0..1 + r.below(4) {
-                            let i = r.below(b.len().min(64));
-                            b[i] = r.below(256) as u8;
-                        }
-                    }
-                    _ => b = (0..r.below(600)).map(|_| r.below(256) as u8).collect(),
-                }
-                let _ = rs_decode(&b);
-                let _ = lzw_decompress(&b);
-                let _ = ac3_unframe(&b);
-                let _ = afsk_demodulate(&b);
-                let _ = painful_stack_decode(&b);
+        let mut r = Rng(0xdead_beef);
+        for (seed, trials, decode) in &decoders {
+            for trial in 0..*trials {
+                let _ = decode(&mutate(seed, trial, &mut r));
             }
         }
         // Valid containers with hostile declared sizes.

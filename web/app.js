@@ -765,6 +765,9 @@ ${fields}
     ["E-4515", "ERROR", "PCM-AFSK-ULAW", "Bell 202 AFSK mu-law PCM Carrier Or Framing Violation", "RIFF/WAVE tag 7, 8000 Hz mono, 1200 baud 1200/2200 Hz, 8N1, <= 4096 bytes; nr=dolby-b for the unofficial Dolby-B-style emulation."],
     ["E-4516", "ERROR", "AC3-SYNCFRAME", "AC-3-Style Sync Frame Syncword Or CRC Violation", "128-byte frames, syncword 0x0B77, CRC1/CRC2 poly 0x8005, contiguous sequence numbers."],
     ["E-4517", "ERROR", "PAINFUL-STACK", "Painful Wire Stack Collapse", "Decode in reverse: demodulate WAV, unframe AC-3, correct Reed-Solomon, uncompress LZW."],
+    ["E-4518", "ERROR", "MACHINE-WORDS", "Vintage Machine Word, Byte Order Or Character Set Violation", "arch= pdp1, pdp8, pdp10, pdp11, vax, ibm360, cdc6600, univac1108; order= big, little, pdp (NUXI) or mystery; values must fit the word."],
+    ["E-4519", "ERROR", "LEGACY-NETWORK", "IPX/SPX, ARPANET 1822/NCP Or 10BASE5 Thicknet Framing Violation", "proto= ipx (encap=, spx=), arpanet or thicknet (line=pcap|manchester); keep captures unmodified; taps at least 2.5 m apart."],
+    ["E-4520", "ERROR", "XMPP", "XMPP Stream, Stanza, BOSH Or XEP Profile Violation", "proto=xmpp with flavor= soap, jabber-rpc, ibb, pubsub or forms and transport= tcp, bosh or component."],
     ["E-4601", "ERROR", "PERL-PECL", "Perl Middleware Script Structure Or Syntax Violation", "Start with #!/usr/bin/perl, use strict;, one statement per line, and end with 1;."],
     ["E-4602", "ERROR", "PERL-PECL", "Global Symbol Requires Explicit Package Name (use strict vars)", "Declare every scalar with my $name = ...; first."],
     ["E-4603", "ERROR", "PERL-PECL", "PCRE Backtracking Disabled By Change Advisory Board", "Use literal s/old/new/ and tr/a-z/A-Z/ only."],
@@ -1098,7 +1101,9 @@ Deploy this repository on Netlify (or run 'netlify dev') to hit the live serverl
   document.querySelectorAll(".live-wire").forEach((btn) => btn.addEventListener("click", async () => {
     const proto = btn.dataset.proto;
     const format = btn.dataset.format;
-    const qs = `proto=${encodeURIComponent(proto)}${format ? `&format=${encodeURIComponent(format)}` : ""}`;
+    // data-query carries extra options, e.g. "arch=pdp10" or "flavor=soap&transport=bosh".
+    const extra = btn.dataset.query ? `&${btn.dataset.query}` : "";
+    const qs = `proto=${encodeURIComponent(proto)}${format ? `&format=${encodeURIComponent(format)}` : ""}${extra}`;
     const body = proto === "dates" ? "" : currentWorkbenchJson();
     liveStatus.textContent = `CALLING EsotericBridge ${proto}...`;
     if (liveAudioUrl) { URL.revokeObjectURL(liveAudioUrl); liveAudioUrl = null; }
@@ -1128,7 +1133,15 @@ Deploy this repository on Netlify (or run 'netlify dev') to hit the live serverl
         liveAudio.src = liveAudioUrl;
         liveAudio.hidden = false;
       }
-      const roundTrip = proto === "dates" ? decText : (decText === body ? "OK: decoded bytes match the original request body" : `MISMATCH: ${decText.slice(0, 200)}`);
+      // JSON protocols (dates, machine records, XMPP) decode to JSON in their own types;
+      // byte codecs and legacy networks must give back the exact request body.
+      const decodesToJson = ["dates", "machine", "xmpp"].includes(proto);
+      const roundTrip = decodesToJson ? decText : (decText === body ? "OK: decoded bytes match the original request body" : `MISMATCH: ${decText.slice(0, 200)}`);
+      let listingText = "";
+      if (btn.dataset.listing) {
+        const lst = await fetch(`/cgi-bin/EsotericBridge.asmx?${qs}&op=listing`, { method: "POST", body: encBytes });
+        listingText = (await lst.text()).slice(0, 6000);
+      }
       liveStatus.textContent = `HTTP ${enc.status} OK (${encBytes.length} bytes on the wire)`;
       liveOut.textContent = [
         `POST /cgi-bin/EsotericBridge.asmx?${qs}&op=encode`,
@@ -1139,6 +1152,7 @@ Deploy this repository on Netlify (or run 'netlify dev') to hit the live serverl
         `POST /cgi-bin/EsotericBridge.asmx?${qs}&op=decode`,
         ...[...dec.headers].filter(([k]) => /^x-(reed|dates|wire-output)/.test(k)).map(([k, v]) => `${k}: ${v}`),
         `Round trip: ${roundTrip}`,
+        ...(listingText ? ["", `POST /cgi-bin/EsotericBridge.asmx?${qs}&op=listing`, listingText] : []),
       ].join("\n");
     } catch (e) {
       liveStatus.textContent = "OFFLINE";

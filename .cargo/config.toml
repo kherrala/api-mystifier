@@ -1,5 +1,5 @@
 # WebAssembly build for the Netlify Function (make wasm).
-# The legacy middleware interpreters need a deep stack for the most nested scripts their limits
-# allow; natively they get it from a helper thread, on wasm32 from the linker.
+# The legacy middleware interpreters cap nesting at 64 levels and fit a 2 MiB native stack; the
+# larger linker stack is headroom, since wasm32's default (1 MiB) is smaller than a native thread's.
 [target.wasm32-unknown-unknown]
 rustflags = ["-C", "link-arg=-zstack-size=67108864"]

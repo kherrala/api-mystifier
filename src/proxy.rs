@@ -38,7 +38,6 @@ use crate::esoteric_wire::{
 };
 use crate::esoteric_wire_ext::{
     decode_gsm_sms, decode_nmt450, decode_x500, encode_gsm_sms, encode_nmt450, encode_x500,
-    js_json_stringify,
 };
 use crate::middleware_common::{MiddlewareRequest, MiddlewareResult};
 use crate::pqtls::{validate_edge_pqc_policy, PqTlsStream};
@@ -960,12 +959,32 @@ struct Cruelty {
     preset: String,
     middleware: Option<LegacyRuntime>,
     dates: Option<&'static str>,
-    proto: Option<(String, EsotericProtocol)>,
-    wire: Vec<(String, WireCodec)>,
+    proto: Option<(String, JsonStage)>,
+    wire: Vec<(String, WireStage)>,
     noise_reduction: NoiseReduction,
 }
 
-const CRUELTY_PARAMS: [&str; 6] = ["cruelty", "middleware", "dates", "proto", "wire", "nr"];
+/// Query parameters the cruelty pipeline consumes (never forwarded upstream): the stages and
+/// their options (XMPP, machine records, legacy networks).
+const CRUELTY_PARAMS: [&str; 17] = [
+    "cruelty",
+    "middleware",
+    "dates",
+    "proto",
+    "wire",
+    "nr",
+    "flavor",
+    "transport",
+    "arch",
+    "order",
+    "float",
+    "charset",
+    "encap",
+    "spx",
+    "line",
+    "ethertype",
+    "leader",
+];
 
 fn resolve_cruelty(req: &RawHttpRequest, is_soap: bool) -> Result<Cruelty, (&'static str, String)> {
     let preset = query_param(req, "cruelty")
@@ -1030,13 +1049,14 @@ fn resolve_cruelty(req: &RawHttpRequest, is_soap: bool) -> Result<Cruelty, (&'st
     let proto = if proto_param == "none" {
         None
     } else {
-        match EsotericProtocol::from_str_param(&proto_param) {
-            Some(p) => Some((proto_param, p)),
+        match JsonStage::parse(&proto_param, req) {
+            Some(Ok(stage)) => Some((proto_param, stage)),
+            Some(Err(e)) => return Err(e),
             None => {
                 return Err((
                     "E-4501",
                     format!(
-                        "Unknown response protocol '{}'. Use proto=none, edifact, hl7, iso8583, owl, sap-idoc, sputnik, abap-vb, mumps, x500, gsm or nmt.",
+                        "Unknown response protocol '{}'. Use proto=none, edifact, hl7, iso8583, owl, sap-idoc, sputnik, abap-vb, mumps, x500, gsm, nmt, xmpp or machine.",
                         proto_param
                     ),
                 ))
@@ -1051,13 +1071,14 @@ fn resolve_cruelty(req: &RawHttpRequest, is_soap: bool) -> Result<Cruelty, (&'st
             .map(str::trim)
             .filter(|a| !a.is_empty())
         {
-            match WireCodec::from_param(alias) {
-                Some(codec) => wire.push((alias.to_string(), codec)),
+            match WireStage::parse(alias, req) {
+                Some(Ok(stage)) => wire.push((alias.to_string(), stage)),
+                Some(Err(e)) => return Err(e),
                 None => {
                     return Err((
                         "E-4501",
                         format!(
-                            "Unknown wire encoding '{}'. Use wire=none or a comma-separated chain of reed-solomon, lzw, pcm, dolby, ac3, painful-stack.",
+                            "Unknown wire encoding '{}'. Use wire=none or a comma-separated chain of reed-solomon, lzw, pcm, dolby, ac3, painful-stack, ipx, arpanet, thicknet.",
                             alias
                         ),
                     ))
@@ -1288,11 +1309,11 @@ fn handle_secret_variaattori<S: Write>(stream: &mut S, req: &RawHttpRequest, sta
 
     // 4. Esoteric protocol, or SOAP + JSN-99, or JSON.
     let (mut out, mut content_type) = if let Some((alias, proto)) = &cruelty.proto {
-        match encode_esoteric_json(*proto, &parsed) {
+        match proto.encode(&parsed) {
             Ok(bytes) => {
                 pipeline.push(format!("proto={}", alias));
-                headers.push(("X-Esoteric-Protocol", proto.canonical_name().to_string()));
-                (bytes, proto.content_type().to_string())
+                headers.push(("X-Esoteric-Protocol", proto.label()));
+                (bytes, proto.content_type())
             }
             Err((code, msg)) => {
                 emit_failure(
@@ -1321,25 +1342,46 @@ fn handle_secret_variaattori<S: Write>(stream: &mut S, req: &RawHttpRequest, sta
         (soap.into_bytes(), "text/xml; charset=\"utf-8\"".to_string())
     } else {
         (
-            js_json_stringify(&parsed).into_bytes(),
+            emit_standard_json(&parsed).into_bytes(),
             "application/json; charset=utf-8".to_string(),
         )
     };
 
     // 5. Wire chain.
     let mut dolby = false;
-    for (alias, codec) in &cruelty.wire {
+    let mut audio = false;
+    for (alias, stage) in &cruelty.wire {
         let nr = if alias == "dolby" {
             NoiseReduction::DolbyBStyle
         } else {
             cruelty.noise_reduction
         };
-        let encoded = match codec {
-            WireCodec::ReedSolomon => Ok(rs_encode(&out)),
-            WireCodec::Lzw => Ok(lzw_compress(&out)),
-            WireCodec::Pcm => afsk_modulate(&out, nr),
-            WireCodec::Ac3 => Ok(ac3_frame(&out)),
-            WireCodec::PainfulStack => painful_stack_encode(&out, nr),
+        let (encoded, code, name, ct) = match stage {
+            WireStage::Codec(codec) => {
+                let encoded = match codec {
+                    WireCodec::ReedSolomon => Ok(rs_encode(&out)),
+                    WireCodec::Lzw => Ok(lzw_compress(&out)),
+                    WireCodec::Pcm => afsk_modulate(&out, nr),
+                    WireCodec::Ac3 => Ok(ac3_frame(&out)),
+                    WireCodec::PainfulStack => painful_stack_encode(&out, nr),
+                };
+                if matches!(codec, WireCodec::Pcm | WireCodec::PainfulStack) {
+                    audio = true;
+                    dolby |= nr == NoiseReduction::DolbyBStyle;
+                }
+                (
+                    encoded,
+                    codec.catalog_code(),
+                    codec.canonical_name().to_string(),
+                    codec.content_type().to_string(),
+                )
+            }
+            WireStage::Net(net) => (
+                crate::legacy_net::frame(&out, net).map_err(|(_, m)| m),
+                "E-4519",
+                format!("LEGACY-NET-{}", net.spec()).to_ascii_uppercase(),
+                net.content_type().to_string(),
+            ),
         };
         match encoded {
             Ok(bytes) => out = bytes,
@@ -1348,13 +1390,9 @@ fn handle_secret_variaattori<S: Write>(stream: &mut S, req: &RawHttpRequest, sta
                     stream,
                     state,
                     client_key,
-                    codec.catalog_code(),
+                    code,
                     Vec::new(),
-                    &format!(
-                        "{} encode of the Variaattori response failed: {}",
-                        codec.canonical_name(),
-                        e
-                    ),
+                    &format!("{} encode of the Variaattori response failed: {}", name, e),
                     "Use a shorter target or a wire chain without the 4 KiB audio stages.",
                     None,
                     &[("X-Variaattori-Target", target_url)],
@@ -1362,17 +1400,10 @@ fn handle_secret_variaattori<S: Write>(stream: &mut S, req: &RawHttpRequest, sta
                 return;
             }
         }
-        if matches!(codec, WireCodec::Pcm | WireCodec::PainfulStack) {
-            dolby |= nr == NoiseReduction::DolbyBStyle;
-        }
-        content_type = codec.content_type().to_string();
+        content_type = ct;
         pipeline.push(format!("wire={}", alias));
     }
-    if cruelty
-        .wire
-        .iter()
-        .any(|(_, c)| matches!(c, WireCodec::Pcm | WireCodec::PainfulStack))
-    {
+    if audio {
         headers.push((
             "X-Noise-Reduction",
             if dolby {
@@ -2109,6 +2140,288 @@ fn handle_pqc_probe<S: Write>(
     }
 }
 
+/// JSON-carrying protocols usable as a bridge `proto=` and as the Variaattori `proto=` stage.
+enum JsonStage {
+    Esoteric(EsotericProtocol),
+    Xmpp(crate::xmpp::Flavor, crate::xmpp::Transport),
+    Machine(
+        crate::machine_words::Machine,
+        crate::machine_words::EncodeOptions,
+    ),
+}
+
+impl JsonStage {
+    /// Parse `proto` plus its options from the query (`flavor=`, `transport=` for XMPP;
+    /// `arch=`, `order=`, `float=`, `charset=` for machine records).
+    fn parse(
+        proto: &str,
+        req: &RawHttpRequest,
+    ) -> Option<Result<JsonStage, (&'static str, String)>> {
+        let lower = proto.to_ascii_lowercase();
+        match lower.as_str() {
+            "xmpp" | "jabber" => Some((|| {
+                let flavor = match query_param(req, "flavor") {
+                    Some(f) => crate::xmpp::Flavor::from_param(f)?,
+                    None => crate::xmpp::Flavor::Soap,
+                };
+                let transport = match query_param(req, "transport") {
+                    Some(t) => crate::xmpp::Transport::from_param(t)?,
+                    None => crate::xmpp::Transport::Tcp,
+                };
+                Ok(JsonStage::Xmpp(flavor, transport))
+            })()),
+            "machine" | "machine-words" | "core-dump" => Some(machine_stage(req)),
+            _ => EsotericProtocol::from_str_param(&lower).map(|p| Ok(JsonStage::Esoteric(p))),
+        }
+    }
+
+    fn label(&self) -> String {
+        match self {
+            JsonStage::Esoteric(p) => p.canonical_name().to_string(),
+            JsonStage::Xmpp(f, t) => {
+                format!("XMPP-{}-{}", f.as_str(), t.as_str()).to_ascii_uppercase()
+            }
+            JsonStage::Machine(m, _) => format!("MACHINE-WORDS-{}", m.id()).to_ascii_uppercase(),
+        }
+    }
+
+    fn content_type(&self) -> String {
+        match self {
+            JsonStage::Esoteric(p) => p.content_type().to_string(),
+            JsonStage::Xmpp(f, t) => format!(
+                "text/plain; charset=utf-8; xmpp-flavor={}; xmpp-transport={}",
+                f.as_str(),
+                t.as_str()
+            ),
+            JsonStage::Machine(m, _) => {
+                format!("application/x-machine-words; arch={}", m.id())
+            }
+        }
+    }
+
+    fn encode(&self, val: &JsonValue) -> Result<Vec<u8>, (&'static str, String)> {
+        match self {
+            JsonStage::Esoteric(p) => encode_esoteric_json(*p, val),
+            JsonStage::Xmpp(f, t) => crate::xmpp::encode(val, *f, *t).map(String::into_bytes),
+            JsonStage::Machine(m, opts) => crate::machine_words::encode_json_with(val, *m, opts),
+        }
+    }
+}
+
+fn machine_stage(req: &RawHttpRequest) -> Result<JsonStage, (&'static str, String)> {
+    use crate::machine_words::{ByteOrder, Charset, EncodeOptions, FloatChoice, Machine};
+    let machine = Machine::parse(query_param(req, "arch").unwrap_or("vax"))?;
+    let mut opts = EncodeOptions::default();
+    if let Some(o) = query_param(req, "order") {
+        opts.order = Some(ByteOrder::parse(o)?);
+    }
+    if let Some(f) = query_param(req, "float") {
+        opts.float = Some(FloatChoice::parse(machine, f)?);
+    }
+    if let Some(c) = query_param(req, "charset") {
+        opts.charset = Some(Charset::from_id(c).ok_or_else(|| {
+            (
+                crate::machine_words::ERROR_CODE,
+                format!("Unknown character set '{}' for arch={}.", c, machine.id()),
+            )
+        })?);
+    }
+    Ok(JsonStage::Machine(machine, opts))
+}
+
+/// Byte-level stages usable as bridge protocols and in the Variaattori `wire=` chain.
+enum WireStage {
+    Codec(WireCodec),
+    Net(crate::legacy_net::LegacyNet),
+}
+
+fn is_legacy_net(proto: &str) -> bool {
+    matches!(
+        proto.to_ascii_lowercase().as_str(),
+        "ipx"
+            | "spx"
+            | "netware"
+            | "arpanet"
+            | "1822"
+            | "ncp"
+            | "thicknet"
+            | "10base5"
+            | "fat_ethernet"
+    )
+}
+
+/// A legacy network framing with the options present in the query that apply to it.
+fn legacy_net_stage(
+    proto: &str,
+    req: &RawHttpRequest,
+) -> Result<crate::legacy_net::LegacyNet, (&'static str, String)> {
+    use crate::legacy_net::LegacyNet;
+    let base = LegacyNet::from_options(proto, &[])?;
+    let applicable: &[&str] = match base {
+        LegacyNet::Thicknet { .. } => &["line", "ethertype"],
+        LegacyNet::Ipx { .. } => &["encap", "spx"],
+        LegacyNet::Arpanet => &["leader"],
+    };
+    let opts: Vec<(&str, &str)> = applicable
+        .iter()
+        .filter_map(|k| query_param(req, k).map(|v| (*k, v)))
+        .collect();
+    LegacyNet::from_options(proto, &opts)
+}
+
+impl WireStage {
+    fn parse(
+        alias: &str,
+        req: &RawHttpRequest,
+    ) -> Option<Result<WireStage, (&'static str, String)>> {
+        if is_legacy_net(alias) {
+            return Some(legacy_net_stage(alias, req).map(WireStage::Net));
+        }
+        WireCodec::from_param(alias).map(|c| Ok(WireStage::Codec(c)))
+    }
+}
+
+fn bridge_op(req: &RawHttpRequest) -> String {
+    query_param(req, "op")
+        .unwrap_or("encode")
+        .to_ascii_lowercase()
+}
+
+fn bridge_fault<S: Write>(
+    stream: &mut S,
+    state: &SharedState,
+    client_key: &str,
+    (code, msg): (&'static str, String),
+    canonical: &str,
+) {
+    emit_failure(
+        stream,
+        state,
+        client_key,
+        code,
+        Vec::new(),
+        &msg,
+        "Consult the EsotericBridge reference for this protocol's options and limits.",
+        None,
+        &[("X-Esoteric-Protocol", canonical.to_string())],
+    );
+}
+
+fn bridge_ok<S: Write>(stream: &mut S, ct: &str, canonical: &str, op: &str, body: &[u8]) {
+    let _ = write_legacy_http_response(
+        stream,
+        200,
+        "OK (ESOTERIC)",
+        &[
+            ("Content-Type", ct.to_string()),
+            ("X-Esoteric-Protocol", canonical.to_string()),
+            ("X-Esoteric-Operation", op.to_ascii_uppercase()),
+            ("X-Enterprise-Warnings", "W-450".to_string()),
+            ("X-Content-MD4", hex_encode_upper(&md4(body))),
+        ],
+        body,
+    );
+}
+
+fn bridge_json_body(req: &RawHttpRequest) -> Result<JsonValue, (&'static str, String)> {
+    let text = String::from_utf8_lossy(&req.body);
+    if text.trim().is_empty() {
+        return parse_standard_json(WIRE_SAMPLE_JSON).map_err(|e| ("E-4002", e));
+    }
+    parse_standard_json(text.trim())
+        .map_err(|e| ("E-4002", format!("EsotericBridge JSON parse error: {}", e)))
+}
+
+/// `proto=xmpp` and `proto=machine`: JSON in, protocol out; decode back; machine records also
+/// render as a period core dump with `op=listing`.
+fn handle_json_stage_bridge<S: Write>(
+    stream: &mut S,
+    req: &RawHttpRequest,
+    client_key: &str,
+    state: &SharedState,
+    stage: JsonStage,
+) {
+    let canonical = stage.label();
+    let op = bridge_op(req);
+    let result: Result<(Vec<u8>, String), (&'static str, String)> = match op.as_str() {
+        "encode" => bridge_json_body(req)
+            .and_then(|v| stage.encode(&v))
+            .map(|b| (b, stage.content_type())),
+        "decode" => match &stage {
+            JsonStage::Xmpp(..) => crate::xmpp::decode(&String::from_utf8_lossy(&req.body)),
+            JsonStage::Machine(..) => crate::machine_words::decode(&req.body),
+            JsonStage::Esoteric(_) => unreachable!("esoteric protocols use the main bridge"),
+        }
+        .map(|v| {
+            (
+                emit_standard_json(&v).into_bytes(),
+                "application/json; charset=utf-8".to_string(),
+            )
+        }),
+        "listing" => match &stage {
+            JsonStage::Machine(..) => crate::machine_words::listing(&req.body)
+                .map(|t| (t.into_bytes(), "text/plain; charset=utf-8".to_string())),
+            _ => Err((
+                "E-4501",
+                "op=listing is available for proto=machine and the legacy networks.".to_string(),
+            )),
+        },
+        other => Err((
+            "E-4501",
+            format!(
+                "Unknown EsotericBridge op '{}'. Use op=encode, decode or listing.",
+                other
+            ),
+        )),
+    };
+    match result {
+        Ok((body, ct)) => bridge_ok(stream, &ct, &canonical, &op, &body),
+        Err(e) => bridge_fault(stream, state, client_key, e, &canonical),
+    }
+}
+
+/// `proto=ipx|arpanet|thicknet`: bytes in (the raw request body, or the sample JSON), capture
+/// or trace out; decode back; `op=listing` gives a sniffer-style decode.
+fn handle_legacy_net_bridge<S: Write>(
+    stream: &mut S,
+    req: &RawHttpRequest,
+    client_key: &str,
+    state: &SharedState,
+    proto: &str,
+) {
+    let op = bridge_op(req);
+    let net = match legacy_net_stage(proto, req) {
+        Ok(n) => n,
+        Err(e) => return bridge_fault(stream, state, client_key, e, "LEGACY-NETWORK"),
+    };
+    let canonical = format!("LEGACY-NET-{}", net.spec()).to_ascii_uppercase();
+    let result: Result<(Vec<u8>, String), (&'static str, String)> = match op.as_str() {
+        "encode" => {
+            let input: &[u8] = if req.body.is_empty() {
+                WIRE_SAMPLE_JSON.as_bytes()
+            } else {
+                &req.body
+            };
+            crate::legacy_net::frame(input, &net).map(|b| (b, net.content_type().to_string()))
+        }
+        "decode" => crate::legacy_net::unframe(&req.body)
+            .map(|b| (b, "application/octet-stream".to_string())),
+        "listing" => crate::legacy_net::listing(&req.body)
+            .map(|t| (t.into_bytes(), "text/plain; charset=utf-8".to_string())),
+        other => Err((
+            "E-4501",
+            format!(
+                "Unknown EsotericBridge op '{}'. Use op=encode, decode or listing.",
+                other
+            ),
+        )),
+    };
+    match result {
+        Ok((body, ct)) => bridge_ok(stream, &ct, &canonical, &op, &body),
+        Err(e) => bridge_fault(stream, state, client_key, e, &canonical),
+    }
+}
+
 fn query_param<'a>(req: &'a RawHttpRequest, name: &str) -> Option<&'a str> {
     req.query_string()?
         .split('&')
@@ -2432,7 +2745,7 @@ fn handle_esoteric_dates<S: Write>(
     let verdict = y2k_rollover("1999-12-31", info.id)
         .map(|r| r.verdict)
         .unwrap_or_else(|e| e.message);
-    let body = js_json_stringify(&res.value);
+    let body = emit_standard_json(&res.value);
     let mut headers = vec![
         (
             "Content-Type",
@@ -2508,8 +2821,10 @@ fn encode_esoteric_json(
     })
 }
 
-fn node_ascii(bytes: &[u8]) -> String {
-    bytes.iter().map(|&b| (b & 0x7F) as char).collect()
+/// The request body as text, if it is 7-bit ASCII (the X.500 armour and the NMT-450 call
+/// transcript are ASCII-only formats).
+fn ascii_body(bytes: &[u8]) -> Option<&str> {
+    std::str::from_utf8(bytes).ok().filter(|s| s.is_ascii())
 }
 
 fn latin1(bytes: &[u8]) -> String {
@@ -2561,6 +2876,20 @@ fn handle_esoteric_bridge<S: Write>(
     ) {
         handle_esoteric_dates(stream, req, client_key, state, op_param);
         return;
+    }
+
+    if is_legacy_net(proto_param) {
+        handle_legacy_net_bridge(stream, req, client_key, state, proto_param);
+        return;
+    }
+    if let Some(stage) = JsonStage::parse(proto_param, req) {
+        if !matches!(stage, Ok(JsonStage::Esoteric(_))) {
+            match stage {
+                Ok(stage) => handle_json_stage_bridge(stream, req, client_key, state, stage),
+                Err(e) => bridge_fault(stream, state, client_key, e, "ESOTERIC-BRIDGE"),
+            }
+            return;
+        }
     }
 
     let proto = match EsotericProtocol::from_str_param(proto_param) {
@@ -2708,11 +3037,21 @@ fn handle_esoteric_bridge<S: Write>(
                     "MUMPS routine is not valid ASCII text.".to_string(),
                 )),
             },
-            // Same byte-to-text rules as the Netlify function: Node's "ascii" strips the high
-            // bit, "latin1" maps each byte to U+0000..U+00FF.
-            EsotericProtocol::X500 => decode_x500(&node_ascii(&req.body)),
+            EsotericProtocol::X500 => match ascii_body(&req.body) {
+                Some(s) => decode_x500(s),
+                None => Err((
+                    "E-4509",
+                    "X.500 directory entry armour must be 7-bit ASCII.".to_string(),
+                )),
+            },
             EsotericProtocol::GsmSms => decode_gsm_sms(&latin1(&req.body)),
-            EsotericProtocol::Nmt450 => decode_nmt450(&node_ascii(&req.body)),
+            EsotericProtocol::Nmt450 => match ascii_body(&req.body) {
+                Some(s) => decode_nmt450(s),
+                None => Err((
+                    "E-4511",
+                    "NMT-450 call transcript must be 7-bit ASCII.".to_string(),
+                )),
+            },
         };
 
         match decoded {

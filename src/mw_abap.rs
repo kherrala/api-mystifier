@@ -1,28 +1,54 @@
 //! ABAP (SAP R/3 4.6C subset) request-middleware interpreter.
 //!
-//! A faithful Rust port of `runAbapMiddleware` from `netlify/lib/legacy_middleware.mjs`.
 //! The interpreter is hand-written and sandboxed:
 //!
 //! - no regular expressions anywhere; `CP`/`NP` wildcards use a linear two-pointer matcher,
-//! - script <= 8 KiB and <= 200 lines, <= 10,000 evaluation steps (every statement, loop
-//!   iteration, expression node and condition node costs one step),
-//! - string values are capped at 4096 UTF-16 code units, nesting at 64 levels,
+//! - script <= 8 KiB (UTF-8 bytes) and <= 200 lines, <= 10,000 evaluation steps (every
+//!   statement, loop iteration, expression node and condition node costs one step),
+//! - character values are capped at 4096 characters,
+//! - one depth counter covers statement blocks and expression/condition nesting and is capped
+//!   at 64 levels, so every accepted program also runs on a 2 MiB thread stack,
 //! - header names must match `X-[A-Za-z0-9-]{1,60}`, values are reduced to <= 256
 //!   printable ASCII characters, at most 16 headers,
 //! - script problems never panic: every entry point returns a [`MiddlewareResult`].
 //!
-//! Strings are handled as UTF-16 code units and numbers as IEEE doubles, exactly like the
-//! JavaScript reference, so lengths, truncation, rounding and number formatting agree.
+//! # Data types and conversions (release 4.6C rules, as far as the subset needs them)
+//!
+//! - `TYPE i`: 32-bit integer. Assigning a decimal value rounds commercially (half away from
+//!   zero); a value outside -2,147,483,648..2,147,483,647 raises `BCD_OVERFLOW`.
+//! - `TYPE p LENGTH n DECIMALS d`: packed number of `2n-1` digits, `d` of them decimals.
+//!   Assignment rounds commercially to `d` decimals and raises `BCD_OVERFLOW` if the digits
+//!   do not fit.
+//! - `TYPE c LENGTH n`: fixed-length text, truncated or padded with blanks on assignment
+//!   (`OPTIONS` becomes `OPTI` in a `c LENGTH 4`). Trailing blanks are not significant.
+//! - `TYPE string`: variable-length text.
+//!
+//! Arithmetic uses calculation type `i` when every operand is of type `i` and the target is
+//! not of type `p` (`/` rounds commercially, `7 / 2 = 4`); otherwise calculation type `p`:
+//! exact decimal intermediate results of at most 31 digits with at most 14 decimals (products
+//! and quotients are rounded commercially to as many decimals as fit). `**` with a fractional exponent is evaluated in
+//! binary floating point (type `f`) and rounded to 14 decimals. `DIV` and `MOD` follow ABAP:
+//! the remainder is never negative. Dividing by zero raises `CX_SY_ZERODIVIDE`, except that a
+//! zero dividend yields zero.
+//!
+//! Text to number: optional blanks around, an optional leading sign or a trailing minus
+//! (`5-`), digits with an optional decimal point; anything else raises `CONVT_NO_NUMBER`.
+//! Number to text: no thousands separators, a trailing minus for negative values (`5-`);
+//! packed fields show their declared decimals, intermediate results drop trailing zero
+//! decimals. Number to `c`: right-aligned with a trailing sign position; when the digits do
+//! not fit, the leftmost position shows `*`.
+//!
+//! Case-insensitive operations (`CS`, `CP`, `TRANSLATE`) map each character to exactly one
+//! character, as a fixed-length text field requires.
 
+use std::cmp::Ordering;
 use std::collections::HashMap;
 
 use crate::middleware_common::{
     MiddlewareError, MiddlewareOutcome, MiddlewareRequest, MiddlewareResult,
 };
 
-use self::js::{u, U16};
-
-/// The sample policy served by `GET /cgi-bin/middleware.abap` (identical to the JS `ABAP_SAMPLE`).
+/// The sample policy served by `GET /cgi-bin/middleware.abap`.
 pub const SAMPLE: &str = r#"REPORT zmystifier_request_policy.
 * Transport MYSK900042 -- approved by the CAB on 31.12.1999, client 800
 DATA: lv_agent TYPE string,
@@ -48,11 +74,12 @@ IF request-body NS 'SCHEMA-REV'.
 ENDIF.
 WRITE: / 'Payload bytes:', lv_len."#;
 
-/// Shared limits of the legacy middleware runtimes (JS `LEGACY_LIMITS`).
+/// Limits of the ABAP runtime.
 pub mod limits {
     pub const SCRIPT_BYTES: usize = 8192;
     pub const LINES: usize = 200;
     pub const STEPS: u32 = 10000;
+    /// Characters per text value.
     pub const VALUE: usize = 4096;
     pub const HEADERS: usize = 16;
     pub const HEADER_VALUE: usize = 256;
@@ -60,40 +87,22 @@ pub mod limits {
     pub const REJECTION: usize = 512;
     pub const TRACE_ENTRIES: usize = 200;
     pub const TRACE_CHARS: usize = 65536;
+    /// Statement blocks plus expression and condition nesting.
     pub const NESTING: usize = 64;
 }
 use self::limits as lim;
 
-/// Error-code catalogue of the legacy middleware runtimes (JS `LEGACY_ERROR_CODES`).
-pub const ERROR_CODES: &[(&str, &str)] = &[
-    ("E-4701", "Middleware script exceeds the mainframe allocation (8 KiB / 200 lines)"),
-    ("E-4702", "Middleware script failed compilation (syntax error)"),
-    ("E-4703", "Variable used without declaration (Option Explicit / DATA) or undefined"),
-    ("E-4704", "Evaluation step budget exhausted (10,000 steps)"),
-    ("E-4705", "Response header refused (name must match X-[A-Za-z0-9-]{1,60}; at most 16 headers)"),
-    ("E-4706", "Runtime error (type mismatch, overflow, division by zero, invalid argument)"),
-    ("E-4707", "Unknown function, object, member, method or class"),
-    ("E-4708", "Statement, type or tag not approved for the supported language subset"),
-    ("E-4709", "Path rewrite refused (must start with '/', printable ASCII without spaces, <= 256 chars)"),
-    ("E-4710", "Request rejected by VBScript middleware (Err.Raise / Response.Status >= 400)"),
-    ("E-4720", "Request rejected by ABAP middleware (MESSAGE TYPE E/A/X / RAISE EXCEPTION)"),
-    ("E-4730", "Request rejected by CFML middleware (cfthrow / cfabort showerror / cfheader statuscode >= 400)"),
-    ("E-4799", "Internal interpreter fault"),
-];
-
 /// Run an ABAP middleware report against a request.
 pub fn run(script: &str, req: &MiddlewareRequest) -> MiddlewareResult {
-    run_detailed(script, req).result
-}
-
-/// Full result of a run, including the trace and step count that the JS reference also
-/// reports for failed runs (the shared [`MiddlewareError`] has no room for them).
-#[derive(Debug, Clone)]
-#[cfg_attr(not(test), allow(dead_code))]
-pub(crate) struct Detailed {
-    pub result: MiddlewareResult,
-    pub trace: Vec<String>,
-    pub steps: u32,
+    let mut rt = Rt::new(req);
+    execute(script, &mut rt)?;
+    Ok(MiddlewareOutcome {
+        headers: rt.headers,
+        trace: rt.trace,
+        rejected: rt.rejected,
+        rewritten_path: rt.rewritten,
+        steps: rt.steps,
+    })
 }
 
 type R<T> = Result<T, MiddlewareError>;
@@ -114,772 +123,100 @@ fn syn(msg: String, line: usize) -> MiddlewareError {
 }
 
 // ============================================================================
-// JavaScript string / number semantics
+// Text helpers
 // ============================================================================
 
-/// Helpers that reproduce ECMAScript string (UTF-16) and number semantics.
-pub(crate) mod js {
-    pub(crate) type U16 = Vec<u16>;
-
-    pub(crate) fn u(s: &str) -> U16 {
-        s.encode_utf16().collect()
+/// Printable ASCII only (tabs and line breaks become blanks), at most `max` characters.
+fn printable(s: &str, max: usize) -> String {
+    s.chars()
+        .take(max)
+        .map(|c| match c {
+            '\t' | '\n' | '\r' => ' ',
+            ' '..='~' => c,
+            _ => '?',
+        })
+        .collect()
+}
+/// A short, printable excerpt for error messages.
+fn clip(s: &str) -> String {
+    printable(s, 60)
+}
+fn cap_str(mut s: String) -> String {
+    if let Some((b, _)) = s.char_indices().nth(lim::VALUE) {
+        s.truncate(b);
     }
-    pub(crate) fn st(v: &[u16]) -> String {
-        String::from_utf16_lossy(v)
-    }
-    /// ECMAScript WhiteSpace + LineTerminator (what `trim()` and `\s` use).
-    pub(crate) fn is_ws(c: u16) -> bool {
-        matches!(
-            c,
-            0x09..=0x0D | 0x20 | 0xA0 | 0x1680 | 0x2000..=0x200A | 0x2028 | 0x2029 | 0x202F | 0x205F | 0x3000 | 0xFEFF
-        )
-    }
-    /// Characters a regex `.` does not match.
-    pub(crate) fn is_lt(c: u16) -> bool {
-        matches!(c, 0x0A | 0x0D | 0x2028 | 0x2029)
-    }
-    pub(crate) fn is_word(c: u16) -> bool {
-        matches!(c, 0x30..=0x39 | 0x41..=0x5A | 0x61..=0x7A | 0x5F)
-    }
-    pub(crate) fn trim(v: &[u16]) -> &[u16] {
-        let mut b = 0;
-        let mut e = v.len();
-        while b < e && is_ws(v[b]) {
-            b += 1;
-        }
-        while e > b && is_ws(v[e - 1]) {
-            e -= 1;
-        }
-        &v[b..e]
-    }
-    pub(crate) fn trim_start(v: &[u16]) -> &[u16] {
-        let mut b = 0;
-        while b < v.len() && is_ws(v[b]) {
-            b += 1;
-        }
-        &v[b..]
-    }
-    pub(crate) fn eq_ascii(v: &[u16], s: &str) -> bool {
-        v.len() == s.len() && v.iter().zip(s.bytes()).all(|(a, b)| *a == b as u16)
-    }
-    pub(crate) fn starts_ascii(v: &[u16], at: usize, s: &str) -> bool {
-        at <= v.len()
-            && v.len() - at >= s.len()
-            && v[at..].iter().zip(s.bytes()).all(|(a, b)| *a == b as u16)
-    }
-    pub(crate) fn at(v: &[u16], i: usize) -> Option<u16> {
-        v.get(i).copied()
-    }
-    /// `String.prototype.indexOf`.
-    pub(crate) fn index_of(hay: &[u16], needle: &[u16], from: usize) -> Option<usize> {
-        let from = from.min(hay.len());
-        if needle.is_empty() {
-            return Some(from);
-        }
-        if needle.len() > hay.len() {
-            return None;
-        }
-        (from..=hay.len() - needle.len()).find(|&k| &hay[k..k + needle.len()] == needle)
-    }
-    /// `s.slice(0, n)` when longer.
-    pub(crate) fn cap(mut v: U16, n: usize) -> U16 {
-        v.truncate(n);
-        v
-    }
-    pub(crate) fn concat(parts: &[&[u16]]) -> U16 {
-        let mut out = Vec::with_capacity(parts.iter().map(|p| p.len()).sum());
-        for p in parts {
-            out.extend_from_slice(p);
-        }
-        out
-    }
-
-    /// `toUpperCase()` / `toLowerCase()` (lone surrogates are left untouched).
-    pub(crate) fn map_case(v: &[u16], upper: bool) -> U16 {
-        if v.iter().all(|&c| c < 0x80) {
-            return v
-                .iter()
-                .map(|&c| {
-                    let b = c as u8;
-                    (if upper {
-                        b.to_ascii_uppercase()
-                    } else {
-                        b.to_ascii_lowercase()
-                    }) as u16
-                })
-                .collect();
-        }
-        let mut out = Vec::with_capacity(v.len());
-        let mut run = String::new();
-        let flush = |run: &mut String, out: &mut U16| {
-            if !run.is_empty() {
-                let m = if upper {
-                    run.to_uppercase()
-                } else {
-                    run.to_lowercase()
-                };
-                out.extend(m.encode_utf16());
-                run.clear();
-            }
+    s
+}
+fn char_len(s: &str) -> usize {
+    s.chars().count()
+}
+/// One-to-one case mapping (a character whose mapping is not a single character stays).
+fn fold(c: char, upper: bool) -> char {
+    if c.is_ascii() {
+        return if upper {
+            c.to_ascii_uppercase()
+        } else {
+            c.to_ascii_lowercase()
         };
-        for r in char::decode_utf16(v.iter().copied()) {
-            match r {
-                Ok(c) => run.push(c),
-                Err(e) => {
-                    flush(&mut run, &mut out);
-                    out.push(e.unpaired_surrogate());
-                }
-            }
-        }
-        flush(&mut run, &mut out);
-        out
     }
-    pub(crate) fn lower(v: &[u16]) -> U16 {
-        map_case(v, false)
-    }
-    pub(crate) fn upper(v: &[u16]) -> U16 {
-        map_case(v, true)
-    }
-
-    /// Code-point items of a string (`[...s]`): each item is one BMP unit, a surrogate pair
-    /// or a lone surrogate.
-    pub(crate) fn code_points(v: &[u16]) -> Vec<&[u16]> {
-        let mut out = Vec::with_capacity(v.len());
-        let mut i = 0;
-        while i < v.len() {
-            let c = v[i];
-            let pair = (0xD800..0xDC00).contains(&c)
-                && i + 1 < v.len()
-                && (0xDC00..0xE000).contains(&v[i + 1]);
-            let n = if pair { 2 } else { 1 };
-            out.push(&v[i..i + n]);
-            i += n;
-        }
-        out
-    }
-
-    // ---- numbers ----------------------------------------------------------
-
-    /// `String(x)` / `Number.prototype.toString()`.
-    pub(crate) fn num_to_string(x: f64) -> String {
-        if x.is_nan() {
-            return "NaN".into();
-        }
-        if x == 0.0 {
-            return "0".into();
-        }
-        if x.is_infinite() {
-            return if x > 0.0 {
-                "Infinity".into()
-            } else {
-                "-Infinity".into()
-            };
-        }
-        let e = format!("{:e}", x.abs());
-        let (m, ex) = e.split_once('e').unwrap_or((e.as_str(), "0"));
-        let exp: i64 = ex.parse().unwrap_or(0);
-        let digits: String = m.chars().filter(|c| *c != '.').collect();
-        let k = digits.len() as i64;
-        let n = exp + 1;
-        let body = if k <= n && n <= 21 {
-            let mut s = digits.clone();
-            s.push_str(&"0".repeat((n - k) as usize));
-            s
-        } else if 0 < n && n <= 21 {
-            format!("{}.{}", &digits[..n as usize], &digits[n as usize..])
-        } else if -6 < n && n <= 0 {
-            format!("0.{}{}", "0".repeat((-n) as usize), digits)
-        } else {
-            let e1 = n - 1;
-            let sign = if e1 >= 0 { '+' } else { '-' };
-            let mant = if k == 1 {
-                digits.clone()
-            } else {
-                format!("{}.{}", &digits[..1], &digits[1..])
-            };
-            format!("{mant}e{sign}{}", e1.abs())
-        };
-        if x < 0.0 {
-            format!("-{body}")
-        } else {
-            body
+    fn single(mut it: impl Iterator<Item = char>, c: char) -> char {
+        match (it.next(), it.next()) {
+            (Some(m), None) => m,
+            _ => c,
         }
     }
-
-    /// Adds one to a decimal digit string (returns true when it grew by a digit).
-    fn incr_digits(d: &mut Vec<u8>) -> bool {
-        for k in (0..d.len()).rev() {
-            if d[k] == b'9' {
-                d[k] = b'0';
-            } else {
-                d[k] += 1;
-                return false;
-            }
-        }
-        d.insert(0, b'1');
-        true
-    }
-
-    /// `Number.prototype.toFixed(f)` (exact, ties rounded up like ECMAScript).
-    pub(crate) fn to_fixed(x: f64, f: usize) -> String {
-        if !x.is_finite() || x.abs() >= 1e21 {
-            return num_to_string(x);
-        }
-        let neg = x < 0.0;
-        let a = x.abs();
-        let s = format!("{:.1100}", a);
-        let (ip, fp) = s.split_once('.').unwrap_or((s.as_str(), ""));
-        let fpb = fp.as_bytes();
-        let mut digits: Vec<u8> = ip.bytes().collect();
-        for k in 0..f {
-            digits.push(*fpb.get(k).unwrap_or(&b'0'));
-        }
-        if fpb.get(f).copied().unwrap_or(b'0') >= b'5' {
-            incr_digits(&mut digits);
-        }
-        let mut txt = String::from_utf8_lossy(&digits).into_owned();
-        if f > 0 {
-            while txt.len() < f + 1 {
-                txt.insert(0, '0');
-            }
-            txt.insert(txt.len() - f, '.');
-        }
-        // strip redundant leading zeros of the integer part
-        while txt.len() > 1 && txt.starts_with('0') && !txt[1..].starts_with('.') {
-            txt.remove(0);
-        }
-        if neg {
-            format!("-{txt}")
-        } else {
-            txt
-        }
-    }
-
-    /// `Number(x.toPrecision(p))` for finite x.
-    pub(crate) fn round_precision(x: f64, p: usize) -> f64 {
-        if !x.is_finite() || x == 0.0 || p == 0 {
-            return x;
-        }
-        let s = format!("{:.1100e}", x.abs());
-        let (m, ex) = s.split_once('e').unwrap_or((s.as_str(), "0"));
-        let mut exp: i64 = ex.parse().unwrap_or(0);
-        let all: Vec<u8> = m.bytes().filter(|c| *c != b'.').collect();
-        let mut d: Vec<u8> = all.iter().take(p).copied().collect();
-        while d.len() < p {
-            d.push(b'0');
-        }
-        if all.get(p).copied().unwrap_or(b'0') >= b'5' && incr_digits(&mut d) {
-            d.pop();
-            exp += 1;
-        }
-        let txt = format!("{}e{}", String::from_utf8_lossy(&d), exp - (p as i64 - 1));
-        let v: f64 = txt.parse().unwrap_or(x.abs());
-        if x < 0.0 {
-            -v
-        } else {
-            v
-        }
-    }
-
-    /// ECMAScript `StringToNumber` (what `Number(str)` does).
-    pub(crate) fn string_to_number(v: &[u16]) -> f64 {
-        let t = trim(v);
-        if t.is_empty() {
-            return 0.0;
-        }
-        if t.iter().any(|&c| c >= 0x80) {
-            return f64::NAN;
-        }
-        let s: String = t.iter().map(|&c| c as u8 as char).collect();
-        let b = s.as_bytes();
-        if b.len() > 2 && b[0] == b'0' {
-            let radix = match b[1] {
-                b'x' | b'X' => 16,
-                b'o' | b'O' => 8,
-                b'b' | b'B' => 2,
-                _ => 0,
-            };
-            if radix != 0 {
-                let mut acc = 0f64;
-                for &c in &b[2..] {
-                    match (c as char).to_digit(radix) {
-                        Some(dg) => acc = acc * radix as f64 + dg as f64,
-                        None => return f64::NAN,
-                    }
-                }
-                if b.len() - 2 <= 26 {
-                    // exact for radix 16 up to 104 bits: recompute via u128 for correct rounding
-                    if let Ok(n) = u128::from_str_radix(&s[2..], radix) {
-                        return n as f64;
-                    }
-                }
-                return acc;
-            }
-        }
-        let body = s.strip_prefix(['+', '-']).unwrap_or(&s);
-        if body == "Infinity" {
-            return if s.starts_with('-') {
-                f64::NEG_INFINITY
-            } else {
-                f64::INFINITY
-            };
-        }
-        // StrUnsignedDecimalLiteral
-        let bb = body.as_bytes();
-        let mut i = 0;
-        let int_start = i;
-        while i < bb.len() && bb[i].is_ascii_digit() {
-            i += 1;
-        }
-        let int_digits = i - int_start;
-        let mut frac_digits = 0;
-        if i < bb.len() && bb[i] == b'.' {
-            i += 1;
-            let fs = i;
-            while i < bb.len() && bb[i].is_ascii_digit() {
-                i += 1;
-            }
-            frac_digits = i - fs;
-        }
-        if int_digits == 0 && frac_digits == 0 {
-            return f64::NAN;
-        }
-        if i < bb.len() && (bb[i] == b'e' || bb[i] == b'E') {
-            i += 1;
-            if i < bb.len() && (bb[i] == b'+' || bb[i] == b'-') {
-                i += 1;
-            }
-            let es = i;
-            while i < bb.len() && bb[i].is_ascii_digit() {
-                i += 1;
-            }
-            if i == es {
-                return f64::NAN;
-            }
-        }
-        if i != bb.len() {
-            return f64::NAN;
-        }
-        let mut txt = body.to_string();
-        if txt.starts_with('.') {
-            txt.insert(0, '0');
-        }
-        let v: f64 = txt.parse().unwrap_or(f64::NAN);
-        if s.starts_with('-') {
-            -v
-        } else {
-            v
-        }
-    }
-
-    /// ECMAScript `ToIntegerOrInfinity` of an already numeric value.
-    pub(crate) fn to_integer(x: f64) -> f64 {
-        if x.is_nan() {
-            0.0
-        } else {
-            x.trunc() + 0.0
-        }
-    }
-
-    /// `String.prototype.substr(start, length)`.
-    pub(crate) fn substr(v: &[u16], start: f64, length: Option<f64>) -> U16 {
-        let size = v.len() as f64;
-        let mut s = to_integer(start);
-        if s == f64::NEG_INFINITY {
-            s = 0.0;
-        } else if s < 0.0 {
-            s = (size + s).max(0.0);
-        } else {
-            s = s.min(size);
-        }
-        let l = match length {
-            None => size,
-            Some(l) => to_integer(l).clamp(0.0, size),
-        };
-        let e = (s + l).min(size);
-        if s >= e {
-            return Vec::new();
-        }
-        v[s as usize..e as usize].to_vec()
-    }
-
-    // ---- Math.pow: V8's port of fdlibm __ieee754_pow (src/base/ieee754.cc) ------------
-
-    fn hi(x: f64) -> i32 {
-        (x.to_bits() >> 32) as u32 as i32
-    }
-    fn lo(x: f64) -> u32 {
-        x.to_bits() as u32
-    }
-    fn with_lo(x: f64, l: u32) -> f64 {
-        f64::from_bits((x.to_bits() & 0xFFFF_FFFF_0000_0000) | l as u64)
-    }
-    fn with_hi(x: f64, h: i32) -> f64 {
-        f64::from_bits(((h as u32 as u64) << 32) | (x.to_bits() & 0xFFFF_FFFF))
-    }
-
-    #[allow(clippy::excessive_precision)]
-    fn scalbn(mut x: f64, n: i32) -> f64 {
-        const TWO54: f64 = 1.80143985094819840000e+16;
-        const TWOM54: f64 = 5.55111512312578270212e-17;
-        const HUGE: f64 = 1.0e+300;
-        const TINY: f64 = 1.0e-300;
-        let mut hx = hi(x);
-        let lx = lo(x);
-        let mut k = (hx & 0x7ff00000) >> 20;
-        if k == 0 {
-            if (lx | (hx & 0x7fffffff) as u32) == 0 {
-                return x;
-            }
-            x *= TWO54;
-            hx = hi(x);
-            k = ((hx & 0x7ff00000) >> 20) - 54;
-            if n < -50000 {
-                return TINY * x;
-            }
-        }
-        if k == 0x7ff {
-            return x + x;
-        }
-        let k = k.wrapping_add(n);
-        if k > 0x7fe {
-            return HUGE * HUGE.copysign(x);
-        }
-        if k > 0 {
-            return with_hi(x, (hx & 0x800fffffu32 as i32) | (k << 20));
-        }
-        if k <= -54 {
-            if n > 50000 {
-                return HUGE * HUGE.copysign(x);
-            }
-            return TINY * TINY.copysign(x);
-        }
-        let k = k + 54;
-        with_hi(x, (hx & 0x800fffffu32 as i32) | (k << 20)) * TWOM54
-    }
-
-    #[allow(
-        clippy::excessive_precision,
-        clippy::approx_constant,
-        clippy::eq_op,
-        clippy::many_single_char_names
-    )]
-    pub(crate) fn pow(x: f64, y: f64) -> f64 {
-        const BP: [f64; 2] = [1.0, 1.5];
-        const DP_H: [f64; 2] = [0.0, 5.84962487220764160156e-01];
-        const DP_L: [f64; 2] = [0.0, 1.35003920212974897128e-08];
-        const TWO53: f64 = 9007199254740992.0;
-        const HUGE: f64 = 1.0e300;
-        const TINY: f64 = 1.0e-300;
-        const L1: f64 = 5.99999999999994648725e-01;
-        const L2: f64 = 4.28571428578550184252e-01;
-        const L3: f64 = 3.33333329818377432918e-01;
-        const L4: f64 = 2.72728123808534006489e-01;
-        const L5: f64 = 2.30660745775561754067e-01;
-        const L6: f64 = 2.06975017800338417784e-01;
-        const P1: f64 = 1.66666666666666019037e-01;
-        const P2: f64 = -2.77777777770155933842e-03;
-        const P3: f64 = 6.61375632143793436117e-05;
-        const P4: f64 = -1.65339022054652515390e-06;
-        const P5: f64 = 4.13813679705723846039e-08;
-        const LG2: f64 = 6.93147180559945286227e-01;
-        const LG2_H: f64 = 6.93147182464599609375e-01;
-        const LG2_L: f64 = -1.90465429995776804525e-09;
-        const OVT: f64 = 8.0085662595372944372e-17;
-        const CP: f64 = 9.61796693925975554329e-01;
-        const CP_H: f64 = 9.61796700954437255859e-01;
-        const CP_L: f64 = -7.02846165095275826516e-09;
-        const IVLN2: f64 = 1.44269504088896338700e+00;
-        const IVLN2_H: f64 = 1.44269502162933349609e+00;
-        const IVLN2_L: f64 = 1.92596299112661746887e-08;
-
-        let hx = hi(x);
-        let lx = lo(x);
-        let hy = hi(y);
-        let ly = lo(y);
-        let mut ix = hx & 0x7fffffff;
-        let iy = hy & 0x7fffffff;
-
-        if (iy as u32 | ly) == 0 {
-            return 1.0;
-        }
-        if ix > 0x7ff00000
-            || (ix == 0x7ff00000 && lx != 0)
-            || iy > 0x7ff00000
-            || (iy == 0x7ff00000 && ly != 0)
-        {
-            return x + y;
-        }
-        let mut yisint = 0;
-        if hx < 0 {
-            if iy >= 0x43400000 {
-                yisint = 2;
-            } else if iy >= 0x3ff00000 {
-                let k = (iy >> 20) - 0x3ff;
-                if k > 20 {
-                    let j = ly.wrapping_shr((52 - k) as u32);
-                    if j.wrapping_shl((52 - k) as u32) == ly {
-                        yisint = 2 - (j & 1) as i32;
-                    }
-                } else if ly == 0 {
-                    let j = iy.wrapping_shr((20 - k) as u32);
-                    if j.wrapping_shl((20 - k) as u32) == iy {
-                        yisint = 2 - (j & 1);
-                    }
-                }
-            }
-        }
-        if ly == 0 {
-            if iy == 0x7ff00000 {
-                if ((ix - 0x3ff00000) as u32 | lx) == 0 {
-                    return y - y;
-                } else if ix >= 0x3ff00000 {
-                    return if hy >= 0 { y } else { 0.0 };
-                } else {
-                    return if hy < 0 { -y } else { 0.0 };
-                }
-            }
-            if iy == 0x3ff00000 {
-                return if hy < 0 { 1.0 / x } else { x };
-            }
-            if hy == 0x40000000 {
-                return x * x;
-            }
-            if hy == 0x3fe00000 && hx >= 0 {
-                return x.sqrt();
-            }
-        }
-        let mut ax = x.abs();
-        if lx == 0 && (ix == 0x7ff00000 || ix == 0 || ix == 0x3ff00000) {
-            let mut z = ax;
-            if hy < 0 {
-                z = 1.0 / z;
-            }
-            if hx < 0 {
-                if ((ix - 0x3ff00000) | yisint) == 0 {
-                    z = (z - z) / (z - z);
-                } else if yisint == 1 {
-                    z = -z;
-                }
-            }
-            return z;
-        }
-        // C: n = (hx>>31)+1 with an arithmetic shift: 0 for negative x, 1 otherwise.
-        let n: i32 = if hx < 0 { 0 } else { 1 };
-        if (n | yisint) == 0 {
-            return (x - x) / (x - x);
-        }
-        let mut s = 1.0;
-        if (n | (yisint - 1)) == 0 {
-            s = -1.0;
-        }
-        let t1: f64;
-        let t2: f64;
-        if iy > 0x41e00000 {
-            if iy > 0x43f00000 {
-                if ix <= 0x3fefffff {
-                    return if hy < 0 { HUGE * HUGE } else { TINY * TINY };
-                }
-                if ix >= 0x3ff00000 {
-                    return if hy > 0 { HUGE * HUGE } else { TINY * TINY };
-                }
-            }
-            if ix < 0x3fefffff {
-                return if hy < 0 {
-                    s * HUGE * HUGE
-                } else {
-                    s * TINY * TINY
-                };
-            }
-            if ix > 0x3ff00000 {
-                return if hy > 0 {
-                    s * HUGE * HUGE
-                } else {
-                    s * TINY * TINY
-                };
-            }
-            let t = ax - 1.0;
-            let w = (t * t) * (0.5 - t * (0.3333333333333333333333 - t * 0.25));
-            let u = IVLN2_H * t;
-            let v = t * IVLN2_L - w * IVLN2;
-            let tt1 = with_lo(u + v, 0);
-            t1 = tt1;
-            t2 = v - (tt1 - u);
-        } else {
-            let mut nn: i32 = 0;
-            if ix < 0x00100000 {
-                ax *= TWO53;
-                nn -= 53;
-                ix = hi(ax);
-            }
-            nn += (ix >> 20) - 0x3ff;
-            let j = ix & 0x000fffff;
-            ix = j | 0x3ff00000;
-            let k: usize;
-            if j <= 0x3988E {
-                k = 0;
-            } else if j < 0xBB67A {
-                k = 1;
-            } else {
-                k = 0;
-                nn += 1;
-                ix -= 0x00100000;
-            }
-            ax = with_hi(ax, ix);
-            let u = ax - BP[k];
-            let v = 1.0 / (ax + BP[k]);
-            let ss = u * v;
-            let s_h = with_lo(ss, 0);
-            let t_h = with_hi(
-                0.0,
-                ((ix >> 1) | 0x20000000) + 0x00080000 + ((k as i32) << 18),
-            );
-            let t_l = ax - (t_h - BP[k]);
-            let s_l = v * ((u - s_h * t_h) - s_h * t_l);
-            let mut s2 = ss * ss;
-            let mut r = s2 * s2 * (L1 + s2 * (L2 + s2 * (L3 + s2 * (L4 + s2 * (L5 + s2 * L6)))));
-            r += s_l * (s_h + ss);
-            s2 = s_h * s_h;
-            let t_h = with_lo(3.0 + s2 + r, 0);
-            let t_l = r - ((t_h - 3.0) - s2);
-            let u = s_h * t_h;
-            let v = s_l * t_h + t_l * ss;
-            let p_h = with_lo(u + v, 0);
-            let p_l = v - (p_h - u);
-            let z_h = CP_H * p_h;
-            let z_l = CP_L * p_h + p_l * CP + DP_L[k];
-            let t = nn as f64;
-            let tt1 = with_lo(((z_h + z_l) + DP_H[k]) + t, 0);
-            t1 = tt1;
-            t2 = z_l - (((tt1 - t) - DP_H[k]) - z_h);
-        }
-        let y1 = with_lo(y, 0);
-        let p_l = (y - y1) * t1 + y * t2;
-        let mut p_h = y1 * t1;
-        let mut z = p_l + p_h;
-        let mut j = hi(z);
-        let i = lo(z) as i32;
-        if j >= 0x40900000 {
-            if ((j - 0x40900000) | i) != 0 || p_l + OVT > z - p_h {
-                return s * HUGE * HUGE;
-            }
-        } else if (j & 0x7fffffff) >= 0x4090cc00
-            && (((j.wrapping_sub(0xc090cc00u32 as i32)) | i) != 0 || p_l <= z - p_h)
-        {
-            return s * TINY * TINY;
-        }
-        let i = j & 0x7fffffff;
-        let mut k = (i >> 20) - 0x3ff;
-        let mut n: i32 = 0;
-        if i > 0x3fe00000 {
-            n = j.wrapping_add(0x00100000i32.wrapping_shr((k + 1) as u32));
-            k = ((n & 0x7fffffff) >> 20) - 0x3ff;
-            let t = with_hi(0.0, n & !0x000fffffi32.wrapping_shr(k as u32));
-            n = ((n & 0x000fffff) | 0x00100000).wrapping_shr((20 - k) as u32);
-            if j < 0 {
-                n = -n;
-            }
-            p_h -= t;
-        }
-        let t = with_lo(p_l + p_h, 0);
-        let u = t * LG2_H;
-        let v = (p_l - (t - p_h)) * LG2 + t * LG2_L;
-        z = u + v;
-        let w = v - (z - u);
-        let t = z * z;
-        let t1 = z - t * (P1 + t * (P2 + t * (P3 + t * (P4 + t * P5))));
-        // V8 (src/base/ieee754.cc) divides by the whole difference, unlike classic fdlibm
-        // `(z*t1)/(t1-two)-(w+z*w)`; reproduced verbatim so `**` matches Node bit for bit.
-        let r = (z * t1) / ((t1 - 2.0) - (w + z * w));
-        z = 1.0 - (r - z);
-        j = hi(z);
-        j = j.wrapping_add(n.wrapping_shl(20));
-        if (j >> 20) <= 0 {
-            z = scalbn(z, n);
-        } else {
-            z = with_hi(z, hi(z).wrapping_add(n.wrapping_shl(20)));
-        }
-        s * z
+    if upper {
+        single(c.to_uppercase(), c)
+    } else {
+        single(c.to_lowercase(), c)
     }
 }
-
-// ============================================================================
-// Runtime (JS createRuntime / execute)
-// ============================================================================
-
-fn printable(s: &[u16], max: usize) -> U16 {
-    let mut out = Vec::new();
-    for &c in s {
-        if out.len() >= max {
-            break;
-        }
-        out.push(if c == 9 || c == 10 || c == 13 {
-            32
-        } else if (0x20..=0x7e).contains(&c) {
-            c
-        } else {
-            b'?' as u16
-        });
-    }
-    out
-}
-fn clip(s: &[u16]) -> String {
-    js::st(&printable(s, 60))
-}
-fn rtrim_spaces(s: &[u16]) -> &[u16] {
-    let mut e = s.len();
-    while e > 0 && s[e - 1] == 32 {
-        e -= 1;
-    }
-    &s[..e]
-}
-fn trim_spaces(s: &[u16]) -> &[u16] {
-    let mut b = 0;
-    while b < s.len() && s[b] == 32 {
-        b += 1;
-    }
-    rtrim_spaces(&s[b..])
-}
-fn cap_str(v: U16) -> U16 {
-    js::cap(v, lim::VALUE)
+/// Compares two type c fields as if the shorter were padded with blanks.
+fn cmp_padded(x: &str, y: &str) -> Ordering {
+    let n = char_len(x).max(char_len(y));
+    let pad = |s: &str| {
+        s.chars()
+            .chain(std::iter::repeat(' '))
+            .take(n)
+            .collect::<Vec<_>>()
+    };
+    pad(x).cmp(&pad(y))
 }
 
-/// Literal (never regex) search-and-replace; `max < 0` replaces all occurrences.
-fn literal_replace(s: &[u16], find: &[u16], rep: &[u16], max: i64) -> (U16, i64) {
-    if find.is_empty() {
-        return (s.to_vec(), 0);
-    }
-    let mut out = Vec::new();
+/// Literal (never regex) search-and-replace of the first or of all occurrences.
+fn literal_replace(s: &str, find: &str, rep: &str, all: bool) -> (String, usize) {
+    let mut out = String::new();
     let mut i = 0;
     let mut n = 0;
-    while max < 0 || n < max {
-        let Some(j) = js::index_of(s, find, i) else {
-            break;
-        };
-        out.extend_from_slice(&s[i..j]);
-        out.extend_from_slice(rep);
-        i = j + find.len();
+    while let Some(j) = s[i..].find(find) {
+        out.push_str(&s[i..i + j]);
+        out.push_str(rep);
+        i += j + find.len();
         n += 1;
-        if out.len() > lim::VALUE {
+        // more than 4 bytes per allowed character: the cap will cut here anyway
+        if !all || out.len() > 4 * lim::VALUE {
             break;
         }
     }
-    out.extend_from_slice(&s[i..]);
+    out.push_str(&s[i..]);
     (cap_str(out), n)
 }
 
+// ============================================================================
+// Runtime state
+// ============================================================================
+
 struct Rt {
-    verb: U16,
-    path: U16,
-    ua: U16,
-    body: U16,
+    verb: String,
+    path: String,
+    ua: String,
+    body: String,
     steps: u32,
     line: Option<usize>,
-    headers: Vec<(U16, U16)>,
-    trace: Vec<U16>,
-    rejected: Option<U16>,
-    rejection_code: Option<&'static str>,
-    rewritten: Option<U16>,
+    headers: Vec<(String, String)>,
+    trace: Vec<String>,
+    rejected: Option<(&'static str, String)>,
+    rewritten: Option<String>,
     trace_chars: usize,
     truncated: bool,
 }
@@ -887,37 +224,34 @@ struct Rt {
 impl Rt {
     fn new(req: &MiddlewareRequest) -> Self {
         Rt {
-            verb: cap_str(u(req.verb)),
-            path: cap_str(u(req.path)),
-            ua: cap_str(u(req.user_agent)),
-            body: cap_str(u(req.body)),
+            verb: cap_str(req.verb.to_string()),
+            path: cap_str(req.path.to_string()),
+            ua: cap_str(req.user_agent.to_string()),
+            body: cap_str(req.body.to_string()),
             steps: 0,
             line: None,
             headers: Vec::new(),
             trace: Vec::new(),
             rejected: None,
-            rejection_code: None,
             rewritten: None,
             trace_chars: 0,
             truncated: false,
         }
     }
-    fn push_trace(&mut self, text: &[u16]) {
+    fn log(&mut self, text: &str) {
         if self.truncated {
             return;
         }
-        let s = cap_str(text.to_vec());
-        if self.trace.len() >= lim::TRACE_ENTRIES || self.trace_chars + s.len() > lim::TRACE_CHARS {
+        let s = cap_str(text.to_string());
+        let n = char_len(&s);
+        if self.trace.len() >= lim::TRACE_ENTRIES || self.trace_chars + n > lim::TRACE_CHARS {
             self.truncated = true;
             self.trace
-                .push(u("... trace truncated by the Records Retention Committee"));
+                .push("... trace truncated by the Records Retention Committee".into());
             return;
         }
-        self.trace_chars += s.len();
+        self.trace_chars += n;
         self.trace.push(s);
-    }
-    fn log(&mut self, text: &[u16]) {
-        self.push_trace(text);
     }
     fn tick(&mut self) -> R<()> {
         self.steps += 1;
@@ -930,14 +264,13 @@ impl Rt {
         }
         Ok(())
     }
-    fn add_header(&mut self, name: &[u16], value: &[u16]) -> R<()> {
+    fn add_header(&mut self, name: &str, value: &str) -> R<()> {
         let ok = name.len() >= 3
             && name.len() <= 62
-            && name[0] == b'X' as u16
-            && name[1] == b'-' as u16
+            && name.starts_with("X-")
             && name[2..]
-                .iter()
-                .all(|&c| c < 0x80 && ((c as u8).is_ascii_alphanumeric() || c == b'-' as u16));
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || c == b'-');
         if !ok {
             return Err(lerr(
                 "E-4705",
@@ -956,14 +289,13 @@ impl Rt {
             ));
         }
         self.headers
-            .push((name.to_vec(), printable(value, lim::HEADER_VALUE)));
+            .push((name.to_string(), printable(value, lim::HEADER_VALUE)));
         Ok(())
     }
-    fn rewrite(&mut self, p: &[u16]) -> R<()> {
-        let ok = !p.is_empty()
-            && p[0] == b'/' as u16
+    fn rewrite(&mut self, p: &str) -> R<()> {
+        let ok = p.starts_with('/')
             && p.len() <= lim::REWRITE_PATH
-            && p[1..].iter().all(|&c| (0x21..=0x7e).contains(&c));
+            && p[1..].bytes().all(|c| (0x21..=0x7e).contains(&c));
         if !ok {
             return Err(lerr(
                 "E-4709",
@@ -974,59 +306,30 @@ impl Rt {
                 self.line,
             ));
         }
-        self.rewritten = Some(p.to_vec());
+        self.rewritten = Some(p.to_string());
         Ok(())
     }
-    fn reject(&mut self, message: &[u16], code: &'static str) {
+    fn reject(&mut self, message: &str, code: &'static str) {
         let p = printable(message, lim::REJECTION);
-        self.rejected = Some(if p.is_empty() { u("Rejected") } else { p });
-        self.rejection_code = Some(code);
-    }
-}
-
-pub(crate) fn run_detailed(script: &str, req: &MiddlewareRequest) -> Detailed {
-    let mut rt = Rt::new(req);
-    let res = execute(script, &mut rt);
-    let trace: Vec<String> = rt.trace.iter().map(|t| js::st(t)).collect();
-    let result = res.map(|()| MiddlewareOutcome {
-        headers: rt
-            .headers
-            .iter()
-            .map(|(k, v)| (js::st(k), js::st(v)))
-            .collect(),
-        trace: trace.clone(),
-        rejected: rt
-            .rejection_code
-            .map(|c| (c, rt.rejected.as_deref().map(js::st).unwrap_or_default())),
-        rewritten_path: rt.rewritten.as_deref().map(js::st),
-        steps: rt.steps,
-    });
-    Detailed {
-        result,
-        trace,
-        steps: rt.steps,
+        let msg = if p.is_empty() { "Rejected".into() } else { p };
+        self.rejected = Some((code, msg));
     }
 }
 
 fn execute(script: &str, rt: &mut Rt) -> R<()> {
     let src = script.replace("\r\n", "\n").replace('\r', "\n");
-    let units = u(&src);
-    let bytes = if units.len() > lim::SCRIPT_BYTES {
-        units.len()
-    } else {
-        src.len()
-    };
-    if bytes > lim::SCRIPT_BYTES {
+    if src.len() > lim::SCRIPT_BYTES {
         return Err(lerr(
             "E-4701",
             format!(
-                "Script is {bytes} bytes; the mainframe partition holds {}.",
+                "Script is {} bytes; the mainframe partition holds {}.",
+                src.len(),
                 lim::SCRIPT_BYTES
             ),
             None,
         ));
     }
-    let lines = units.iter().filter(|&&c| c == 10).count() + 1;
+    let lines = src.bytes().filter(|&c| c == b'\n').count() + 1;
     if lines > lim::LINES {
         return Err(lerr(
             "E-4701",
@@ -1037,7 +340,7 @@ fn execute(script: &str, rt: &mut Rt) -> R<()> {
             Some(lim::LINES + 1),
         ));
     }
-    run_abap(&units, rt)
+    run_abap(&src, rt)
 }
 
 // ============================================================================
@@ -1059,62 +362,70 @@ enum TT {
 #[derive(Debug, Clone)]
 struct Tok {
     t: TT,
-    /// Source text (for `num` the JS `String(number)` form, for `end` "end of statement").
-    v: U16,
+    /// Source text (for `End` the words "end of statement").
+    v: String,
     /// Lower-cased identifier / function name, or the operator text.
     k: String,
-    num: f64,
+    /// Value of a numeric literal (at most 31 digits).
+    num: i128,
     line: usize,
 }
 
 impl Tok {
+    fn new(t: TT, v: String, k: String, line: usize) -> Self {
+        Tok {
+            t,
+            v,
+            k,
+            num: 0,
+            line,
+        }
+    }
     fn is_op(&self, op: &str) -> bool {
         self.t == TT::Op && self.k == op
     }
 }
 
-fn id_start(c: Option<u16>) -> bool {
-    matches!(c, Some(c) if (0x41..=0x5a).contains(&c) || (0x61..=0x7a).contains(&c) || c == 0x5f)
+fn id_start(c: Option<char>) -> bool {
+    matches!(c, Some(c) if c.is_ascii_alphabetic() || c == '_')
 }
-fn id_char(c: Option<u16>) -> bool {
-    id_start(c) || matches!(c, Some(c) if (0x30..=0x39).contains(&c))
-}
-fn is_digit(c: Option<u16>) -> bool {
-    matches!(c, Some(c) if (0x30..=0x39).contains(&c))
+fn id_char(c: Option<char>) -> bool {
+    matches!(c, Some(c) if c.is_ascii_alphanumeric() || c == '_')
 }
 
-fn tokenize(src: &[u16]) -> R<Vec<Tok>> {
+fn tokenize(src: &str) -> R<Vec<Tok>> {
     let mut toks = Vec::new();
-    for (n, s) in src.split(|&c| c == 10).enumerate() {
+    for (n, text) in src.split('\n').enumerate() {
         let line = n + 1;
-        if js::trim_start(s).first() == Some(&(b'*' as u16)) {
+        if text.trim_start_matches([' ', '\t']).starts_with('*') {
             continue;
         }
+        let s: Vec<char> = text.chars().collect();
+        let at = |k: usize| s.get(k).copied();
         let mut i = 0;
         while i < s.len() {
             let c = s[i];
-            if c == 32 || c == 9 {
+            if c == ' ' || c == '\t' {
                 i += 1;
                 continue;
             }
-            if c == b'"' as u16 {
+            if c == '"' {
                 break;
             }
-            if c == b'\'' as u16 || c == b'`' as u16 {
+            if c == '\'' || c == '`' {
                 let mut j = i + 1;
-                let mut out = Vec::new();
+                let mut out = String::new();
                 loop {
                     if j >= s.len() {
-                        let q = js::st(&[c]);
                         return Err(syn(
                             format!(
-                                "Literal {q}...{q} is not closed (literals may not span lines)."
+                                "Literal {c}...{c} is not closed (literals may not span lines)."
                             ),
                             line,
                         ));
                     }
                     if s[j] == c {
-                        if js::at(s, j + 1) == Some(c) {
+                        if at(j + 1) == Some(c) {
                             out.push(c);
                             j += 2;
                             continue;
@@ -1124,21 +435,12 @@ fn tokenize(src: &[u16]) -> R<Vec<Tok>> {
                     out.push(s[j]);
                     j += 1;
                 }
-                toks.push(Tok {
-                    t: if c == b'\'' as u16 {
-                        TT::CStr
-                    } else {
-                        TT::SStr
-                    },
-                    v: cap_str(out),
-                    k: String::new(),
-                    num: 0.0,
-                    line,
-                });
+                let t = if c == '\'' { TT::CStr } else { TT::SStr };
+                toks.push(Tok::new(t, cap_str(out), String::new(), line));
                 i = j + 1;
                 continue;
             }
-            if c == b'|' as u16 {
+            if c == '|' {
                 return Err(lerr(
                     "E-4708",
                     "String templates |...| arrive with release 7.02; this kernel runs 4.6C."
@@ -1146,112 +448,78 @@ fn tokenize(src: &[u16]) -> R<Vec<Tok>> {
                     Some(line),
                 ));
             }
-            if is_digit(Some(c)) {
+            if c.is_ascii_digit() {
                 let mut j = i;
-                while j < s.len() && is_digit(Some(s[j])) {
+                while j < s.len() && s[j].is_ascii_digit() {
                     j += 1;
                 }
                 if j - i > 31 {
                     return Err(syn("Numeric literal longer than 31 digits.".into(), line));
                 }
-                if id_start(js::at(s, j)) {
+                if id_start(at(j)) {
+                    let bad: String = s[i..=j].iter().collect();
                     return Err(syn(
-                        format!("\"{}\" is not a valid literal.", clip(&s[i..j + 1])),
+                        format!("\"{}\" is not a valid literal.", clip(&bad)),
                         line,
                     ));
                 }
-                let num: f64 = js::st(&s[i..j]).parse().unwrap_or(0.0);
-                toks.push(Tok {
-                    t: TT::Num,
-                    v: u(&js::num_to_string(num)),
-                    k: String::new(),
-                    num,
-                    line,
-                });
+                let digits: String = s[i..j].iter().collect();
+                let mut t = Tok::new(TT::Num, digits, String::new(), line);
+                t.num = t.v.parse().unwrap_or(0);
+                toks.push(t);
                 i = j;
                 continue;
             }
             if id_start(Some(c)) {
                 let mut j = i + 1;
-                while j < s.len() && id_char(Some(s[j])) {
+                while id_char(at(j)) {
                     j += 1;
                 }
                 loop {
-                    if js::at(s, j) == Some(b'-' as u16) && id_char(js::at(s, j + 1)) {
+                    if at(j) == Some('-') && id_char(at(j + 1)) {
                         j += 1;
-                    } else if (js::starts_ascii(s, j, "->") || js::starts_ascii(s, j, "=>"))
-                        && id_start(js::at(s, j + 2))
+                    } else if matches!((at(j), at(j + 1)), (Some('-' | '='), Some('>')))
+                        && id_start(at(j + 2))
                     {
                         j += 2;
                     } else {
                         break;
                     }
-                    while j < s.len() && id_char(Some(s[j])) {
+                    while id_char(at(j)) {
                         j += 1;
                     }
                 }
-                let v = s[i..j].to_vec();
-                let k = js::st(&v).to_ascii_lowercase();
-                if js::at(s, j) == Some(b'(' as u16) {
-                    toks.push(Tok {
-                        t: TT::Fn,
-                        v,
-                        k,
-                        num: 0.0,
-                        line,
-                    });
+                let v: String = s[i..j].iter().collect();
+                let k = v.to_ascii_lowercase();
+                if at(j) == Some('(') {
+                    toks.push(Tok::new(TT::Fn, v, k, line));
                     i = j + 1;
                 } else {
-                    toks.push(Tok {
-                        t: TT::Id,
-                        v,
-                        k,
-                        num: 0.0,
-                        line,
-                    });
+                    toks.push(Tok::new(TT::Id, v, k, line));
                     i = j;
                 }
                 continue;
             }
-            let two = &s[i..(i + 2).min(s.len())];
-            if let Some(op) = ["**", "<>", "<=", ">="]
-                .iter()
-                .find(|o| js::eq_ascii(two, o))
-            {
-                toks.push(Tok {
-                    t: TT::Op,
-                    v: u(op),
-                    k: (*op).to_string(),
-                    num: 0.0,
-                    line,
-                });
+            let two: String = s[i..(i + 2).min(s.len())].iter().collect();
+            if ["**", "<>", "<=", ">="].contains(&two.as_str()) {
+                toks.push(Tok::new(TT::Op, two.clone(), two, line));
                 i += 2;
                 continue;
             }
-            if c == b'.' as u16 {
-                toks.push(Tok {
-                    t: TT::Dot,
-                    v: u("."),
-                    k: String::new(),
-                    num: 0.0,
-                    line,
-                });
+            if c == '.' {
+                toks.push(Tok::new(TT::Dot, ".".into(), String::new(), line));
                 i += 1;
                 continue;
             }
-            if c < 0x80 && "=<>+-*/(),:".contains(c as u8 as char) {
-                let k = (c as u8 as char).to_string();
-                toks.push(Tok {
-                    t: TT::Op,
-                    v: vec![c],
-                    k,
-                    num: 0.0,
-                    line,
-                });
+            if "=<>+-*/(),:".contains(c) {
+                toks.push(Tok::new(TT::Op, c.to_string(), c.to_string(), line));
                 i += 1;
                 continue;
             }
-            return Err(syn(format!("Invalid character '{}'.", clip(&[c])), line));
+            return Err(syn(
+                format!("Invalid character '{}'.", clip(&c.to_string())),
+                line,
+            ));
         }
     }
     Ok(toks)
@@ -1266,78 +534,14 @@ fn opens(t: &Tok) -> bool {
     t.t == TT::Fn || t.is_op("(")
 }
 
+/// Splits the token stream at periods and expands chained statements (`WRITE: a, b.`).
 fn statements(toks: Vec<Tok>) -> R<Vec<RawStmt>> {
     let mut stmts = Vec::new();
     let mut cur: Vec<Tok> = Vec::new();
-    let expand = |ts: Vec<Tok>, stmts: &mut Vec<RawStmt>| -> R<()> {
-        let mut colons = Vec::new();
-        let mut depth: i64 = 0;
-        for (k, t) in ts.iter().enumerate() {
-            if opens(t) {
-                depth += 1;
-            } else if t.is_op(")") {
-                depth -= 1;
-            } else if t.is_op(":") {
-                colons.push(k);
-            } else if t.is_op(",") && depth == 0 && colons.is_empty() {
-                return Err(syn(
-                    format!(
-                        "Comma without preceding colon (after {} ?).",
-                        clip(&ts[0].v).to_ascii_uppercase()
-                    ),
-                    t.line,
-                ));
-            }
-        }
-        if colons.is_empty() {
-            let line = ts[0].line;
-            stmts.push(RawStmt { toks: ts, line });
-            return Ok(());
-        }
-        if colons.len() > 1 {
-            return Err(syn(
-                "Only one colon is allowed per chained statement.".into(),
-                ts[colons[1]].line,
-            ));
-        }
-        let prefix = &ts[..colons[0]];
-        let mut part: Vec<Tok> = Vec::new();
-        let flush = |part: &mut Vec<Tok>, line: usize, stmts: &mut Vec<RawStmt>| -> R<()> {
-            if part.is_empty() {
-                return Err(syn(
-                    "Incorrect chained statement: empty part between commas.".into(),
-                    line,
-                ));
-            }
-            let pline = part[0].line;
-            let mut all = prefix.to_vec();
-            all.append(part);
-            stmts.push(RawStmt {
-                toks: all,
-                line: pline,
-            });
-            Ok(())
-        };
-        depth = 0;
-        for t in &ts[colons[0] + 1..] {
-            if opens(t) {
-                depth += 1;
-            } else if t.is_op(")") {
-                depth -= 1;
-            }
-            if t.is_op(",") && depth == 0 {
-                flush(&mut part, t.line, stmts)?;
-            } else {
-                part.push(t.clone());
-            }
-        }
-        let last_line = ts[ts.len() - 1].line;
-        flush(&mut part, last_line, stmts)
-    };
     for t in toks {
         if t.t == TT::Dot {
             if !cur.is_empty() {
-                expand(std::mem::take(&mut cur), &mut stmts)?;
+                expand_chain(std::mem::take(&mut cur), &mut stmts)?;
             }
         } else {
             cur.push(t);
@@ -1350,6 +554,233 @@ fn statements(toks: Vec<Tok>) -> R<Vec<RawStmt>> {
         ));
     }
     Ok(stmts)
+}
+
+fn expand_chain(ts: Vec<Tok>, stmts: &mut Vec<RawStmt>) -> R<()> {
+    let mut colons = Vec::new();
+    let mut depth: i64 = 0;
+    for (k, t) in ts.iter().enumerate() {
+        if opens(t) {
+            depth += 1;
+        } else if t.is_op(")") {
+            depth -= 1;
+        } else if t.is_op(":") {
+            colons.push(k);
+        } else if t.is_op(",") && depth == 0 && colons.is_empty() {
+            return Err(syn(
+                format!(
+                    "Comma without preceding colon (after {} ?).",
+                    clip(&ts[0].v).to_ascii_uppercase()
+                ),
+                t.line,
+            ));
+        }
+    }
+    if colons.is_empty() {
+        let line = ts[0].line;
+        stmts.push(RawStmt { toks: ts, line });
+        return Ok(());
+    }
+    if colons.len() > 1 {
+        return Err(syn(
+            "Only one colon is allowed per chained statement.".into(),
+            ts[colons[1]].line,
+        ));
+    }
+    let prefix = &ts[..colons[0]];
+    let flush = |part: &mut Vec<Tok>, line: usize, stmts: &mut Vec<RawStmt>| -> R<()> {
+        if part.is_empty() {
+            return Err(syn(
+                "Incorrect chained statement: empty part between commas.".into(),
+                line,
+            ));
+        }
+        let pline = part[0].line;
+        let mut all = prefix.to_vec();
+        all.append(part);
+        stmts.push(RawStmt {
+            toks: all,
+            line: pline,
+        });
+        Ok(())
+    };
+    let mut part: Vec<Tok> = Vec::new();
+    depth = 0;
+    for t in &ts[colons[0] + 1..] {
+        if opens(t) {
+            depth += 1;
+        } else if t.is_op(")") {
+            depth -= 1;
+        }
+        if t.is_op(",") && depth == 0 {
+            flush(&mut part, t.line, stmts)?;
+        } else {
+            part.push(t.clone());
+        }
+    }
+    let last_line = ts[ts.len() - 1].line;
+    flush(&mut part, last_line, stmts)
+}
+
+// ============================================================================
+// Packed numbers
+// ============================================================================
+
+/// Digits of a packed intermediate result (16-byte BCD).
+const P_DIGITS: u32 = 31;
+/// Decimals of a packed intermediate result (the largest DECIMALS of type p).
+const P_DECIMALS: u32 = 14;
+
+/// A decimal number `m * 10^-s`.
+#[derive(Debug, Clone, Copy)]
+struct Dec {
+    m: i128,
+    s: u32,
+}
+
+fn pow10(n: u32) -> i128 {
+    10i128.pow(n)
+}
+/// `n / d` rounded half away from zero (`d != 0`).
+fn div_round(n: i128, d: i128) -> i128 {
+    let (q, r) = (n / d, n % d);
+    if r.unsigned_abs() >= d.unsigned_abs() - r.unsigned_abs() {
+        if (n < 0) != (d < 0) {
+            q - 1
+        } else {
+            q + 1
+        }
+    } else {
+        q
+    }
+}
+fn digit_count(n: u128) -> u32 {
+    if n == 0 {
+        0
+    } else {
+        n.ilog10() + 1
+    }
+}
+
+impl Dec {
+    fn int(m: i128) -> Self {
+        Dec { m, s: 0 }
+    }
+    /// Commercial rounding to at most `s` decimals.
+    fn round(self, s: u32) -> Dec {
+        if self.s <= s {
+            self
+        } else {
+            Dec {
+                m: div_round(self.m, pow10(self.s - s)),
+                s,
+            }
+        }
+    }
+    /// Exactly `s` decimals (`None` when the mantissa overflows).
+    fn with_scale(self, s: u32) -> Option<Dec> {
+        if s <= self.s {
+            Some(self.round(s))
+        } else {
+            Some(Dec {
+                m: self.m.checked_mul(pow10(s - self.s))?,
+                s,
+            })
+        }
+    }
+    /// Fits a value into a packed intermediate result: at most 14 decimals, and fewer when
+    /// the integer digits need the room; `None` when even the integer part does not fit.
+    fn fit(self) -> Option<Dec> {
+        let mut d = self.round(P_DECIMALS);
+        while digit_count(d.m.unsigned_abs()) > P_DIGITS && d.s > 0 {
+            d = d.round(d.s - 1);
+        }
+        (digit_count(d.m.unsigned_abs()) <= P_DIGITS).then_some(d)
+    }
+    fn is_zero(self) -> bool {
+        self.m == 0
+    }
+    fn is_neg(self) -> bool {
+        self.m < 0
+    }
+    fn cmp(self, o: Dec) -> Ordering {
+        // integer parts first, then the fractions aligned to 14 decimals (both fit in i128)
+        let split = |d: Dec| {
+            let p = pow10(d.s);
+            (d.m / p, (d.m % p) * pow10(P_DECIMALS.saturating_sub(d.s)))
+        };
+        split(self.round(P_DECIMALS)).cmp(&split(o.round(P_DECIMALS)))
+    }
+    /// Absolute value as text; `fixed` keeps every decimal, otherwise trailing zero
+    /// decimals are dropped.
+    fn abs_text(self, fixed: bool) -> String {
+        let digits = self.m.unsigned_abs().to_string();
+        if self.s == 0 {
+            return digits;
+        }
+        let s = self.s as usize;
+        let digits = format!("{digits:0>width$}", width = s + 1);
+        let (ip, fp) = digits.split_at(digits.len() - s);
+        let fp = if fixed { fp } else { fp.trim_end_matches('0') };
+        if fp.is_empty() {
+            ip.to_string()
+        } else {
+            format!("{ip}.{fp}")
+        }
+    }
+    fn to_f64(self) -> f64 {
+        format!("{}e-{}", self.m, self.s).parse().unwrap_or(0.0)
+    }
+    fn from_f64(x: f64) -> Option<Dec> {
+        if !x.is_finite() {
+            return None;
+        }
+        parse_decimal(&format!("{x:.14}")).ok()
+    }
+}
+
+enum NumErr {
+    NotNumber,
+    Overflow,
+}
+
+/// Parses `[+|-]digits[.digits]` or `digits[.digits]-` (blanks around are ignored).
+fn parse_decimal(text: &str) -> Result<Dec, NumErr> {
+    let s = text.trim_matches(' ');
+    if s.is_empty() {
+        return Ok(Dec::int(0));
+    }
+    let (body, trailing_minus) = match s.strip_suffix('-') {
+        Some(b) => (b, true),
+        None => (s, false),
+    };
+    let (body, leading_minus) = match body.strip_prefix('-') {
+        Some(b) => (b, true),
+        None => (body.strip_prefix('+').unwrap_or(body), false),
+    };
+    let (ip, fp) = body.split_once('.').unwrap_or((body, ""));
+    let all_digits = |t: &str| !t.is_empty() && t.bytes().all(|c| c.is_ascii_digit());
+    if !all_digits(ip) || (body.contains('.') && !all_digits(fp)) {
+        return Err(NumErr::NotNumber);
+    }
+    let ip = ip.trim_start_matches('0');
+    let int_digits = ip.len() as u32;
+    if int_digits > P_DIGITS {
+        return Err(NumErr::Overflow);
+    }
+    // keep the decimals that can fit, plus one to round on
+    let keep = fp
+        .len()
+        .min((P_DECIMALS.min(P_DIGITS - int_digits) + 1) as usize);
+    let m: i128 = format!("0{ip}{}", &fp[..keep])
+        .parse()
+        .map_err(|_| NumErr::Overflow)?;
+    let neg = trailing_minus != leading_minus;
+    let d = Dec {
+        m: if neg { -m } else { m },
+        s: keep as u32,
+    };
+    d.fit().ok_or(NumErr::Overflow)
 }
 
 // ============================================================================
@@ -1366,11 +797,12 @@ enum Ty {
 
 #[derive(Debug, Clone)]
 enum Val {
-    I(f64),
-    /// value, decimals (`None` = unconstrained arithmetic result)
-    P(f64, Option<u32>),
-    C(U16),
-    S(U16),
+    /// Type i (always within the 32-bit range when stored).
+    I(i64),
+    /// Type p; `true` when the decimals are those of a declared field.
+    P(Dec, bool),
+    C(String),
+    S(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1390,8 +822,7 @@ enum Expr {
     Var(String),
     Strlen(Box<Expr>),
     Neg(Box<Expr>, usize),
-    /// A left-associative chain of binary nodes: `((first op1 e1) op2 e2) ...`.
-    /// Each element is one JS `bin` node (one step).
+    /// A left-associative chain `((first op1 e1) op2 e2) ...`; each link costs one step.
     Chain(Box<Expr>, Vec<(BinOp, Expr, usize)>),
 }
 
@@ -1415,7 +846,7 @@ enum CmpOp {
 
 #[derive(Debug)]
 enum Cond {
-    /// n operands = n-1 JS `or` nodes
+    /// n operands cost n-1 steps
     Or(Vec<Cond>),
     And(Vec<Cond>),
     Not(Box<Cond>),
@@ -1498,12 +929,8 @@ const PREDEF: &[(&str, Ty, usize, bool)] = &[
 ];
 
 fn cmp_of(t: &Tok) -> Option<CmpOp> {
-    let key = match t.t {
-        TT::Op | TT::Id => t.k.as_str(),
-        _ => return None,
-    };
-    if t.t == TT::Op {
-        return match key {
+    match t.t {
+        TT::Op => match t.k.as_str() {
             "=" => Some(CmpOp::Eq),
             "<>" => Some(CmpOp::Ne),
             "<" => Some(CmpOp::Lt),
@@ -1511,25 +938,26 @@ fn cmp_of(t: &Tok) -> Option<CmpOp> {
             "<=" => Some(CmpOp::Le),
             ">=" => Some(CmpOp::Ge),
             _ => None,
-        };
+        },
+        TT::Id => Some(match t.k.as_str() {
+            "eq" => CmpOp::Eq,
+            "ne" => CmpOp::Ne,
+            "lt" => CmpOp::Lt,
+            "gt" => CmpOp::Gt,
+            "le" => CmpOp::Le,
+            "ge" => CmpOp::Ge,
+            "co" => CmpOp::Co,
+            "cn" => CmpOp::Cn,
+            "ca" => CmpOp::Ca,
+            "na" => CmpOp::Na,
+            "cs" => CmpOp::Cs,
+            "ns" => CmpOp::Ns,
+            "cp" => CmpOp::Cp,
+            "np" => CmpOp::Np,
+            _ => return None,
+        }),
+        _ => None,
     }
-    Some(match key {
-        "eq" => CmpOp::Eq,
-        "ne" => CmpOp::Ne,
-        "lt" => CmpOp::Lt,
-        "gt" => CmpOp::Gt,
-        "le" => CmpOp::Le,
-        "ge" => CmpOp::Ge,
-        "co" => CmpOp::Co,
-        "cn" => CmpOp::Cn,
-        "ca" => CmpOp::Ca,
-        "na" => CmpOp::Na,
-        "cs" => CmpOp::Cs,
-        "ns" => CmpOp::Ns,
-        "cp" => CmpOp::Cp,
-        "np" => CmpOp::Np,
-        _ => return None,
-    })
 }
 
 // ============================================================================
@@ -1545,13 +973,7 @@ struct Cur {
 
 impl Cur {
     fn new(t: Vec<Tok>, line: usize) -> Self {
-        let end = Tok {
-            t: TT::End,
-            v: u("end of statement"),
-            k: String::new(),
-            num: 0.0,
-            line,
-        };
+        let end = Tok::new(TT::End, "end of statement".into(), String::new(), line);
         Cur { t, i: 0, line, end }
     }
     fn peek(&self, o: usize) -> &Tok {
@@ -1616,6 +1038,7 @@ struct Parser {
     si: usize,
     declared: HashMap<String, Meta>,
     decls: Vec<(String, Meta)>,
+    /// The single nesting counter: statements inside blocks, expressions and conditions.
     depth: usize,
 }
 
@@ -1629,9 +1052,7 @@ fn head_kw(st: &RawStmt) -> Option<&str> {
 
 impl Parser {
     fn nest<T>(&mut self, line: usize, f: impl FnOnce(&mut Self) -> R<T>) -> R<T> {
-        self.depth += 1;
-        if self.depth > lim::NESTING {
-            self.depth = 0;
+        if self.depth >= lim::NESTING {
             return Err(syn(
                 format!(
                     "Nesting deeper than {} levels exceeds the stack segment.",
@@ -1640,10 +1061,9 @@ impl Parser {
                 line,
             ));
         }
+        self.depth += 1;
         let r = f(self);
-        if self.depth > 0 {
-            self.depth -= 1;
-        }
+        self.depth -= 1;
         r
     }
 
@@ -1750,13 +1170,13 @@ impl Parser {
         let t = c.next();
         match t.t {
             TT::Num => {
-                return Ok(Expr::Lit(if t.num > 2147483647.0 {
-                    Val::P(t.num, Some(0))
+                return Ok(Expr::Lit(if t.num > i32::MAX as i128 {
+                    Val::P(Dec::int(t.num), true)
                 } else {
-                    Val::I(t.num)
+                    Val::I(t.num as i64)
                 }));
             }
-            TT::CStr => return Ok(Expr::Lit(Val::C(if t.v.is_empty() { u(" ") } else { t.v }))),
+            TT::CStr => return Ok(Expr::Lit(c_literal(t.v))),
             TT::SStr => return Ok(Expr::Lit(Val::S(t.v))),
             TT::Id => return Ok(Expr::Var(self.var_ref(&t)?)),
             TT::Fn => {
@@ -1798,10 +1218,9 @@ impl Parser {
             c.next();
             items.push(self.and_c(c)?);
         }
-        Ok(if items.len() == 1 {
-            items.pop().unwrap_or(Cond::Or(Vec::new()))
-        } else {
-            Cond::Or(items)
+        Ok(match items.len() {
+            1 => items.remove(0),
+            _ => Cond::Or(items),
         })
     }
     fn and_c(&mut self, c: &mut Cur) -> R<Cond> {
@@ -1810,10 +1229,9 @@ impl Parser {
             c.next();
             items.push(self.not_c(c)?);
         }
-        Ok(if items.len() == 1 {
-            items.pop().unwrap_or(Cond::And(Vec::new()))
-        } else {
-            Cond::And(items)
+        Ok(match items.len() {
+            1 => items.remove(0),
+            _ => Cond::And(items),
         })
     }
     fn not_c(&mut self, c: &mut Cur) -> R<Cond> {
@@ -1823,6 +1241,7 @@ impl Parser {
         }
         self.rel_c(c)
     }
+    /// Whether the parenthesis at the cursor encloses a condition (not an arithmetic term).
     fn paren_is_condition(c: &Cur) -> bool {
         let mut d: i64 = 0;
         for t in &c.t[c.i.min(c.t.len())..] {
@@ -1904,7 +1323,7 @@ impl Parser {
         c.next();
         (st.line, c, k)
     }
-    fn int_lit(c: &mut Cur, what: &str) -> R<f64> {
+    fn int_lit(c: &mut Cur, what: &str) -> R<i128> {
         let t = c.next();
         if t.t != TT::Num {
             return Err(syn(
@@ -1927,8 +1346,11 @@ impl Parser {
         }
         let t = c.next();
         match t.t {
-            TT::Num => return Ok(Some(Val::I(if neg { -t.num } else { t.num }))),
-            TT::CStr if !neg => return Ok(Some(Val::C(if t.v.is_empty() { u(" ") } else { t.v }))),
+            TT::Num => {
+                let n = if neg { -t.num } else { t.num };
+                return Ok(Some(Val::P(Dec::int(n), true)));
+            }
+            TT::CStr if !neg => return Ok(Some(c_literal(t.v))),
             TT::SStr if !neg => return Ok(Some(Val::S(t.v))),
             _ => {}
         }
@@ -1959,8 +1381,8 @@ impl Parser {
         if ty.t != TT::Id {
             return Err(syn("Type expected after TYPE.".into(), line));
         }
-        let mut len: Option<f64> = None;
-        let mut dec: Option<f64> = None;
+        let mut len: Option<i128> = None;
+        let mut dec: Option<i128> = None;
         let mut init: Option<Val> = None;
         loop {
             if c.is_kw("length") {
@@ -1994,8 +1416,8 @@ impl Parser {
                 if dec.is_some() {
                     return Err(syn("DECIMALS is only allowed for type P.".into(), line));
                 }
-                let l = len.unwrap_or(1.0);
-                if l < 1.0 || l > lim::VALUE as f64 {
+                let l = len.unwrap_or(1);
+                if !(1..=lim::VALUE as i128).contains(&l) {
                     return Err(syn(
                         format!("Length of type C must be between 1 and {}.", lim::VALUE),
                         line,
@@ -2004,15 +1426,15 @@ impl Parser {
                 (Ty::C, l as usize, 0)
             }
             "p" => {
-                let l = len.unwrap_or(8.0);
-                let d = dec.unwrap_or(0.0);
-                if !(1.0..=16.0).contains(&l) {
+                let l = len.unwrap_or(8);
+                let d = dec.unwrap_or(0);
+                if !(1..=16).contains(&l) {
                     return Err(syn(
                         "Length of type P must be between 1 and 16 bytes.".into(),
                         line,
                     ));
                 }
-                if d > 14.0 || d > 2.0 * l - 1.0 {
+                if d > P_DECIMALS as i128 || d > 2 * l - 1 {
                     return Err(syn(
                         "Too many DECIMALS for this packed number.".into(),
                         line,
@@ -2057,21 +1479,20 @@ impl Parser {
         let mut value: Option<Expr> = None;
         while !c.at_end() && !(close_paren && c.is_op(")")) {
             let n = c.next();
-            if n.t != TT::Id || (n.k != "name" && n.k != "value") {
-                return Err(syn(
-                    format!(
-                        "Formal parameter \"{}\" does not exist.",
-                        clip(&n.v).to_ascii_uppercase()
-                    ),
-                    n.line,
-                ));
-            }
-            let slot_taken = if n.k == "name" {
-                name.is_some()
-            } else {
-                value.is_some()
+            let slot = match (n.t, n.k.as_str()) {
+                (TT::Id, "name") => &mut name,
+                (TT::Id, "value") => &mut value,
+                _ => {
+                    return Err(syn(
+                        format!(
+                            "Formal parameter \"{}\" does not exist.",
+                            clip(&n.v).to_ascii_uppercase()
+                        ),
+                        n.line,
+                    ))
+                }
             };
-            if slot_taken {
+            if slot.is_some() {
                 return Err(syn(
                     format!(
                         "Formal parameter \"{}\" was supplied twice.",
@@ -2081,12 +1502,7 @@ impl Parser {
                 ));
             }
             c.expect_op("=")?;
-            let e = self.arith(c)?;
-            if n.k == "name" {
-                name = Some(e);
-            } else {
-                value = Some(e);
-            }
+            *slot = Some(self.arith(c)?);
         }
         let Some(name) = name else {
             return Err(syn(
@@ -2415,7 +1831,7 @@ impl Parser {
                     ));
                 }
                 c.end()?;
-                Ok(St::Raise(js::st(&cls.v).to_ascii_uppercase()))
+                Ok(St::Raise(cls.v.to_ascii_uppercase()))
             }
             "call" => {
                 c.expect_kw("method")?;
@@ -2454,101 +1870,62 @@ fn chain(first: Expr, rest: Vec<(BinOp, Expr, usize)>) -> Expr {
     }
 }
 
+/// A text literal `'...'` is of type c; the empty literal `''` is one blank.
+fn c_literal(v: String) -> Val {
+    Val::C(if v.is_empty() { " ".into() } else { v })
+}
+
 // ============================================================================
 // Values and conversions
 // ============================================================================
 
-fn round_half_away(x: f64) -> f64 {
-    if x.is_nan() {
-        return f64::NAN;
-    }
-    // Math.sign(x) * Math.round(Math.abs(x)) + 0
-    let r = x.abs().round();
-    let s = if x > 0.0 {
-        1.0
-    } else if x < 0.0 {
-        -1.0
+fn with_sign(abs: String, neg: bool) -> String {
+    if neg {
+        abs + "-"
     } else {
-        x
-    };
-    s * r + 0.0
-}
-fn fmt_int(n: f64) -> String {
-    if n < 0.0 {
-        format!("{}-", js::num_to_string(-n))
-    } else {
-        js::num_to_string(n)
+        abs
     }
 }
-fn fmt_p(n: f64, dec: Option<u32>) -> String {
-    let a = n.abs();
-    let s = match dec {
-        None => js::num_to_string(js::round_precision(a, 15)),
-        Some(d) => js::to_fixed(a, d as usize),
-    };
-    if n < 0.0 {
-        format!("{s}-")
-    } else {
-        s
-    }
-}
-fn chars(val: &Val) -> U16 {
+/// Number to text without padding (`WRITE`, `CONCATENATE`, type string, ...).
+fn chars(val: &Val) -> String {
     match val {
-        Val::C(v) => rtrim_spaces(v).to_vec(),
+        Val::C(v) => v.trim_end_matches(' ').to_string(),
         Val::S(v) => v.clone(),
-        Val::I(n) => u(&fmt_int(*n)),
-        Val::P(n, d) => u(&fmt_p(*n, *d)),
+        Val::I(n) => with_sign(n.unsigned_abs().to_string(), *n < 0),
+        Val::P(d, fixed) => with_sign(d.abs_text(*fixed), d.is_neg()),
     }
 }
-fn raw(val: &Val) -> U16 {
+/// Text content including the trailing blanks of a type c value.
+fn raw(val: &Val) -> String {
     match val {
         Val::C(v) | Val::S(v) => v.clone(),
         _ => chars(val),
     }
 }
-fn to_num(val: &Val, line: usize) -> R<f64> {
+fn to_dec(val: &Val, line: usize) -> R<Dec> {
     let v = match val {
-        Val::I(n) | Val::P(n, _) => return Ok(*n),
+        Val::I(n) => return Ok(Dec::int(*n as i128)),
+        Val::P(d, _) => return Ok(*d),
         Val::C(v) | Val::S(v) => v,
     };
-    let s = trim_spaces(v);
-    if s.is_empty() {
-        return Ok(0.0);
-    }
-    let (m, neg) = match s.last() {
-        Some(&c) if c == b'-' as u16 => (&s[..s.len() - 1], true),
-        _ => (s, false),
-    };
-    // /^[+-]?\d+(?:\.\d+)?$/
-    let mut i = 0;
-    if i < m.len() && (m[i] == b'+' as u16 || m[i] == b'-' as u16) {
-        i += 1;
-    }
-    let ds = i;
-    while i < m.len() && is_digit(Some(m[i])) {
-        i += 1;
-    }
-    let mut ok = i > ds;
-    if ok && i < m.len() && m[i] == b'.' as u16 {
-        i += 1;
-        let fs = i;
-        while i < m.len() && is_digit(Some(m[i])) {
-            i += 1;
-        }
-        ok = i > fs;
-    }
-    if ok && i == m.len() {
-        let n: f64 = js::st(m).parse().unwrap_or(f64::NAN);
-        return Ok(if neg { -n } else { n });
-    }
-    Err(lerr(
-        "E-4706",
-        format!(
-            "Runtime error CONVT_NO_NUMBER (CX_SY_CONVERSION_NO_NUMBER): unable to interpret \"{}\" as a number.",
-            clip(v)
+    parse_decimal(v).map_err(|e| match e {
+        NumErr::NotNumber => lerr(
+            "E-4706",
+            format!(
+                "Runtime error CONVT_NO_NUMBER (CX_SY_CONVERSION_NO_NUMBER): unable to interpret \"{}\" as a number.",
+                clip(v)
+            ),
+            Some(line),
         ),
-        Some(line),
-    ))
+        NumErr::Overflow => lerr(
+            "E-4706",
+            format!(
+                "Runtime error CONVT_OVERFLOW (CX_SY_CONVERSION_OVERFLOW): \"{}\" does not fit a 31-digit packed number.",
+                clip(v)
+            ),
+            Some(line),
+        ),
+    })
 }
 fn overflow(line: usize) -> MiddlewareError {
     lerr(
@@ -2557,8 +1934,20 @@ fn overflow(line: usize) -> MiddlewareError {
         Some(line),
     )
 }
-fn pow10(n: i64) -> f64 {
-    js::pow(10.0, n as f64)
+fn zero_divide(int_calc: bool, line: usize) -> MiddlewareError {
+    let dump = if int_calc {
+        "COMPUTE_INT_ZERODIVIDE"
+    } else {
+        "BCD_ZERODIVIDE"
+    };
+    lerr(
+        "E-4706",
+        format!("Runtime error {dump} (CX_SY_ZERODIVIDE): division by zero."),
+        Some(line),
+    )
+}
+fn in_i32(n: i128) -> bool {
+    (i32::MIN as i128..=i32::MAX as i128).contains(&n)
 }
 
 #[derive(Debug, Clone)]
@@ -2573,133 +1962,261 @@ fn convert(ty: Ty, len: usize, dec: u32, val: &Val, line: usize) -> R<Val> {
     match ty {
         Ty::Str => Ok(Val::S(cap_str(chars(val)))),
         Ty::C => {
-            if let Val::I(n) | Val::P(n, _) = val {
-                let digits = match val {
-                    Val::I(_) => js::num_to_string(n.abs()),
-                    Val::P(_, d) => fmt_p(n.abs(), *d),
-                    _ => String::new(),
-                };
-                let mut s = u(&digits);
-                s.push(if *n < 0.0 { b'-' as u16 } else { 32 });
-                if s.len() > len && *n >= 0.0 {
-                    s.pop();
-                }
-                if s.len() > len {
-                    let mut t = vec![b'*' as u16];
-                    t.extend_from_slice(&s[s.len() - len + 1..]);
-                    s = t;
-                } else {
-                    let mut t = vec![32u16; len - s.len()];
-                    t.extend_from_slice(&s);
-                    s = t;
-                }
-                s.truncate(len);
-                return Ok(Val::C(s));
-            }
-            let mut s = match val {
+            let s: String = match val {
                 Val::C(v) | Val::S(v) => v.clone(),
-                _ => Vec::new(),
+                Val::I(_) | Val::P(..) => {
+                    let (abs, neg) = match val {
+                        Val::I(n) => (n.unsigned_abs().to_string(), *n < 0),
+                        Val::P(d, fixed) => (d.abs_text(*fixed), d.is_neg()),
+                        _ => (String::new(), false),
+                    };
+                    // right-aligned, with a sign position that a positive value may give up
+                    let mut s: Vec<char> = abs.chars().collect();
+                    s.push(if neg { '-' } else { ' ' });
+                    if s.len() > len && !neg {
+                        s.pop();
+                    }
+                    if s.len() > len {
+                        let cut = s.len() - len + 1;
+                        s.splice(..cut, ['*']);
+                    }
+                    format!("{:>len$}", s.into_iter().collect::<String>())
+                }
             };
-            if s.len() > len {
-                s.truncate(len);
-            } else {
-                s.resize(len, 32);
-            }
-            Ok(Val::C(s))
+            let mut v: String = s.chars().take(len).collect();
+            let n = char_len(&v);
+            v.extend(std::iter::repeat_n(' ', len - n));
+            Ok(Val::C(v))
         }
         Ty::I => {
-            let r = round_half_away(to_num(val, line)?);
-            if !r.is_finite() || !(-2147483648.0..=2147483647.0).contains(&r) {
+            let d = to_dec(val, line)?.round(0);
+            if !in_i32(d.m) {
                 return Err(overflow(line));
             }
-            Ok(Val::I(r))
+            Ok(Val::I(d.m as i64))
         }
         Ty::P => {
-            let x = to_num(val, line)?;
-            let f = pow10(dec as i64);
-            let r = round_half_away(x * f) / f;
-            if !r.is_finite() || r.abs() >= pow10(2 * len as i64 - 1 - dec as i64) {
+            let d = to_dec(val, line)?.round(dec);
+            let d = d.with_scale(dec).ok_or_else(|| overflow(line))?;
+            if digit_count(d.m.unsigned_abs()) > 2 * len as u32 - 1 {
                 return Err(overflow(line));
             }
-            Ok(Val::P(r, Some(dec)))
+            Ok(Val::P(d, true))
         }
     }
 }
 fn initial(ty: Ty, len: usize, dec: u32) -> Val {
     match ty {
-        Ty::C => Val::C(vec![32; len]),
-        Ty::Str => Val::S(Vec::new()),
-        Ty::I => Val::I(0.0),
-        Ty::P => Val::P(0.0, Some(dec)),
+        Ty::C => Val::C(" ".repeat(len)),
+        Ty::Str => Val::S(String::new()),
+        Ty::I => Val::I(0),
+        Ty::P => Val::P(Dec { m: 0, s: dec }, true),
     }
+}
+
+/// Calculation type i: both operands are 32-bit integers.
+fn calc_i(op: BinOp, x: i64, y: i64, line: usize) -> R<Val> {
+    let r = match op {
+        BinOp::Add => x + y,
+        BinOp::Sub => x - y,
+        BinOp::Mul => x * y,
+        BinOp::Div | BinOp::IDiv | BinOp::Mod if y == 0 => {
+            if x != 0 {
+                return Err(zero_divide(true, line));
+            }
+            0
+        }
+        BinOp::Div => div_round(x as i128, y as i128) as i64,
+        BinOp::IDiv => (x - x.rem_euclid(y.abs())) / y,
+        BinOp::Mod => x.rem_euclid(y.abs()),
+        BinOp::Pow => return Err(overflow(line)),
+    };
+    if !in_i32(r as i128) {
+        return Err(overflow(line));
+    }
+    Ok(Val::I(r))
+}
+
+/// Calculation type p: exact decimal arithmetic on 31-digit intermediate results.
+fn calc_p(op: BinOp, x: Dec, y: Dec, line: usize) -> R<Dec> {
+    let ovf = || overflow(line);
+    if op == BinOp::Pow {
+        return pow_p(x, y, line);
+    }
+    if op == BinOp::Mul {
+        return mul_p(x, y).ok_or_else(ovf);
+    }
+    let s = x.s.max(y.s);
+    let a = x.with_scale(s).ok_or_else(ovf)?.m;
+    let b = y.with_scale(s).ok_or_else(ovf)?.m;
+    let r = match op {
+        BinOp::Add => a.checked_add(b).map(|m| Dec { m, s }),
+        BinOp::Sub => a.checked_sub(b).map(|m| Dec { m, s }),
+        _ if b == 0 => {
+            if a != 0 {
+                return Err(zero_divide(false, line));
+            }
+            Some(Dec::int(0))
+        }
+        BinOp::Div => div_p(a, b),
+        BinOp::Mod => Some(Dec {
+            m: a.rem_euclid(b.abs()),
+            s,
+        }),
+        _ => Some(Dec::int((a - a.rem_euclid(b.abs())) / b)),
+    };
+    r.and_then(Dec::fit).ok_or_else(ovf)
+}
+fn mul_p(x: Dec, y: Dec) -> Option<Dec> {
+    let s = x.s + y.s;
+    if let Some(m) = x.m.checked_mul(y.m) {
+        return Dec { m, s }.fit();
+    }
+    // the exact product needs more than 128 bits: round it from its decimal digits
+    let digits = wide_product(x.m.unsigned_abs(), y.m.unsigned_abs());
+    let digits = format!("{digits:0>width$}", width = s as usize + 1);
+    let (ip, fp) = digits.split_at(digits.len() - s as usize);
+    let d = parse_decimal(&format!("{ip}.{fp}")).ok()?;
+    Some(if x.is_neg() != y.is_neg() {
+        Dec { m: -d.m, s: d.s }
+    } else {
+        d
+    })
+}
+/// Decimal digits of `a * b` (schoolbook multiplication on base-10^13 limbs).
+fn wide_product(a: u128, b: u128) -> String {
+    const BASE: u128 = 10_000_000_000_000;
+    let limbs = |mut n: u128| {
+        let mut v = Vec::new();
+        while n > 0 {
+            v.push(n % BASE);
+            n /= BASE;
+        }
+        v
+    };
+    let (a, b) = (limbs(a), limbs(b));
+    let mut r = vec![0u128; a.len() + b.len() + 1];
+    for (i, x) in a.iter().enumerate() {
+        for (j, y) in b.iter().enumerate() {
+            r[i + j] += x * y;
+        }
+    }
+    for k in 0..r.len() - 1 {
+        r[k + 1] += r[k] / BASE;
+        r[k] %= BASE;
+    }
+    while r.len() > 1 && r.last() == Some(&0) {
+        r.pop();
+    }
+    let mut out = r.last().map(|d| d.to_string()).unwrap_or_default();
+    for d in r.iter().rev().skip(1) {
+        out.push_str(&format!("{d:013}"));
+    }
+    out
+}
+/// `a / b` for two values of the same scale, by long division with as many decimals as a
+/// packed intermediate result can hold, rounded commercially.
+fn div_p(a: i128, b: i128) -> Option<Dec> {
+    let neg = (a < 0) != (b < 0);
+    let (a, b) = (a.unsigned_abs(), b.unsigned_abs());
+    let (mut q, mut r) = (a / b, a % b);
+    let int_digits = digit_count(q);
+    if int_digits > P_DIGITS {
+        return None;
+    }
+    let s = P_DECIMALS.min(P_DIGITS - int_digits);
+    for _ in 0..s {
+        r = r.checked_mul(10)?;
+        q = q * 10 + r / b;
+        r %= b;
+    }
+    if r >= b - r {
+        q += 1;
+    }
+    let m = q as i128;
+    Some(Dec {
+        m: if neg { -m } else { m },
+        s,
+    })
+}
+fn pow_p(x: Dec, y: Dec, line: usize) -> R<Dec> {
+    let ovf = || overflow(line);
+    let unit = pow10(y.s);
+    if y.m % unit == 0 {
+        // integral exponent: exact repeated squaring
+        let n = y.m / unit;
+        if n < 0 && x.is_zero() {
+            return Err(zero_divide(false, line));
+        }
+        let mut e = n.unsigned_abs();
+        let (mut acc, mut base) = (Dec::int(1), x);
+        while e > 0 {
+            if e & 1 == 1 {
+                acc = mul_p(acc, base).ok_or_else(ovf)?;
+            }
+            e >>= 1;
+            if e > 0 {
+                base = mul_p(base, base).ok_or_else(ovf)?;
+            }
+        }
+        if n < 0 {
+            return calc_p(BinOp::Div, Dec::int(1), acc, line);
+        }
+        return Ok(acc);
+    }
+    // fractional exponent: type f
+    if x.is_zero() && y.is_neg() {
+        return Err(zero_divide(false, line));
+    }
+    let r = x.to_f64().powf(y.to_f64());
+    if r.is_nan() {
+        return Err(lerr(
+            "E-4706",
+            "Runtime error COMPUTE_POW_DOMAIN (CX_SY_ARG_OUT_OF_DOMAIN): a negative base needs an integral exponent.".into(),
+            Some(line),
+        ));
+    }
+    Dec::from_f64(r).ok_or_else(ovf)
 }
 
 // ---- CP wildcard matcher ------------------------------------------------------
 
-/// Lower-cased form of one UTF-16 unit (JS `c.toLowerCase()` may yield several units).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Lu([u16; 4], u8);
-
-fn lower_unit(c: u16) -> Lu {
-    if c < 0x80 {
-        return Lu([(c as u8).to_ascii_lowercase() as u16, 0, 0, 0], 1);
-    }
-    let Some(ch) = char::from_u32(c as u32) else {
-        return Lu([c, 0, 0, 0], 1);
-    };
-    let mut out = [0u16; 4];
-    let mut n = 0usize;
-    for lc in ch.to_lowercase() {
-        let mut b = [0u16; 2];
-        for &x in lc.encode_utf16(&mut b).iter() {
-            if n < 4 {
-                out[n] = x;
-                n += 1;
-            }
-        }
-    }
-    Lu(out, n as u8)
-}
-
 #[derive(Debug, Clone, Copy)]
 enum Cp {
-    Lit(u16, bool, Lu),
+    /// character, compared exactly (after `#`) or case-insensitively
+    Lit(char, bool),
     Star,
     One,
 }
 
-fn cp_compile(p: &[u16]) -> Vec<Cp> {
+fn cp_compile(p: &str) -> Vec<Cp> {
     let mut out: Vec<Cp> = Vec::new();
-    let mut i = 0;
-    while i < p.len() {
-        let ch = p[i];
-        if ch == b'#' as u16 && i + 1 < p.len() {
-            i += 1;
-            out.push(Cp::Lit(p[i], true, Lu([p[i], 0, 0, 0], 1)));
-        } else if ch == b'*' as u16 {
-            if !matches!(out.last(), Some(Cp::Star)) {
-                out.push(Cp::Star);
+    let mut it = p.chars().peekable();
+    while let Some(ch) = it.next() {
+        match ch {
+            '#' if it.peek().is_some() => out.push(Cp::Lit(it.next().unwrap_or('#'), true)),
+            '*' => {
+                if !matches!(out.last(), Some(Cp::Star)) {
+                    out.push(Cp::Star);
+                }
             }
-        } else if ch == b'+' as u16 {
-            out.push(Cp::One);
-        } else {
-            out.push(Cp::Lit(ch, false, lower_unit(ch)));
+            '+' => out.push(Cp::One),
+            _ => out.push(Cp::Lit(fold(ch, false), false)),
         }
-        i += 1;
     }
     out
 }
 
 /// Linear-memory, O(n*m) worst-case wildcard matcher (no regex, no exponential backtracking).
-fn cp_match(s: &[u16], pat: &[Cp], rt: &mut Rt) -> R<bool> {
+fn cp_match(s: &[char], pat: &[Cp], rt: &mut Rt) -> R<bool> {
     let (mut i, mut j) = (0usize, 0usize);
     let mut star_j: Option<usize> = None;
     let mut star_i = 0usize;
     let mut work: u64 = 0;
-    let eq = |c: u16, tok: &Cp| match tok {
+    let eq = |c: char, tok: &Cp| match tok {
         Cp::One => true,
-        Cp::Lit(ch, true, _) => c == *ch,
-        Cp::Lit(_, false, low) => lower_unit(c) == *low,
+        Cp::Lit(ch, true) => c == *ch,
+        Cp::Lit(low, false) => fold(c, false) == *low,
         Cp::Star => false,
     };
     while i < s.len() {
@@ -2728,13 +2245,8 @@ fn cp_match(s: &[u16], pat: &[Cp], rt: &mut Rt) -> R<bool> {
     Ok(j == pat.len())
 }
 
-/// Units of `b` that a JS `Set(b)` (built from code points) would contain as single units.
-fn unit_set(b: &[u16]) -> Vec<u16> {
-    let mut out: Vec<u16> = js::code_points(b)
-        .into_iter()
-        .filter(|cp| cp.len() == 1)
-        .map(|cp| cp[0])
-        .collect();
+fn char_set(b: &str) -> Vec<char> {
+    let mut out: Vec<char> = b.chars().collect();
     out.sort_unstable();
     out.dedup();
     out
@@ -2756,11 +2268,13 @@ struct Interp<'r> {
     rt: &'r mut Rt,
     vars: HashMap<String, Var>,
     loop_depth: usize,
+    /// The assignment target is of type p, so arithmetic uses calculation type p.
     force_p: bool,
-    cur: Option<U16>,
+    /// The WRITE line being assembled.
+    cur: Option<String>,
 }
 
-fn run_abap(src: &[u16], rt: &mut Rt) -> R<()> {
+fn run_abap(src: &str, rt: &mut Rt) -> R<()> {
     let toks = tokenize(src)?;
     let stmts = statements(toks)?;
     let mut declared = HashMap::new();
@@ -2788,29 +2302,23 @@ fn run_abap(src: &[u16], rt: &mut Rt) -> R<()> {
 
     let mut vars = HashMap::new();
     for &(name, ty, len, _ro) in PREDEF {
-        let v: U16 = match name {
+        let text = match name {
             "request-method" => rt.verb.clone(),
             "request-path" => rt.path.clone(),
             "request-agent" => rt.ua.clone(),
             "request-body" => rt.body.clone(),
-            "sy-datum" => u("19991231"),
-            "sy-uzeit" => u("235959"),
-            "sy-uname" => u("DDIC"),
-            "sy-sysid" => u("MYS"),
-            "sy-mandt" => u("800"),
-            "space" => u(" "),
-            _ => Vec::new(),
+            "sy-datum" => "19991231".into(),
+            "sy-uzeit" => "235959".into(),
+            "sy-uname" => "DDIC".into(),
+            "sy-sysid" => "MYS".into(),
+            "sy-mandt" => "800".into(),
+            "space" => " ".into(),
+            _ => String::new(),
         };
         let val = match ty {
-            Ty::I => Val::I(0.0),
-            Ty::C => {
-                let mut v = v;
-                if v.len() < len {
-                    v.resize(len, 32);
-                }
-                Val::C(v)
-            }
-            _ => Val::S(v),
+            Ty::I => Val::I(0),
+            Ty::C => Val::C(format!("{text:<len$}")),
+            _ => Val::S(text),
         };
         vars.insert(
             name.to_string(),
@@ -2857,13 +2365,10 @@ impl Interp<'_> {
         }
     }
     fn get(&self, name: &str) -> Val {
-        match self.vars.get(name) {
-            Some(v) => match (&v.val, v.ty) {
-                (Val::P(n, _), Ty::P) => Val::P(*n, Some(v.dec)),
-                (val, _) => val.clone(),
-            },
-            None => Val::S(Vec::new()),
-        }
+        self.vars
+            .get(name)
+            .map(|v| v.val.clone())
+            .unwrap_or(Val::S(String::new()))
     }
     fn var_meta(&self, name: &str) -> (Ty, usize, u32) {
         self.vars
@@ -2871,21 +2376,13 @@ impl Interp<'_> {
             .map(|v| (v.ty, v.len, v.dec))
             .unwrap_or((Ty::Str, 0, 0))
     }
-    fn raw_val(&self, name: &str) -> U16 {
-        match self.vars.get(name).map(|v| &v.val) {
-            Some(Val::C(s)) | Some(Val::S(s)) => s.clone(),
-            Some(other) => chars(other),
-            None => Vec::new(),
-        }
+    fn raw_val(&self, name: &str) -> String {
+        self.vars.get(name).map(|v| raw(&v.val)).unwrap_or_default()
     }
     fn set_var(&mut self, name: &str, val: &Val, line: usize) -> R<()> {
         let (ty, len, dec) = self.var_meta(name);
         let nv = convert(ty, len, dec, val, line)?;
-        let rewrite = if name == "request-path" {
-            Some(chars(&nv))
-        } else {
-            None
-        };
+        let rewrite = (name == "request-path").then(|| chars(&nv));
         if let Some(v) = self.vars.get_mut(name) {
             v.val = nv;
         }
@@ -2894,218 +2391,141 @@ impl Interp<'_> {
         }
         Ok(())
     }
-    fn set_sy(&mut self, name: &str, n: f64) {
+    fn set_sy(&mut self, name: &str, n: i64) {
         if let Some(v) = self.vars.get_mut(name) {
             v.val = Val::I(n);
         }
     }
 
     fn ev(&mut self, n: &Expr) -> R<Val> {
-        match n {
-            Expr::Chain(first, rest) => {
-                for _ in 0..rest.len() {
-                    self.rt.tick()?;
-                }
-                let mut acc = self.ev(first)?;
-                for (op, b, line) in rest {
-                    let bv = self.ev(b)?;
-                    acc = self.arith(*op, &acc, &bv, *line)?;
-                }
-                Ok(acc)
-            }
-            _ => {
+        if let Expr::Chain(first, rest) = n {
+            for _ in 0..rest.len() {
                 self.rt.tick()?;
-                match n {
-                    Expr::Lit(v) => Ok(v.clone()),
-                    Expr::Var(name) => Ok(self.get(name)),
-                    Expr::Strlen(a) => {
-                        let v = self.ev(a)?;
-                        Ok(Val::I(chars(&v).len() as f64))
-                    }
-                    Expr::Neg(a, line) => {
-                        let v = self.ev(a)?;
-                        match v {
-                            Val::I(x) => Ok(Val::I(-x + 0.0)),
-                            Val::P(_, d) => Ok(Val::P(-to_num(&v, *line)?, d)),
-                            _ => Ok(Val::P(-to_num(&v, *line)?, None)),
-                        }
-                    }
-                    Expr::Chain(..) => Ok(Val::S(Vec::new())),
-                }
             }
+            let mut acc = self.ev(first)?;
+            for (op, b, line) in rest {
+                let bv = self.ev(b)?;
+                acc = self.arith(*op, &acc, &bv, *line)?;
+            }
+            return Ok(acc);
         }
+        self.rt.tick()?;
+        Ok(match n {
+            Expr::Lit(v) => v.clone(),
+            Expr::Var(name) => self.get(name),
+            Expr::Strlen(a) => {
+                let v = self.ev(a)?;
+                Val::I(char_len(&chars(&v)) as i64)
+            }
+            Expr::Neg(a, line) => match self.ev(a)? {
+                Val::I(x) => Val::I(-x),
+                Val::P(d, fixed) => Val::P(Dec { m: -d.m, s: d.s }, fixed),
+                v => {
+                    let d = to_dec(&v, *line)?;
+                    Val::P(Dec { m: -d.m, s: d.s }, false)
+                }
+            },
+            Expr::Chain(..) => Val::S(String::new()),
+        })
     }
 
     fn arith(&mut self, op: BinOp, a: &Val, b: &Val, line: usize) -> R<Val> {
-        let int_calc =
-            !self.force_p && matches!(a, Val::I(_)) && matches!(b, Val::I(_)) && op != BinOp::Pow;
-        let x = to_num(a, line)?;
-        let y = to_num(b, line)?;
-        let zero = || {
-            lerr(
-                "E-4706",
-                "Runtime error COMPUTE_INT_ZERODIVIDE (CX_SY_ZERODIVIDE): division by zero.".into(),
-                Some(line),
-            )
-        };
-        let r = match op {
-            BinOp::Add => x + y,
-            BinOp::Sub => x - y,
-            BinOp::Mul => x * y,
-            BinOp::Div => {
-                if y == 0.0 {
-                    if x != 0.0 {
-                        return Err(zero());
-                    }
-                    0.0
-                } else if int_calc {
-                    round_half_away(x / y)
-                } else {
-                    x / y
-                }
+        if let (Val::I(x), Val::I(y)) = (a, b) {
+            if !self.force_p && op != BinOp::Pow {
+                return calc_i(op, *x, *y, line);
             }
-            BinOp::IDiv | BinOp::Mod => {
-                if y == 0.0 {
-                    if x != 0.0 {
-                        return Err(zero());
-                    }
-                    0.0
-                } else {
-                    let ay = y.abs();
-                    let m = ((x % ay) + ay) % ay;
-                    if op == BinOp::Mod {
-                        m
-                    } else {
-                        (x - m) / y
-                    }
-                }
-            }
-            BinOp::Pow => js::pow(x, y),
-        };
-        if !r.is_finite() {
-            return Err(overflow(line));
         }
-        if int_calc {
-            if !(-2147483648.0..=2147483647.0).contains(&r) {
-                return Err(overflow(line));
-            }
-            return Ok(Val::I(r + 0.0));
-        }
-        Ok(Val::P(r + 0.0, None))
+        let x = to_dec(a, line)?;
+        let y = to_dec(b, line)?;
+        Ok(Val::P(calc_p(op, x, y, line)?, false))
     }
 
-    fn cmp_vals(&self, a: &Val, b: &Val, line: usize) -> R<i32> {
-        let num_a = matches!(a, Val::I(_) | Val::P(..));
-        let num_b = matches!(b, Val::I(_) | Val::P(..));
-        if num_a || num_b {
-            let x = to_num(a, line)?;
-            let y = to_num(b, line)?;
-            return Ok(if x < y {
-                -1
-            } else if x > y {
-                1
-            } else {
-                0
-            });
+    fn cmp_vals(&self, a: &Val, b: &Val, line: usize) -> R<Ordering> {
+        let numeric = |v: &Val| matches!(v, Val::I(_) | Val::P(..));
+        if numeric(a) || numeric(b) {
+            return Ok(to_dec(a, line)?.cmp(to_dec(b, line)?));
         }
-        let (x, y) = if let (Val::C(av), Val::C(bv)) = (a, b) {
-            let len = av.len().max(bv.len());
-            let mut x = av.clone();
-            x.resize(len, 32);
-            let mut y = bv.clone();
-            y.resize(len, 32);
-            (x, y)
+        Ok(if let (Val::C(x), Val::C(y)) = (a, b) {
+            cmp_padded(x, y)
         } else {
-            (chars(a), chars(b))
-        };
-        Ok(match x.cmp(&y) {
-            std::cmp::Ordering::Less => -1,
-            std::cmp::Ordering::Greater => 1,
-            std::cmp::Ordering::Equal => 0,
+            chars(a).cmp(&chars(b))
         })
     }
 
     fn test(&mut self, n: &Cond) -> R<bool> {
-        match n {
-            Cond::Or(items) | Cond::And(items) => {
-                let is_or = matches!(n, Cond::Or(_));
-                for _ in 1..items.len() {
-                    self.rt.tick()?;
-                }
-                for it in items {
-                    let r = self.test(it)?;
-                    if r == is_or {
-                        return Ok(is_or);
-                    }
-                }
-                Ok(!is_or)
-            }
-            _ => {
+        if let Cond::Or(items) | Cond::And(items) = n {
+            let is_or = matches!(n, Cond::Or(_));
+            for _ in 1..items.len() {
                 self.rt.tick()?;
-                match n {
-                    Cond::Not(a) => Ok(!self.test(a)?),
-                    Cond::Initial(e, neg) => {
-                        let v = self.ev(e)?;
-                        let r = match &v {
-                            Val::C(s) => trim_spaces(s).is_empty(),
-                            Val::S(s) => s.is_empty(),
-                            Val::I(x) | Val::P(x, _) => *x == 0.0,
-                        };
-                        Ok(if *neg { !r } else { r })
-                    }
-                    Cond::Cmp(op, a, b, line) => {
-                        let av = self.ev(a)?;
-                        let bv = self.ev(b)?;
-                        self.compare(*op, &av, &bv, *line)
-                    }
-                    _ => Ok(false),
+            }
+            for it in items {
+                if self.test(it)? == is_or {
+                    return Ok(is_or);
                 }
             }
+            return Ok(!is_or);
+        }
+        self.rt.tick()?;
+        match n {
+            Cond::Not(a) => Ok(!self.test(a)?),
+            Cond::Initial(e, neg) => {
+                let r = match &self.ev(e)? {
+                    Val::C(s) => s.trim_matches(' ').is_empty(),
+                    Val::S(s) => s.is_empty(),
+                    Val::I(x) => *x == 0,
+                    Val::P(d, _) => d.is_zero(),
+                };
+                Ok(r != *neg)
+            }
+            Cond::Cmp(op, a, b, line) => {
+                let av = self.ev(a)?;
+                let bv = self.ev(b)?;
+                self.compare(*op, &av, &bv, *line)
+            }
+            Cond::Or(_) | Cond::And(_) => Ok(false),
         }
     }
 
     fn compare(&mut self, op: CmpOp, a: &Val, b: &Val, line: usize) -> R<bool> {
         Ok(match op {
-            CmpOp::Eq => self.cmp_vals(a, b, line)? == 0,
-            CmpOp::Ne => self.cmp_vals(a, b, line)? != 0,
-            CmpOp::Lt => self.cmp_vals(a, b, line)? < 0,
-            CmpOp::Gt => self.cmp_vals(a, b, line)? > 0,
-            CmpOp::Le => self.cmp_vals(a, b, line)? <= 0,
-            CmpOp::Ge => self.cmp_vals(a, b, line)? >= 0,
-            CmpOp::Co | CmpOp::Cn => {
-                let s = raw(a);
-                let set = unit_set(&raw(b));
-                let mut k = 0;
-                while k < s.len() && set.binary_search(&s[k]).is_ok() {
-                    k += 1;
+            CmpOp::Eq => self.cmp_vals(a, b, line)?.is_eq(),
+            CmpOp::Ne => self.cmp_vals(a, b, line)?.is_ne(),
+            CmpOp::Lt => self.cmp_vals(a, b, line)?.is_lt(),
+            CmpOp::Gt => self.cmp_vals(a, b, line)?.is_gt(),
+            CmpOp::Le => self.cmp_vals(a, b, line)?.is_le(),
+            CmpOp::Ge => self.cmp_vals(a, b, line)?.is_ge(),
+            CmpOp::Co | CmpOp::Cn | CmpOp::Ca | CmpOp::Na => {
+                let s: Vec<char> = raw(a).chars().collect();
+                let set = char_set(&raw(b));
+                let contains_only = matches!(op, CmpOp::Co | CmpOp::Cn);
+                // CO/CN: first character outside the set; CA/NA: first character inside it
+                let k = s
+                    .iter()
+                    .position(|c| set.binary_search(c).is_ok() != contains_only)
+                    .unwrap_or(s.len());
+                self.set_sy("sy-fdpos", k as i64);
+                match op {
+                    CmpOp::Co => k == s.len(),
+                    CmpOp::Cn => k < s.len(),
+                    CmpOp::Ca => k < s.len(),
+                    _ => k == s.len(),
                 }
-                self.set_sy("sy-fdpos", k as f64);
-                (k == s.len()) == (op == CmpOp::Co)
-            }
-            CmpOp::Ca | CmpOp::Na => {
-                let s = raw(a);
-                let set = unit_set(&raw(b));
-                let mut k = 0;
-                while k < s.len() && set.binary_search(&s[k]).is_err() {
-                    k += 1;
-                }
-                self.set_sy("sy-fdpos", k as f64);
-                (k < s.len()) == (op == CmpOp::Ca)
             }
             CmpOp::Cs | CmpOp::Ns => {
-                let s = chars(a);
-                let f = chars(b);
+                let s: Vec<char> = chars(a).chars().map(|c| fold(c, false)).collect();
+                let f: Vec<char> = chars(b).chars().map(|c| fold(c, false)).collect();
                 let idx = if f.is_empty() {
                     Some(0)
                 } else {
-                    js::index_of(&js::lower(&s), &js::lower(&f), 0)
+                    s.windows(f.len()).position(|w| w == f.as_slice())
                 };
-                self.set_sy("sy-fdpos", idx.unwrap_or(s.len()) as f64);
+                self.set_sy("sy-fdpos", idx.unwrap_or(s.len()) as i64);
                 idx.is_some() == (op == CmpOp::Cs)
             }
             CmpOp::Cp | CmpOp::Np => {
                 let pat = cp_compile(&chars(b));
-                cp_match(&chars(a), &pat, self.rt)? == (op == CmpOp::Cp)
+                let s: Vec<char> = chars(a).chars().collect();
+                cp_match(&s, &pat, self.rt)? == (op == CmpOp::Cp)
             }
         })
     }
@@ -3151,10 +2571,10 @@ impl Interp<'_> {
                 return self.run(body);
             }
         }
-        if let Some(b) = else_body {
-            return self.run(b);
+        match else_body {
+            Some(b) => self.run(b),
+            None => Ok(Flow::Normal),
         }
-        Ok(Flow::Normal)
     }
 
     #[inline(never)]
@@ -3169,15 +2589,15 @@ impl Interp<'_> {
         for (vals, body) in whens {
             for e in vals {
                 let ev = self.ev(e)?;
-                if self.cmp_vals(&v, &ev, line)? == 0 {
+                if self.cmp_vals(&v, &ev, line)?.is_eq() {
                     return self.run(body);
                 }
             }
         }
-        if let Some(b) = others {
-            return self.run(b);
+        match others {
+            Some(b) => self.run(b),
+            None => Ok(Flow::Normal),
         }
-        Ok(Flow::Normal)
     }
 
     #[inline(never)]
@@ -3185,9 +2605,9 @@ impl Interp<'_> {
         let n = match times {
             Some(t) => {
                 let v = self.ev(t)?;
-                round_half_away(to_num(&v, line)?)
+                Some(to_dec(&v, line)?.round(0).m)
             }
-            None => f64::INFINITY,
+            None => None,
         };
         let saved = self.vars.get("sy-index").map(|v| v.val.clone());
         self.loop_depth += 1;
@@ -3202,11 +2622,25 @@ impl Interp<'_> {
         Ok(Flow::Normal)
     }
 
+    fn do_loop(&mut self, n: Option<i128>, body: &[Stmt]) -> R<Flow> {
+        let mut k: i64 = 1;
+        while n.is_none_or(|n| k as i128 <= n) {
+            self.rt.tick()?;
+            self.set_sy("sy-index", k);
+            match self.run(body)? {
+                Flow::Exit => break,
+                Flow::Halt => return Ok(Flow::Halt),
+                Flow::Normal | Flow::Check => {}
+            }
+            k += 1;
+        }
+        Ok(Flow::Normal)
+    }
+
     #[inline(never)]
     fn exec_simple(&mut self, s: &Stmt, line: usize) -> R<Flow> {
         match &s.k {
-            St::If { .. } | St::Case { .. } | St::Do { .. } => {}
-            St::Nop => {}
+            St::If { .. } | St::Case { .. } | St::Do { .. } | St::Nop => {}
             St::Assign(target, e) => {
                 self.force_p = self.var_meta(target).0 == Ty::P;
                 let r = self.ev(e).and_then(|v| self.set_var(target, &v, line));
@@ -3224,54 +2658,34 @@ impl Interp<'_> {
                     let v = self.ev(e)?;
                     ps.push(chars(&v));
                 }
-                let mut sepv = Vec::new();
-                if let Some(se) = sep {
-                    let sv = self.ev(se)?;
-                    sepv = match &sv {
-                        Val::C(v) => v.clone(),
-                        other => chars(other),
-                    };
+                let sepv = match sep {
+                    Some(se) => raw(&self.ev(se)?),
+                    None => String::new(),
+                };
+                let out = ps.join(&sepv);
+                let mut rc = 0;
+                if char_len(&out) > lim::VALUE {
+                    rc = 4;
                 }
-                let mut out: U16 = Vec::new();
-                for (k, p) in ps.iter().enumerate() {
-                    if k > 0 {
-                        out.extend_from_slice(&sepv);
-                    }
-                    out.extend_from_slice(p);
-                }
-                let mut rc = 0.0;
-                if out.len() > lim::VALUE {
-                    out.truncate(lim::VALUE);
-                    rc = 4.0;
-                }
+                let out = cap_str(out);
                 let (ty, len, _) = self.var_meta(target);
-                if ty == Ty::C && out.len() > len {
-                    rc = 4.0;
+                if ty == Ty::C && char_len(&out) > len {
+                    rc = 4;
                 }
                 self.set_var(target, &Val::S(out), line)?;
                 self.set_sy("sy-subrc", rc);
             }
             St::Condense(target, no_gaps) => {
                 let src = self.raw_val(target);
-                let mut out = Vec::new();
-                let mut pending = false;
-                for &ch in &src {
-                    if ch == 32 {
-                        pending = !out.is_empty();
-                        continue;
-                    }
-                    if pending && !no_gaps {
-                        out.push(32);
-                    }
-                    pending = false;
-                    out.push(ch);
-                }
+                let words = src.split(' ').filter(|w| !w.is_empty());
+                let out = words
+                    .collect::<Vec<_>>()
+                    .join(if *no_gaps { "" } else { " " });
                 self.set_var(target, &Val::S(out), line)?;
             }
             St::Translate(target, up) => {
-                let v = self.raw_val(target);
-                let m = if *up { js::upper(&v) } else { js::lower(&v) };
-                self.set_var(target, &Val::S(m), line)?;
+                let v: String = self.raw_val(target).chars().map(|c| fold(c, *up)).collect();
+                self.set_var(target, &Val::S(v), line)?;
             }
             St::Replace {
                 all,
@@ -3279,10 +2693,8 @@ impl Interp<'_> {
                 rep,
                 target,
             } => {
-                let pv = self.ev(pat)?;
-                let p = chars(&pv);
-                let rv = self.ev(rep)?;
-                let r = chars(&rv);
+                let p = chars(&self.ev(pat)?);
+                let r = chars(&self.ev(rep)?);
                 if p.is_empty() {
                     return Err(lerr(
                         "E-4706",
@@ -3291,12 +2703,11 @@ impl Interp<'_> {
                         Some(line),
                     ));
                 }
-                let cur = self.raw_val(target);
-                let (out, n) = literal_replace(&cur, &p, &r, if *all { -1 } else { 1 });
-                let mut rc = if n > 0 { 0.0 } else { 4.0 };
+                let (out, n) = literal_replace(&self.raw_val(target), &p, &r, *all);
+                let mut rc = if n > 0 { 0 } else { 4 };
                 let (ty, len, _) = self.var_meta(target);
-                if ty == Ty::C && rtrim_spaces(&out).len() > len {
-                    rc = 2.0;
+                if ty == Ty::C && char_len(out.trim_end_matches(' ')) > len {
+                    rc = 2;
                 }
                 self.set_var(target, &Val::S(out), line)?;
                 self.set_sy("sy-subrc", rc);
@@ -3319,18 +2730,15 @@ impl Interp<'_> {
             }
             St::Write { nl, e } => {
                 let text = match e {
-                    Some(e) => {
-                        let v = self.ev(e)?;
-                        chars(&v)
-                    }
-                    None => Vec::new(),
+                    Some(e) => chars(&self.ev(e)?),
+                    None => String::new(),
                 };
                 match self.cur.take() {
                     Some(c) if !*nl => {
                         self.cur = Some(if c.is_empty() {
                             text
                         } else {
-                            cap_str(js::concat(&[&c, &[32], &text]))
+                            cap_str(format!("{c} {text}"))
                         });
                     }
                     prev => {
@@ -3342,21 +2750,15 @@ impl Interp<'_> {
                 }
             }
             St::Message(e, ty) => {
-                let ev = self.ev(e)?;
-                let text = chars(&ev);
-                let tv = self.ev(ty)?;
-                let t = js::upper(trim_spaces(&chars(&tv)));
+                let text = chars(&self.ev(e)?);
+                let t = chars(&self.ev(ty)?).trim_matches(' ').to_uppercase();
                 self.flush_write();
-                let ts = js::st(&t);
-                match ts.as_str() {
+                match t.as_str() {
                     "E" | "A" | "X" => {
                         self.rt.reject(&text, "E-4720");
                         return Ok(Flow::Halt);
                     }
-                    "I" | "S" | "W" => {
-                        let msg = js::concat(&[&t, &u(": "), &text]);
-                        self.rt.log(&msg);
-                    }
+                    "I" | "S" | "W" => self.rt.log(&format!("{t}: {text}")),
                     _ => {
                         return Err(lerr(
                             "E-4706",
@@ -3374,38 +2776,19 @@ impl Interp<'_> {
                 let msg = format!(
                     "{cls}: An exception with the type {cls} occurred, but was neither handled locally nor declared in a RAISING clause"
                 );
-                self.rt.reject(&u(&msg), "E-4720");
+                self.rt.reject(&msg, "E-4720");
                 return Ok(Flow::Halt);
             }
             St::Header(name, value) => {
-                let nv = self.ev(name)?;
-                let n = chars(&nv);
-                let vv = self.ev(value)?;
-                let v = chars(&vv);
+                let n = chars(&self.ev(name)?);
+                let v = chars(&self.ev(value)?);
                 self.rt.add_header(&n, &v)?;
-                self.set_sy("sy-subrc", 0.0);
+                self.set_sy("sy-subrc", 0);
             }
-        }
-        Ok(Flow::Normal)
-    }
-
-    fn do_loop(&mut self, n: f64, body: &[Stmt]) -> R<Flow> {
-        let mut k = 1.0;
-        while k <= n {
-            self.rt.tick()?;
-            self.set_sy("sy-index", k);
-            let r = self.run(body)?;
-            if r == Flow::Exit {
-                break;
-            }
-            if r == Flow::Halt {
-                return Ok(Flow::Halt);
-            }
-            k += 1.0;
         }
         Ok(Flow::Normal)
     }
 }
 
 #[cfg(test)]
-pub(crate) mod tests;
+mod tests;
