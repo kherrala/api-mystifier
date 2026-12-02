@@ -8,15 +8,21 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@700;800;900&family=JetBrains+Mono:wght@400;600;700&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=20261128i" />
+  <link rel="stylesheet" href="/styles.css?v=20261202s" />
   <link rel="stylesheet" href="/docs.css?v=1" />
 </head>
 <body class="docs-body">
+  <div class="satire-notice" role="note" aria-label="About this site">
+    <div class="container satire-notice-inner">
+      <p><strong>This site is satire.</strong> API Mystifier is a fictional company, made as an art project and a commentary on enterprise software and vendor lock-in. The code that runs it is real and open source.</p>
+      <a href="/manifesto.html">Why this exists</a>
+    </div>
+  </div>
   <a class="docs-skip" href="#docs-content">Skip to documentation content</a>
   <div class="spec-topbar" role="region" aria-label="Documentation Library Status">
     <div class="container spec-topbar-inner">
       <div class="spec-topbar-meta">
-        <span class="spec-code">TECHNICAL REFERENCE LIBRARY · DOC MYST-TRL-1999.4 REV 8 (DRAFT-FINAL-3)</span>
+        <span class="spec-code">TECHNICAL REFERENCE LIBRARY · DOC MYST-TRL-1999.4 REV 9 (DRAFT-FINAL-4)</span>
         <span class="spec-sep" aria-hidden="true">|</span>
         <span>CLASSIFICATION: INTERNAL-EXTERNAL</span>
       </div>
@@ -45,7 +51,7 @@
         <a href="/lms.html">LMS</a>
         <a href="/marketplace.html">Hardware Procurement</a>
         <a href="/legal.html">Legal</a>
-        <a href="/#live-api" class="nav-cta">Live API</a>
+        <a href="/console.html" class="nav-cta">Live API</a>
       </nav>
     </div>
     <nav class="mobile-subnav" aria-label="Mobile Navigation">
@@ -80,7 +86,7 @@
           </div>
           <div class="spec-stamp-box" aria-label="Document control summary">
             <div class="spec-stamp-row"><span>DOCUMENT</span><strong>MYST-TRL-1999.4</strong></div>
-            <div class="spec-stamp-row"><span>REVISION</span><strong>8 (DRAFT-FINAL-3)</strong></div>
+            <div class="spec-stamp-row"><span>REVISION</span><strong>9 (DRAFT-FINAL-4)</strong></div>
             <div class="spec-stamp-row"><span>SCHEMA</span><strong>JSN-99 REV 1999.4</strong></div>
             <div class="spec-stamp-row"><span>READING TIME</span><strong id="docsReadingTimeShort">SEE BELOW</strong></div>
           </div>
@@ -896,7 +902,7 @@ print(*invoke(&quot;GET&quot;, &quot;/api/v1/items&quot;, &quot;&quot;))</code><
           <tr><td>POST</td><td><code>/cgi-bin/SudokuGate.asmx?op=NewPuzzle</code></td><td>Issue a single-use 9×9 grid</td><td><a class="docs-xref" href="#sudoku">Sudoku Aptitude Gate</a></td></tr>
           <tr><td>POST</td><td><code>/cgi-bin/TraceOracle.asmx?op=LookupTrace</code></td><td>Resolve a Trace ID (three times)</td><td><a class="docs-xref" href="#oracle-lookup">LookupTrace</a></td></tr>
           <tr><td>POST</td><td><code>/cgi-bin/TraceOracle.asmx?op=ListCatalog</code></td><td>Dump the diagnostic catalog</td><td><a class="docs-xref" href="#oracle-catalog">ListCatalog</a></td></tr>
-          <tr><td>POST</td><td><code>/cgi-bin/EsotericBridge.asmx?proto=…&amp;op=…</code></td><td>Eleven JSON wire formats, six byte-level wire encodings, eighteen date formats</td><td><a class="docs-xref" href="#bridge">EsotericBridge</a>, <a class="docs-xref" href="#preview-wire">Wire Encoding Suite</a>, <a class="docs-xref" href="#preview-dates">Esoteric Date Formats</a></td></tr>
+          <tr><td>POST</td><td><code>/cgi-bin/EsotericBridge.asmx?proto=…&amp;op=…</code></td><td>Thirteen JSON wire formats, three legacy networks, six byte-level wire encodings, eighteen date formats</td><td><a class="docs-xref" href="#bridge">EsotericBridge</a>, <a class="docs-xref" href="#preview-wire">Wire Encoding Suite</a>, <a class="docs-xref" href="#preview-dates">Esoteric Date Formats</a></td></tr>
           <tr><td>GET, POST</td><td><code>/cgi-bin/middleware.pl</code>, <code>.asp</code>, <code>.abap</code>, <code>.cfm</code></td><td>Sample policy (GET); execute a policy (POST)</td><td><a class="docs-xref" href="#perl">Legacy Middleware Runtimes</a></td></tr>
           <tr><td>any</td><td><code>/salainen/variaattori/*</code>, <code>/cgi-bin/SalainenVariaattori.asmx</code></td><td>Audience-request proxy to the Variaattori API, with optional cruelty</td><td><a class="docs-xref" href="#variaattori">Salainen Variaattori</a></td></tr>
           <tr><td>any</td><td><code>…?pqc=check</code></td><td>Post-quantum key-exchange attestation probe</td><td><a class="docs-xref" href="#pqc">Post-Quantum Edge Policy</a></td></tr>
@@ -2241,7 +2247,7 @@ x-powered-by: COBOL-CGI/0.94b; Axis/1.1beta
 <section class="docs-section" id="bridge" data-docs-level="1">
   <h2>EsotericBridge Reference</h2>
   <p>
-    The EsotericBridge (<code>handle_esoteric_bridge</code>, <code>src/esoteric_wire.rs</code>) transcodes clean JSON into eleven legacy or regrettable wire formats and back.
+    The EsotericBridge (<code>handle_esoteric_bridge</code>, <code>src/esoteric_wire.rs</code>) transcodes clean JSON into thirteen legacy or regrettable wire formats and back, and since revision 9 also carries arbitrary octets over three legacy networks.
     It requires no session, no Sudoku and no signature, and is therefore the most accessible service in
     the product, which the Change Advisory Board has noted as a finding.
   </p>
@@ -2250,13 +2256,13 @@ x-powered-by: COBOL-CGI/0.94b; Axis/1.1beta
     <h3>Common Interface</h3>
     <dl class="docs-deflist">
       <dt>Request</dt>
-      <dd><code>POST /cgi-bin/EsotericBridge.asmx?proto=&lt;alias&gt;&amp;op=&lt;encode|decode&gt;</code>. Any other method yields <a class="docs-xref docs-errref" href="#err-E-1002">E-1002</a>. <code>proto</code> defaults to <code>edifact</code> and <code>op</code> to <code>encode</code>; both are case-insensitive. The request <code>Content-Type</code> is not examined.</dd>
+      <dd><code>POST /cgi-bin/EsotericBridge.asmx?proto=&lt;alias&gt;&amp;op=&lt;encode|decode&gt;</code>; <code>proto=machine</code> and the legacy networks also accept <code>op=listing</code>, and some protocols take further options in the query (<a class="docs-xref" href="#bridge-machine">Vintage Machine Words</a>, <a class="docs-xref" href="#bridge-legacynet">Legacy Networks</a>, <a class="docs-xref" href="#bridge-xmpp">XMPP</a>). Any other method yields <a class="docs-xref docs-errref" href="#err-E-1002">E-1002</a>. <code>proto</code> defaults to <code>edifact</code> and <code>op</code> to <code>encode</code>; both are case-insensitive. The request <code>Content-Type</code> is not examined.</dd>
       <dt>Encode</dt>
       <dd>Body: a JSON document. An empty body encodes the default order <code>{&quot;order_id&quot;:1999,&quot;customer&quot;:&quot;Acme Corp&quot;,&quot;total&quot;:42.95,&quot;priority&quot;:true} </code>, which is also the sample used throughout this section. Invalid JSON yields <a class="docs-xref docs-errref" href="#err-E-4002">E-4002</a>.</dd>
       <dt>Decode</dt>
-      <dd>Body: the wire format, byte for byte. Clients MUST send it unmodified (<code>curl --data-binary</code>, never <code>-d</code>); HL7, GSM, ABAP, MUMPS and IDoc depend on their line terminators. The response is <code>application/json</code>, the only JSON this API will ever return to you.</dd>
+      <dd>Body: the wire format, byte for byte. Clients MUST send it unmodified (<code>curl --data-binary</code>, never <code>-d</code>); HL7, GSM, ABAP, MUMPS and IDoc depend on their line terminators. The response is <code>application/json</code>, the only JSON this API will ever return to you, except from the legacy networks, which return the original octets.</dd>
       <dt>Response headers</dt>
-      <dd><code>X-Esoteric-Protocol</code> (canonical name), <code>X-Esoteric-Operation</code> (<code>ENCODE</code> or <code>DECODE</code>), <code>X-Enterprise-Warnings: W-450</code>, <code>X-Content-MD4</code> (MD4 of the response body).</dd>
+      <dd><code>X-Esoteric-Protocol</code> (canonical name), <code>X-Esoteric-Operation</code> (<code>ENCODE</code>, <code>DECODE</code> or <code>LISTING</code>), <code>X-Enterprise-Warnings: W-450</code>, <code>X-Content-MD4</code> (MD4 of the response body).</dd>
       <dt>Faults</dt>
       <dd>Opaque (<a class="docs-xref" href="#http200">HTTP 200 OK</a>). An unknown <code>proto</code> or <code>op</code> yields <a class="docs-xref docs-errref" href="#err-E-4501">E-4501</a>, the UN/EDIFACT code, whatever protocol you had in mind. Decode faults carry the protocol's own code, listed per subsection, and <code>X-Esoteric-Protocol</code>.</dd>
     </dl>
@@ -2276,10 +2282,12 @@ x-powered-by: COBOL-CGI/0.94b; Axis/1.1beta
           <tr><td><code>x500</code> <code>x.500</code> <code>dap</code> <code>directory</code></td><td>X500-DAP-DIRECTORY-ENTRY</td><td><code>application/x-x500-directory-entry; encoding=&quot;DER&quot;</code></td><td><a class="docs-xref docs-errref" href="#err-E-4509">E-4509</a></td></tr>
           <tr><td><code>gsm</code> <code>sms</code> <code>3gpp</code></td><td>GSM-03.40-SMS-PDU</td><td><code>application/x-gsm-at-session; pdu=&quot;03.40&quot;</code></td><td><a class="docs-xref docs-errref" href="#err-E-4510">E-4510</a></td></tr>
           <tr><td><code>nmt</code> <code>nmt450</code></td><td>NMT-450-DTMF-DATACALL</td><td><code>text/x-nmt450-call; band=&quot;450MHz&quot;</code></td><td><a class="docs-xref docs-errref" href="#err-E-4511">E-4511</a></td></tr>
+          <tr><td><code>machine</code> <code>machine-words</code> <code>core-dump</code></td><td>MACHINE-WORDS-&lt;ARCH&gt;</td><td><code>application/x-machine-words; arch=&lt;id&gt;</code></td><td><a class="docs-xref docs-errref" href="#err-E-4518">E-4518</a></td></tr>
+          <tr><td><code>xmpp</code> <code>jabber</code></td><td>XMPP-&lt;FLAVOR&gt;-&lt;TRANSPORT&gt;</td><td><code>text/plain; charset=utf-8; xmpp-flavor=&lt;flavor&gt;; xmpp-transport=&lt;transport&gt;</code></td><td><a class="docs-xref docs-errref" href="#err-E-4520">E-4520</a></td></tr>
         </tbody>
       </table>
     </div>
-    <p>The same endpoint also carries the byte-level <a class="docs-xref" href="#preview-wire">Wire Encoding Suite</a> (<code>proto=reed-solomon</code>, <code>lzw</code>, <code>pcm</code>, <code>dolby</code>, <code>ac3</code>, <code>painful-stack</code>) and the <a class="docs-xref" href="#preview-dates">Esoteric Date Formats</a> (<code>proto=dates</code>). The authoritative list for any deployment is the clue of the <a class="docs-xref docs-errref" href="#err-E-4501">E-4501</a> fault obtained by requesting an unsupported <code>proto</code>. Decoders for <code>x500</code> and <code>nmt</code> read the body as 7-bit ASCII, and <code>gsm</code> as ISO-8859-1, octet by octet. Payloads containing characters outside the Basic Multilingual Plane survive every protocol; the ASCII-only <code>abap-vb</code> and <code>mumps</code> carriers transport them as <code>\uD83D\uDEF0</code>-style surrogate pairs.</p>
+    <p>The same endpoint also carries the byte-level <a class="docs-xref" href="#preview-wire">Wire Encoding Suite</a> (<code>proto=reed-solomon</code>, <code>lzw</code>, <code>pcm</code>, <code>dolby</code>, <code>ac3</code>, <code>painful-stack</code>) and the <a class="docs-xref" href="#preview-dates">Esoteric Date Formats</a> (<code>proto=dates</code>). It also carries octets over the <a class="docs-xref" href="#bridge-legacynet">legacy networks</a> (<code>proto=ipx</code>, <code>arpanet</code>, <code>thicknet</code>; Table 11-3). The authoritative list for any deployment is the clue of the <a class="docs-xref docs-errref" href="#err-E-4501">E-4501</a> fault obtained by requesting an unsupported <code>proto</code>, apart from the protocols of revision 9, which it does not yet mention (<a class="docs-xref" href="#erratum-16">ERR-016</a>). Successful responses of <code>machine</code>, <code>xmpp</code> and the legacy networks have the status line <code>HTTP/1.1 200 OK (ESOTERIC)</code>. Decoders for <code>x500</code> and <code>nmt</code> read the body as 7-bit ASCII, and <code>gsm</code> as ISO-8859-1, octet by octet. Payloads containing characters outside the Basic Multilingual Plane survive every protocol; the ASCII-only <code>abap-vb</code> and <code>mumps</code> carriers transport them as <code>\uD83D\uDEF0</code>-style surrogate pairs.</p>
     <p>Several formats carry a CRC-16-CCITT (polynomial 0x1021, initial value 0xFFFF, no reflection, no final XOR) over the compact JSON text, written as four uppercase hex digits. For the sample order it is <code>531A</code>, which you will see often.</p>
   </section>
 
@@ -2820,6 +2828,474 @@ x-esoteric-protocol: NMT-450-DTMF-DATACALL
 {&quot;order_id&quot;:1999,&quot;customer&quot;:&quot;Acme Corp&quot;,&quot;total&quot;:42.95,&quot;priority&quot;:true}</code></pre></figure>
 <p class="docs-fault-sample">Decoding the literal string <code>HELLO WORLD</code> with this proto yields an opaque fault whose Trace Oracle record reads <a class="docs-xref docs-errref" href="#err-E-4511">E-4511</a>: <q>First line must be 'NMT450 MTX:&lt;exchange&gt; AREA:&lt;traffic area&gt;'.</q></p>
   </section>
+  <section class="docs-section" id="bridge-machine" data-docs-level="2">
+    <h3>Vintage Machine Words</h3>
+    <p>
+      The sample order, or any JSON document, stored as it would have been stored by one of ten seminal computers:
+      in that machine's word size, integer representation, floating-point format, character set and, where the
+      machine addresses octets at all, byte order. The result is a self-describing "tape image" record that any
+      deployment can read back, and that the Documentation Office can print as a period core dump. A client asked for
+      "all the bells and whistles of little/big-endian mystery and variable word sizes"; the Change Advisory Board approved
+      the request on the condition that the bit-level work be historically accurate, which it is
+      (<code>src/machine_words.rs</code>; <a class="docs-xref docs-errref" href="#err-E-4518">E-4518</a>).
+    </p>
+    <dl class="docs-deflist">
+      <dt>Request</dt>
+      <dd><code>POST /cgi-bin/EsotericBridge.asmx?proto=machine&amp;arch=&lt;id&gt;&amp;op=encode|decode|listing</code>. <code>proto</code> aliases: <code>machine</code>, <code>machine-words</code>, <code>core-dump</code>. <code>arch</code> defaults to <code>vax</code>.</dd>
+      <dt>Encode</dt>
+      <dd>Body: a JSON document (empty: the sample order). Response: the record, <code>Content-Type: application/x-machine-words; arch=&lt;id&gt;</code>, <code>X-Esoteric-Protocol: MACHINE-WORDS-&lt;ID&gt;</code>.</dd>
+      <dt>Decode</dt>
+      <dd>Body: a record, byte for byte. The record names its own machine, byte order and mystery seed, so <code>arch</code> and the other options are not needed (<a class="docs-xref" href="#erratum-14">ERR-014</a>). Response: <code>application/json; charset=utf-8</code> containing what the machine actually stored, which is not always what was sent.</dd>
+      <dt>Listing</dt>
+      <dd><code>op=listing</code> with a record as the body returns a <code>text/plain</code> core dump: octal for word-addressed machines and the PDP-11, hexadecimal otherwise, one line per field with its path, storage class and decoded value. Comment lines begin with the comment character of a period assembler for the machine: <code>;</code> on DEC machines and the x86, <code>*</code> on the IBM 360, CDC 6600 and 68000, and <code>.</code> on the UNIVAC 1108.</dd>
+      <dt><code>order=</code></dt>
+      <dd><code>big</code> (aliases <code>be</code>, <code>network</code>), <code>little</code> (<code>le</code>), <code>pdp</code> (<code>middle</code>, <code>nuxi</code>), <code>mystery</code> or <code>mystery:&lt;seed&gt;</code> (decimal or <code>0x</code> hex; the default seed is <code>0x4518</code>). Octet-addressed machines only: <code>pdp11</code>, <code>vax</code>, <code>ibm360</code>, <code>x86</code>, <code>m68k</code>. A word-addressed machine refuses any <code>order</code> with <a class="docs-xref docs-errref" href="#err-E-4518">E-4518</a>, since it has no octets to put in order. Omitted: the machine's native order (below).</dd>
+      <dt><code>float=</code></dt>
+      <dd><code>single</code> (the default) or <code>double</code>, or a format id from Table 11-2: <code>f</code>, <code>d</code>, <code>g</code> (DEC F/D/G_floating); on the <code>ibm360</code>, <code>e</code>/<code>short</code>/<code>hfp-short</code>, <code>d</code>/<code>long</code>/<code>hfp-long</code>, and <code>packed</code> (alias <code>comp-3</code>, <code>decimal</code>), which stores floats as packed decimal in their shortest decimal form, so that 42.95 survives. A format the machine does not have is <a class="docs-xref docs-errref" href="#err-E-4518">E-4518</a>.</dd>
+      <dt><code>charset=</code></dt>
+      <dd>A character set id from Table 11-2. Omitted: the first set of the machine that represents the string exactly, otherwise the first that represents it after folding to upper case. A character no set of the machine can represent is <a class="docs-xref docs-errref" href="#err-E-4518">E-4518</a>.</dd>
+    </dl>
+    <div class="docs-table-wrap" tabindex="0" role="region" aria-label="Machines">
+      <table class="docs-table">
+        <caption>Table 11-2. Machines (<code>arch</code>), word sizes and native formats</caption>
+        <thead><tr><th scope="col"><code>arch</code></th><th scope="col">Machine</th><th scope="col">Word</th><th scope="col">Integers; packing into octets</th><th scope="col">Floats (<code>float</code>)</th><th scope="col">Text (<code>charset</code>)</th></tr></thead>
+        <tbody>
+          <tr><td><code>pdp1</code></td><td>DEC PDP-1</td><td>18</td><td>Ones' complement; paper tape read-in mode, three 8-channel frames per word, channel 8 punched, channel 7 blank</td><td>None. The machine had no floating-point hardware; a float is <a class="docs-xref docs-errref" href="#err-E-4518">E-4518</a>.</td><td><code>fiodec</code> (FIO-DEC concise code, 3 per word)</td></tr>
+          <tr><td><code>pdp8</code></td><td>DEC PDP-8</td><td>12</td><td>Two's complement; big-endian bit stream, two words in three octets</td><td><code>pdp8-fps</code>: the 3-word Floating-Point System (DEC-08-YQYB-D), truncating like the DEC input routines</td><td><code>trimmed-ascii</code> (6-bit, 2 per word), <code>ascii8in12</code></td></tr>
+          <tr><td><code>pdp10</code></td><td>DEC PDP-10</td><td>36</td><td>Two's complement; DEC core-dump mode, five frames per word (TOPS-10 9-track)</td><td><code>pdp10-single</code>: 1.0 = <code>201400000000</code></td><td><code>ascii7</code> (5 per word), <code>sixbit</code> (6 per word)</td></tr>
+          <tr><td><code>pdp11</code></td><td>DEC PDP-11</td><td>16</td><td>Two's complement; 16 or 32 bits, PDP ("NUXI") order, even alignment</td><td><code>f_floating</code>, <code>d_floating</code> (FP11)</td><td><code>rad50</code> (RADIX-50, 3 per word), <code>ascii</code></td></tr>
+          <tr><td><code>vax</code></td><td>DEC VAX</td><td>32</td><td>Two's complement; 32 or 64 bits, little-endian integers, PDP-order floats, unaligned</td><td><code>f_floating</code>, <code>d_floating</code>, <code>g_floating</code>: 1.0 = <code>80 40 00 00</code></td><td><code>ascii</code>, <code>rad50</code></td></tr>
+          <tr><td><code>ibm360</code></td><td>IBM System/360</td><td>32</td><td>Two's complement; 16 or 32 bits, then packed decimal (COMP-3, up to 31 digits); big-endian, natural alignment</td><td><code>hfp-short</code> (E), <code>hfp-long</code> (D), <code>packed</code>: 1.0 = <code>41100000</code>, rounded to nearest</td><td><code>ebcdic037</code></td></tr>
+          <tr><td><code>cdc6600</code></td><td>CDC 6600</td><td>60</td><td>Ones' complement; big-endian bit stream, two words in fifteen octets</td><td><code>cdc60</code>: 48-bit integer coefficient; 1.0 = <code>17204000000000000000</code></td><td><code>display-code</code> (10 per word)</td></tr>
+          <tr><td><code>univac1108</code></td><td>UNIVAC 1108</td><td>36</td><td>Ones' complement; big-endian bit stream, two words in nine octets</td><td><code>univac-single</code>: -1.0 = <code>576377777777</code></td><td><code>fieldata</code> (6 per word)</td></tr>
+          <tr><td><code>x86</code></td><td>Intel x86 baseline</td><td>32</td><td>Two's complement; 32 or 64 bits, little-endian, unaligned</td><td><code>ieee-single</code>, <code>ieee-double</code></td><td><code>utf8</code></td></tr>
+          <tr><td><code>m68k</code></td><td>Motorola 68000</td><td>32</td><td>Two's complement; 32 or 64 bits, big-endian, even alignment</td><td><code>ieee-single</code>, <code>ieee-double</code></td><td><code>utf8</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>
+      <strong>Byte order.</strong> Every multi-octet datum (integer, boolean, float, RADIX-50 word) is formed as a big-endian
+      value and then laid out <code>big</code> (as is), <code>little</code> (reversed) or <code>pdp</code> (16-bit words most significant first,
+      octets swapped within each word: 0x0A0B0C0D becomes <code>0B 0A 0D 0C</code>, which is also the memory layout of the DEC
+      F/D/G formats). Native order is mixed on DEC machines, as it was: the PDP-11 uses <code>pdp</code> throughout, the VAX
+      <code>little</code> for integers and <code>pdp</code> for floats. Single octets, character octets and packed decimal are never permuted.
+      <code>mystery</code> is the enterprise-mandated obfuscation: each multi-octet datum gets its own order, drawn from
+      {big, little, pdp} by a xorshift32 generator seeded from the label, in directory order. Only the seed is recorded;
+      the decoder replays the generator, so the mystery is solvable by anyone who reads this paragraph.
+    </p>
+    <p>
+      <strong>Other conventions.</strong> Integers occupy one word on word-addressed machines, and overflow is
+      <a class="docs-xref docs-errref" href="#err-E-4518">E-4518</a> (a PDP-8 word holds 12 bits, so 1999 fits and 4096 does not: <q>integer 4096 at $.n does not fit a 12-bit two's complement DEC PDP-8 word (range -2048..2047)</q>). Booleans: false is 0;
+      true is all ones on the DEC and ones' complement machines (DEC FORTRAN <code>.TRUE.</code> is -1, CDC's is -0) and 1 on the
+      IBM 360 and the baselines; any non-zero word decodes as true. Upper-case-only sets (SIXBIT, trimmed ASCII,
+      RADIX-50, display code, Fieldata) fold lower case, so <code>Acme Corp</code> returns as <code>ACME CORP</code>; FIO-DEC keeps the case by punching
+      case-shift codes, 13 of them for the nine characters of <code>Acme Corp</code> (<a class="docs-xref" href="#erratum-15">ERR-015</a>). Floats are
+      rounded to nearest even (the PDP-8 truncates, like DEC's own decimal input routines), and the decoder returns what the machine stored: on a
+      VAX, 42.95 is 42.95000076293945. Nested documents are flattened to one directory entry per leaf, at most 64 levels
+      deep; a record is at most 4 MiB.
+    </p>
+<figure class="docs-figure docs-diagram"><figcaption>Figure 11-1. Record ("tape image") layout. Label integers are big-endian and machine independent.</figcaption><pre class="docs-pre docs-ascii" tabindex="0" role="img" aria-label="Diagram: the record begins with the 8-octet magic MWTAPE01, the machine id, word size, byte order letter, mystery seed, field count and data size, followed by one directory entry per field and the packed data words."><code>+----------+--------+--------+-----------+-------+------+---------+--------+
+| MWTAPE01 | id_len | id     | word_bits | order | seed | nfields | units  |
+| 8 octets | u8     | ASCII  | u8        | u8    | u32  | u32     | u32    |
++----------+--------+--------+-----------+-------+------+---------+--------+
+| nfields x { path_len u16, path, kind u8, sub u8, param u32,              |
+|             offset u32, count u32 }        offset/count in machine units |
++--------------------------------------------------------------------------+
+| data: the words, packed per Table 11-2; must end the record exactly      |
++--------------------------------------------------------------------------+
+ order: N native  B big  L little  P pdp  M mystery  - word-addressed
+ kind:  Z null  B boolean  I integer  F float  T text  P packed  O {}  A []</code></pre></figure>
+<div class="docs-code" id="ex-machine" data-docs-tabs>
+  <div class="docs-code-panel" data-lang="curl" data-label="curl">
+    <p class="docs-code-label"><span>curl</span> <span class="docs-code-note">Executed over HTTP against the function's WebAssembly handler during document preparation.</span></p>
+    <pre class="docs-pre" tabindex="0"><code># Write the sample order as a PDP-10 tape record (36-bit words, DEC core-dump mode)
+curl -s -D - -o order.pdp10 -X POST &quot;$MYST_BASE/cgi-bin/EsotericBridge.asmx?proto=machine&amp;arch=pdp10&amp;op=encode&quot; \
+  --data-binary '{&quot;order_id&quot;:1999,&quot;customer&quot;:&quot;Acme Corp&quot;,&quot;total&quot;:42.95,&quot;priority&quot;:true}'
+xxd order.pdp10 | head -n 4                     # the label: magic, machine id, word size, order '-'
+
+# Ask the bridge for an octal core dump of the record, then decode it back to JSON
+curl -s -X POST &quot;$MYST_BASE/cgi-bin/EsotericBridge.asmx?proto=machine&amp;op=listing&quot; --data-binary @order.pdp10
+curl -s -X POST &quot;$MYST_BASE/cgi-bin/EsotericBridge.asmx?proto=machine&amp;op=decode&quot; --data-binary @order.pdp10; echo</code></pre>
+  </div>
+  <div class="docs-code-panel" data-lang="javascript" data-label="JavaScript (Node 18+)">
+    <p class="docs-code-label"><span>JavaScript (Node 18+)</span> <span class="docs-code-note">Executed over HTTP against the function's WebAssembly handler during document preparation.</span></p>
+    <pre class="docs-pre" tabindex="0"><code>const BRIDGE = `${process.env.MYST_BASE}/cgi-bin/EsotericBridge.asmx`;
+const order = JSON.stringify({ order_id: 1999, customer: &quot;Acme Corp&quot;, total: 42.95, priority: true });
+const machines = [&quot;pdp1&quot;, &quot;pdp8&quot;, &quot;pdp10&quot;, &quot;pdp11&quot;, &quot;vax&quot;, &quot;ibm360&quot;, &quot;cdc6600&quot;, &quot;univac1108&quot;, &quot;x86&quot;, &quot;m68k&quot;];
+
+for (const arch of machines) {
+  const enc = await fetch(`${BRIDGE}?proto=machine&amp;arch=${arch}&amp;op=encode`, { method: &quot;POST&quot;, body: order });
+  if (enc.headers.get(&quot;x-enterprise-fault&quot;) === &quot;TRUE_FLAG&quot;) {      // the PDP-1 has no floating point
+    console.log(`${arch.padEnd(11)} fault ${enc.headers.get(&quot;x-trace-id&quot;)}`);
+    continue;
+  }
+  const tape = Buffer.from(await enc.arrayBuffer());
+  const dec = await fetch(`${BRIDGE}?proto=machine&amp;op=decode`, { method: &quot;POST&quot;, body: tape });
+  const back = await dec.json();
+  console.log(`${arch.padEnd(11)} ${String(tape.length).padStart(4)} octets  customer=${JSON.stringify(back.customer).padEnd(12)} total=${back.total}`);
+}</code></pre>
+  </div>
+  <div class="docs-code-panel" data-lang="python" data-label="Python 3">
+    <p class="docs-code-label"><span>Python 3</span> <span class="docs-code-note">Executed over HTTP against the function's WebAssembly handler during document preparation.</span></p>
+    <pre class="docs-pre" tabindex="0"><code>import os, urllib.request
+BRIDGE = os.environ[&quot;MYST_BASE&quot;] + &quot;/cgi-bin/EsotericBridge.asmx&quot;
+order = b'{&quot;order_id&quot;:1999,&quot;customer&quot;:&quot;Acme Corp&quot;,&quot;total&quot;:42.95,&quot;priority&quot;:true}'
+
+def post(qs, body):
+    req = urllib.request.Request(f&quot;{BRIDGE}?{qs}&quot;, data=body, method=&quot;POST&quot;)
+    with urllib.request.urlopen(req) as r:
+        if r.headers.get(&quot;X-Enterprise-Fault&quot;) == &quot;TRUE_FLAG&quot;:
+            raise RuntimeError(r.headers[&quot;X-Trace-Id&quot;])
+        return r.read()
+
+# The same VAX record in every byte order; the listing shows how $.total (F_floating) was laid out
+for order_param in (&quot;&quot;, &quot;&amp;order=big&quot;, &quot;&amp;order=little&quot;, &quot;&amp;order=pdp&quot;, &quot;&amp;order=mystery:1999&quot;):
+    tape = post(f&quot;proto=machine&amp;arch=vax&amp;op=encode{order_param}&quot;, order)
+    dump = post(&quot;proto=machine&amp;op=listing&quot;, tape).decode()
+    f = next(line for line in dump.splitlines() if &quot;$.total&quot; in line).split()
+    laid_out = f&quot;ORDER {f[-1]}&quot; if f[-2] == &quot;ORDER&quot; else &quot;NATIVE&quot;   # the listing marks overridden orders
+    print(f&quot;{order_param or '(native)':20} {f[1]}  {laid_out}&quot;)</code></pre>
+  </div>
+</div>
+<figure class="docs-figure"><figcaption>Figure 11-2. The curl tab, verbatim (transport headers elided): response headers, the first 64 octets of the record, the core dump and the decoded JSON</figcaption><pre class="docs-pre docs-pre-out" tabindex="0"><code>HTTP/1.1 200 OK (ESOTERIC)
+content-type: application/x-machine-words; arch=pdp10
+date: Wednesday, 02-Dec-26 17:53:45 GMT
+expires: Thu, 01 Jan 1970 00:00:00 GMT
+server: EnterpriseServiceBus/1.0.0.0.0.1-FINAL-FINAL2 (OS/390)
+warning: 299 api-mystifier &quot;This API revision has been deprecated since 2003&quot;
+x-content-md4: 04EA430597EBAD5E230A96F677FA8B24
+x-enterprise-warnings: W-450
+x-esoteric-operation: ENCODE
+x-esoteric-protocol: MACHINE-WORDS-PDP10
+x-powered-by: COBOL-CGI/0.94b; Axis/1.1beta
+
+00000000: 4d57 5441 5045 3031 0570 6470 3130 242d  MWTAPE01.pdp10$-
+00000010: 0000 0000 0000 0004 0000 0005 0009 2e6f  ...............o
+00000020: 7264 6572 5f69 6449 2400 0000 0000 0000  rder_idI$.......
+00000030: 0000 0000 0100 092e 6375 7374 6f6d 6572  ........customer
+; API MYSTIFIER CORE DUMP -- DEC PDP-10 (36-BIT WORDS, TWO'S COMPLEMENT)
+; PACKING: DEC CORE-DUMP MODE, 5 FRAMES PER WORD   BYTE ORDER: N/A (WORD ADDRESSED)   RADIX: OCTAL
+; FIELDS: 4   DATA: 5 WORDS   RECORD: 150 OCTETS
+;
+000000  000000003717                                         $.order_id  INT36  1999
+000001  407075562500 417376270000                            $.customer  ASCII 7/36(9)  &quot;Acme Corp&quot;
+000003  206527463146                                         $.total  PDP-10 SINGLE FLOAT  42.94999980926514
+000004  777777777777                                         $.priority  LOGICAL36  true
+; END OF RECORD
+{&quot;order_id&quot;:1999,&quot;customer&quot;:&quot;Acme Corp&quot;,&quot;total&quot;:42.94999980926514,&quot;priority&quot;:true}</code></pre></figure>
+<figure class="docs-figure"><figcaption>Figure 11-3. Output of the JavaScript tab: one order, ten machines. The PDP-1 declines the float; the CDC 6600 and UNIVAC 1108 decline lower case.</figcaption><pre class="docs-pre docs-pre-out" tabindex="0"><code>pdp1        fault TRC-1999-000021-DC3744786C
+pdp8         145 octets  customer=&quot;Acme Corp&quot;  total=42.94999694824219
+pdp10        150 octets  customer=&quot;Acme Corp&quot;  total=42.94999980926514
+pdp11        143 octets  customer=&quot;Acme Corp&quot;  total=42.95000076293945
+vax          144 octets  customer=&quot;Acme Corp&quot;  total=42.95000076293945
+ibm360       146 octets  customer=&quot;Acme Corp&quot;  total=42.94999694824219
+cdc6600      157 octets  customer=&quot;ACME CORP&quot;  total=42.950000000000045
+univac1108   153 octets  customer=&quot;ACME CORP&quot;  total=42.94999980926514
+x86          141 octets  customer=&quot;Acme Corp&quot;  total=42.95000076293945
+m68k         143 octets  customer=&quot;Acme Corp&quot;  total=42.95000076293945</code></pre></figure>
+<figure class="docs-figure"><figcaption>Figure 11-4. Output of the Python tab: <code>$.total</code> as F_floating on a VAX, in every byte order. Native VAX float order is PDP order.</figcaption><pre class="docs-pre docs-pre-out" tabindex="0"><code>(native)             2B43CDCC  NATIVE
+&amp;order=big           432BCCCD  ORDER B
+&amp;order=little        CDCC2B43  ORDER L
+&amp;order=pdp           2B43CDCC  ORDER P
+&amp;order=mystery:1999  CDCC2B43  ORDER L</code></pre></figure>
+<p class="docs-fault-sample">Decoding the literal string <code>HELLO WORLD</code> with this proto yields an opaque fault whose Trace Oracle record reads <a class="docs-xref docs-errref" href="#err-E-4518">E-4518</a>: <q>bad label: missing MWTAPE01 magic; not a machine-word record</q>. Encoding the sample order with <code>arch=pdp1</code> reads <q>float 42.95 at $.total: the DEC PDP-1 has no floating-point hardware; send integers (fixed point) instead</q>; <code>arch=pdp10&amp;order=little</code> reads <q>the DEC PDP-10 is word-addressed (36-bit words); octet order does not apply (its tape packing is dec core-dump mode, 5 frames per word)</q>.</p>
+  </section>
+  <section class="docs-section" id="bridge-legacynet" data-docs-level="2">
+    <h3>Legacy Networks: IPX/SPX, ARPANET 1822 and 10BASE5</h3>
+    <p>
+      The Legacy Network Protocols Division delivers octets the way a 1970s to 1990s network would have carried them.
+      The premise is the joke; the framing is not. Every frame follows the published specification, and the
+      captures open in <code>tcpdump</code> and Wireshark, which the Division regards as independent certification
+      (<code>src/legacy_net.rs</code>; <a class="docs-xref docs-errref" href="#err-E-4519">E-4519</a>).
+    </p>
+    <dl class="docs-deflist">
+      <dt>Request</dt>
+      <dd><code>POST /cgi-bin/EsotericBridge.asmx?proto=ipx|arpanet|thicknet&amp;op=encode|decode|listing</code>, plus the options of Table 11-3.</dd>
+      <dt>Encode</dt>
+      <dd>Body: raw octets, not JSON. Anything may be framed, up to 4 MiB; an empty body frames the sample order.</dd>
+      <dt>Decode</dt>
+      <dd>Body: a capture or trace, byte for byte. The container type is recognised from its first octets (pcap magic in either byte order, <code>10BASE5\0</code> or <code>BBN-1822</code>), so any of the three <code>proto</code> values decodes any of the three containers, and the options are ignored. Every FCS, length, sequence number and NCP state transition is checked; the original octets are returned as <code>application/octet-stream</code>.</dd>
+      <dt>Listing</dt>
+      <dd><code>op=listing</code>: a sniffer-style decode, frame by frame, as <code>text/plain</code>. For ARPANET traces it is a period octal listing in 16-bit IMP words.</dd>
+      <dt>Response headers</dt>
+      <dd>As for every bridge protocol; <code>X-Esoteric-Protocol</code> carries the canonical specification, for example <code>LEGACY-NET-IPX;ENCAP=SNAP;SPX=ON</code>.</dd>
+    </dl>
+    <div class="docs-table-wrap" tabindex="0" role="region" aria-label="Legacy networks">
+      <table class="docs-table">
+        <caption>Table 11-3. Legacy networks, options and output</caption>
+        <thead><tr><th scope="col"><code>proto</code> aliases</th><th scope="col">Options (default first)</th><th scope="col">Output <code>Content-Type</code></th><th scope="col">Carriage</th></tr></thead>
+        <tbody>
+          <tr><td><code>ipx</code> <code>netware</code> <code>spx</code></td><td><code>encap=ethernet_ii|raw_8023|llc|snap</code>; <code>spx=off|on</code> (<code>proto=spx</code> starts from <code>on</code>)</td><td><code>application/vnd.tcpdump.pcap</code></td><td>Novell NetWare IPX, 576-octet packets on network <code>00000019</code>, sockets 0x4019 to 0x4099, in any of NetWare's four Ethernet frame types: Ethernet II (EtherType 0x8137), Novell "raw" 802.3, 802.2 LLC (DSAP/SSAP 0xE0) or SNAP. With SPX: connection request, acknowledgement, sequenced data ending in end-of-message, system ACK, and the end-of-connection exchange (connection IDs 0x1983 and 0x1990).</td></tr>
+          <tr><td><code>arpanet</code> <code>1822</code> <code>ncp</code></td><td><code>leader=32</code> (the only value; the 96-bit leader is post-NCP)</td><td><code>application/x-bbn1822-trace</code></td><td>BBN Report 1822 host-IMP messages with the original 32-bit leader, carrying the 1972 Host/Host Protocol from UCLA (host 0, IMP 1) to SRI (host 0, IMP 2): STR, RTS + ALL, data on link 42 with a RFNM after each message, then CLS both ways. At most 8,095 bits per message including the leader, so 1,002 octets of text.</td></tr>
+          <tr><td><code>thicknet</code> <code>10base5</code> <code>fat_ethernet</code></td><td><code>line=pcap|manchester</code>; <code>ethertype=0x88b5</code> (at least 0x0600; 0x8137 belongs to IPX and is refused)</td><td><code>application/vnd.tcpdump.pcap</code>, or <code>application/x-10base5-manchester</code></td><td>DIX Ethernet II frames from <code>02:00:19:99:00:01</code> to <code>02:00:19:99:00:02</code> with an 8-octet <code>MY</code> fragment header (index, count, length), 1,492 payload octets per frame, padded to the 802.3 minimum. <code>line=manchester</code> gives the bit stream on the coax: preamble, SFD, frame and FCS, Manchester coded (0 = high-to-low), 96 bit times of silence between frames, behind a 16-octet <code>10BASE5\0</code> header that records the MAU tap position.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>
+      Captures are classic libpcap files (version 2.4, little-endian, microsecond timestamps, snaplen 65535) whose link
+      type is LINKTYPE_ETHERNET with libpcap's "FCS length present" bits set: every frame includes its 4-octet CRC-32 FCS,
+      which tools display or verify. Timestamps are deterministic: the first frame is at 1983-06-23 00:00:00 UTC, around
+      the approval of IEEE 802.3, and each later frame is timed at 10 Mb/s, preamble and inter-frame gap included.
+      The sniffer listing of the curl tab reports frame 3 at +0.000140 s for that reason, not because the network was fast.
+    </p>
+<div class="docs-code" id="ex-legacynet" data-docs-tabs>
+  <div class="docs-code-panel" data-lang="curl" data-label="curl">
+    <p class="docs-code-label"><span>curl</span> <span class="docs-code-note">Executed over HTTP against the function's WebAssembly handler during document preparation; <code>tcpdump</code> 4.99 read the capture.</span></p>
+    <pre class="docs-pre" tabindex="0"><code># NetWare IPX/SPX in 802.2 SNAP frames, as a libpcap capture
+curl -s -D - -o order.pcap -X POST &quot;$MYST_BASE/cgi-bin/EsotericBridge.asmx?proto=ipx&amp;encap=snap&amp;spx=on&amp;op=encode&quot; \
+  --data-binary '{&quot;order_id&quot;:1999,&quot;customer&quot;:&quot;Acme Corp&quot;,&quot;total&quot;:42.95,&quot;priority&quot;:true}'
+TZ=UTC tcpdump -nn -tttt -r order.pcap
+
+# Sniffer-style decode by the bridge, and the original bytes back
+curl -s -X POST &quot;$MYST_BASE/cgi-bin/EsotericBridge.asmx?proto=ipx&amp;op=listing&quot; --data-binary @order.pcap
+curl -s -X POST &quot;$MYST_BASE/cgi-bin/EsotericBridge.asmx?proto=ipx&amp;op=decode&quot; --data-binary @order.pcap; echo</code></pre>
+  </div>
+  <div class="docs-code-panel" data-lang="python" data-label="Python 3">
+    <p class="docs-code-label"><span>Python 3</span> <span class="docs-code-note">Executed over HTTP against the function's WebAssembly handler during document preparation.</span></p>
+    <pre class="docs-pre" tabindex="0"><code>import os, urllib.request
+BRIDGE = os.environ[&quot;MYST_BASE&quot;] + &quot;/cgi-bin/EsotericBridge.asmx&quot;
+payload = b'{&quot;order_id&quot;:1999,&quot;customer&quot;:&quot;Acme Corp&quot;,&quot;total&quot;:42.95,&quot;priority&quot;:true}'
+
+def post(qs, body):
+    req = urllib.request.Request(f&quot;{BRIDGE}?{qs}&quot;, data=body, method=&quot;POST&quot;)
+    with urllib.request.urlopen(req) as r:
+        if r.headers.get(&quot;X-Enterprise-Fault&quot;) == &quot;TRUE_FLAG&quot;:
+            raise RuntimeError(r.headers[&quot;X-Trace-Id&quot;])
+        return r.headers, r.read()
+
+for qs in (&quot;proto=ipx&quot;, &quot;proto=ipx&amp;encap=raw_8023&quot;, &quot;proto=ipx&amp;encap=llc&amp;spx=on&quot;,
+           &quot;proto=thicknet&quot;, &quot;proto=thicknet&amp;line=manchester&amp;ethertype=0x88b6&quot;, &quot;proto=arpanet&quot;):
+    h, wire = post(f&quot;{qs}&amp;op=encode&quot;, payload)
+    _, back = post(&quot;proto=ipx&amp;op=decode&quot;, wire)        # decode recognises the container, whatever proto= says
+    print(f&quot;{h['X-Esoteric-Protocol']:52} {h['Content-Type']:34} {len(wire):5} octets  {wire[:8].hex()}  ok={back == payload}&quot;)</code></pre>
+  </div>
+  <div class="docs-code-panel" data-lang="javascript" data-label="JavaScript (Node 18+)">
+    <p class="docs-code-label"><span>JavaScript (Node 18+)</span> <span class="docs-code-note">Executed over HTTP against the function's WebAssembly handler during document preparation.</span></p>
+    <pre class="docs-pre" tabindex="0"><code>const BRIDGE = `${process.env.MYST_BASE}/cgi-bin/EsotericBridge.asmx`;
+const payload = JSON.stringify({ order_id: 1999, customer: &quot;Acme Corp&quot;, total: 42.95, priority: true });
+
+// UCLA (host 0, IMP 1) sends the order to SRI (host 0, IMP 2) over NCP, 1972 style
+const enc = await fetch(`${BRIDGE}?proto=arpanet&amp;leader=32&amp;op=encode`, { method: &quot;POST&quot;, body: payload });
+const trace = Buffer.from(await enc.arrayBuffer());
+const listing = await (await fetch(`${BRIDGE}?proto=arpanet&amp;op=listing`, { method: &quot;POST&quot;, body: trace })).text();
+console.log(listing.split(&quot;\n&quot;).filter((l) =&gt; /^\d{6} |NCP /.test(l)).join(&quot;\n&quot;));</code></pre>
+  </div>
+</div>
+<figure class="docs-figure"><figcaption>Figure 11-5. The curl tab, verbatim (transport headers elided): response headers, <code>tcpdump -r</code>, the bridge's own listing and the decoded octets. <code>tcpdump</code> labels SNAP frames, like Ethernet II frames, <code>NOV-ETHII</code>, since both end in EtherType 0x8137; raw 802.3 and LLC frames are unlabelled.</figcaption><pre class="docs-pre docs-pre-out" tabindex="0"><code>HTTP/1.1 200 OK (ESOTERIC)
+content-type: application/vnd.tcpdump.pcap
+date: Wednesday, 02-Dec-26 17:53:45 GMT
+expires: Thu, 01 Jan 1970 00:00:00 GMT
+server: EnterpriseServiceBus/1.0.0.0.0.1-FINAL-FINAL2 (OS/390)
+warning: 299 api-mystifier &quot;This API revision has been deprecated since 2003&quot;
+x-content-md4: F892A0C99E70D582D93766CC2633C125
+x-enterprise-warnings: W-450
+x-esoteric-operation: ENCODE
+x-esoteric-protocol: LEGACY-NET-IPX;ENCAP=SNAP;SPX=ON
+x-powered-by: COBOL-CGI/0.94b; Axis/1.1beta
+
+reading from file order.pcap, link-type EN10MB (Ethernet)
+1983-06-23 00:00:00.000000 (NOV-ETHII) IPX 00000019.02:00:19:99:00:01.4019 &gt; 00000019.02:00:19:99:00:02.4099: ipx-#4099 12
+1983-06-23 00:00:00.000070 (NOV-ETHII) IPX 00000019.02:00:19:99:00:02.4099 &gt; 00000019.02:00:19:99:00:01.4019: ipx-#4019 12
+1983-06-23 00:00:00.000140 (NOV-ETHII) IPX 00000019.02:00:19:99:00:01.4019 &gt; 00000019.02:00:19:99:00:02.4099: ipx-#4099 82
+1983-06-23 00:00:00.000267 (NOV-ETHII) IPX 00000019.02:00:19:99:00:02.4099 &gt; 00000019.02:00:19:99:00:01.4019: ipx-#4019 12
+1983-06-23 00:00:00.000337 (NOV-ETHII) IPX 00000019.02:00:19:99:00:01.4019 &gt; 00000019.02:00:19:99:00:02.4099: ipx-#4099 12
+1983-06-23 00:00:00.000408 (NOV-ETHII) IPX 00000019.02:00:19:99:00:02.4099 &gt; 00000019.02:00:19:99:00:01.4019: ipx-#4019 12
+libpcap 2.4 little-endian µs snaplen 65535 linktype 1 (ETHERNET), FCS 4 octets — 6 frame(s)
+#1     +0.000000  68 octets
+       02:00:19:99:00:01 &gt; 02:00:19:99:00:02  802.3 length 50  FCS 0x473001d5 ok
+       LLC dsap 0xaa ssap 0xaa ctrl 0x03  SNAP oui 00-00-00 type 0x8137  [ETHERNET_SNAP]
+       IPX csum 0xffff len 42 tc 0 type 5 (SPX)  00000019:020019990001:4019 &gt; 00000019:020019990002:4099
+       SPX cc 0xc0 [SYS ACK] ds 0x00 conn 0x1983 &gt; 0xffff seq 0 ack 0 alloc 0  data 0 octets: 
+#2     +0.000070  68 octets
+       02:00:19:99:00:02 &gt; 02:00:19:99:00:01  802.3 length 50  FCS 0x6c7ae370 ok
+       LLC dsap 0xaa ssap 0xaa ctrl 0x03  SNAP oui 00-00-00 type 0x8137  [ETHERNET_SNAP]
+       IPX csum 0xffff len 42 tc 0 type 5 (SPX)  00000019:020019990002:4099 &gt; 00000019:020019990001:4019
+       SPX cc 0x80 [SYS] ds 0x00 conn 0x1990 &gt; 0x1983 seq 0 ack 0 alloc 1  data 0 octets: 
+#3     +0.000140  138 octets
+       02:00:19:99:00:01 &gt; 02:00:19:99:00:02  802.3 length 120  FCS 0x348b10c7 ok
+       LLC dsap 0xaa ssap 0xaa ctrl 0x03  SNAP oui 00-00-00 type 0x8137  [ETHERNET_SNAP]
+       IPX csum 0xffff len 112 tc 0 type 5 (SPX)  00000019:020019990001:4019 &gt; 00000019:020019990002:4099
+       SPX cc 0x50 [ACK EOM] ds 0x00 conn 0x1983 &gt; 0x1990 seq 0 ack 0 alloc 0  data 70 octets: 7b226f726465725f6964223a31393939…
+#4     +0.000267  68 octets
+       02:00:19:99:00:02 &gt; 02:00:19:99:00:01  802.3 length 50  FCS 0x6db88947 ok
+       LLC dsap 0xaa ssap 0xaa ctrl 0x03  SNAP oui 00-00-00 type 0x8137  [ETHERNET_SNAP]
+       IPX csum 0xffff len 42 tc 0 type 5 (SPX)  00000019:020019990002:4099 &gt; 00000019:020019990001:4019
+       SPX cc 0x80 [SYS] ds 0x00 conn 0x1990 &gt; 0x1983 seq 0 ack 1 alloc 1  data 0 octets: 
+#5     +0.000337  68 octets
+       02:00:19:99:00:01 &gt; 02:00:19:99:00:02  802.3 length 50  FCS 0xf9631b05 ok
+       LLC dsap 0xaa ssap 0xaa ctrl 0x03  SNAP oui 00-00-00 type 0x8137  [ETHERNET_SNAP]
+       IPX csum 0xffff len 42 tc 0 type 5 (SPX)  00000019:020019990001:4019 &gt; 00000019:020019990002:4099
+       SPX cc 0x40 [ACK] ds 0xfe (end-of-connection) conn 0x1983 &gt; 0x1990 seq 1 ack 0 alloc 0  data 0 octets: 
+#6     +0.000408  68 octets
+       02:00:19:99:00:02 &gt; 02:00:19:99:00:01  802.3 length 50  FCS 0x8c0b9aee ok
+       LLC dsap 0xaa ssap 0xaa ctrl 0x03  SNAP oui 00-00-00 type 0x8137  [ETHERNET_SNAP]
+       IPX csum 0xffff len 42 tc 0 type 5 (SPX)  00000019:020019990002:4099 &gt; 00000019:020019990001:4019
+       SPX cc 0x00 [] ds 0xff (end-of-connection ack) conn 0x1990 &gt; 0x1983 seq 0 ack 2 alloc 2  data 0 octets: 
+{&quot;order_id&quot;:1999,&quot;customer&quot;:&quot;Acme Corp&quot;,&quot;total&quot;:42.95,&quot;priority&quot;:true}</code></pre></figure>
+<figure class="docs-figure"><figcaption>Figure 11-6. Output of the Python tab: six framings, the first eight octets of each container, and a round trip through <code>proto=ipx&amp;op=decode</code></figcaption><pre class="docs-pre docs-pre-out" tabindex="0"><code>LEGACY-NET-IPX;ENCAP=ETHERNET_II;SPX=OFF             application/vnd.tcpdump.pcap         166 octets  d4c3b2a102000400  ok=True
+LEGACY-NET-IPX;ENCAP=RAW_8023;SPX=OFF                application/vnd.tcpdump.pcap         166 octets  d4c3b2a102000400  ok=True
+LEGACY-NET-IPX;ENCAP=LLC;SPX=ON                      application/vnd.tcpdump.pcap         573 octets  d4c3b2a102000400  ok=True
+LEGACY-NET-THICKNET;LINE=PCAP;ETHERTYPE=0X88B5       application/vnd.tcpdump.pcap         136 octets  d4c3b2a102000400  ok=True
+LEGACY-NET-THICKNET;LINE=MANCHESTER;ETHERTYPE=0X88B6 application/x-10base5-manchester     248 octets  3130424153453500  ok=True
+LEGACY-NET-ARPANET;LEADER=32                         application/x-bbn1822-trace          224 octets  42424e2d31383232  ok=True</code></pre></figure>
+<figure class="docs-figure"><figcaption>Figure 11-7. Output of the JavaScript tab: the message lines and NCP commands of the ARPANET listing (all numbers octal)</figcaption><pre class="docs-pre docs-pre-out" tabindex="0"><code>000001 H&gt;I  BITS 000230
+       NCP  STR  SEND 00000001001  RECV 00000002000  SIZE 010
+000002 I&gt;H  BITS 000040
+000003 I&gt;H  BITS 000340
+       NCP  RTS  RECV 00000002000  SEND 00000001001  LINK 052
+       NCP  ALL  LINK 052  MSGS 000001  BITS 00000001060
+000004 H&gt;I  BITS 001170
+000005 I&gt;H  BITS 000040
+000006 H&gt;I  BITS 000220
+       NCP  CLS  MINE 00000001001  YOURS 00000002000
+000007 I&gt;H  BITS 000040
+000010 I&gt;H  BITS 000240
+       NCP  CLS  MINE 00000002000  YOURS 00000001001</code></pre></figure>
+<p class="docs-fault-sample">Decoding the literal string <code>HELLO WORLD</code> with any of these protos yields an opaque fault whose Trace Oracle record reads <a class="docs-xref docs-errref" href="#err-E-4519">E-4519</a>: <q>unrecognised legacy-network container (first bytes 48454c4c4f20574f): expected a pcap magic (a1b2c3d4 / a1b23c4d, either byte order), "10BASE5\0" or "BBN-1822"</q>. Encoding with <code>proto=thicknet&amp;ethertype=0x8137</code> reads <q>ethertype 0x8137 belongs to IPX; use proto=ipx instead</q>.</p>
+  </section>
+  <section class="docs-section" id="bridge-xmpp" data-docs-level="2">
+    <h3>XMPP (Jabber) Exchange Transcripts</h3>
+    <p>
+      The payload rendered as a complete, well-formed XMPP exchange between the gateway client and the enterprise
+      service bus, from the first stream header to the last closing tag, and decoded back from such a transcript.
+      Instant messaging was selected as an integration transport by a steering committee that had recently discovered
+      presence. The protocol work follows RFC 6120 (XMPP Core), XEP-0114, XEP-0124/XEP-0206 (BOSH) and the payload XEPs
+      named in Table 11-4 (<code>src/xmpp.rs</code>; <a class="docs-xref docs-errref" href="#err-E-4520">E-4520</a>).
+    </p>
+    <dl class="docs-deflist">
+      <dt>Request</dt>
+      <dd><code>POST /cgi-bin/EsotericBridge.asmx?proto=xmpp&amp;flavor=&lt;flavor&gt;&amp;transport=&lt;transport&gt;&amp;op=encode|decode</code>. <code>proto</code> alias: <code>jabber</code>. <code>flavor</code> defaults to <code>soap</code>, <code>transport</code> to <code>tcp</code>. There is no <code>op=listing</code>; the transcript is already a listing.</dd>
+      <dt>Encode</dt>
+      <dd>Body: a JSON document (empty: the sample order), at most 1 MiB and 32 levels deep. Response: the transcript, <code>Content-Type: text/plain; charset=utf-8; xmpp-flavor=&lt;flavor&gt;; xmpp-transport=&lt;transport&gt;</code>, <code>X-Esoteric-Protocol: XMPP-&lt;FLAVOR&gt;-&lt;TRANSPORT&gt;</code>.</dd>
+      <dt>Decode</dt>
+      <dd>Body: a transcript exactly as received, at most 16 MiB. Flavor and transport are recognised from the transcript; the query options are not needed. The decoder enforces the RFC 6120 §11.1 restrictions (no comments, processing instructions, DTDs or entity references beyond the predefined five), BOSH <code>rid</code> order and <code>sid</code> continuity, IBB <code>seq</code> order and base64, the XEP-0114 handshake and the SOAP digest. Response: <code>application/json; charset=utf-8</code>.</dd>
+    </dl>
+    <div class="docs-table-wrap" tabindex="0" role="region" aria-label="XMPP flavors and transports">
+      <table class="docs-table">
+        <caption>Table 11-4. XMPP flavors (<code>flavor</code>) and transports (<code>transport</code>)</caption>
+        <thead><tr><th scope="col">Value</th><th scope="col">Specification</th><th scope="col">What the transcript contains</th></tr></thead>
+        <tbody>
+          <tr><td><code>flavor=soap</code></td><td>XEP-0072, XEP-0335</td><td>An <code>iq type='set'</code> carrying a SOAP 1.2 envelope whose <code>m:SubmitPayload</code> wraps the JSON in a <code>&lt;json xmlns='urn:xmpp:json:0'&gt;</code> container. The result carries <code>m:status</code> <code>ACCEPTED</code> and <code>m:digest</code>, the SHA-1 of the JSON text, which decode verifies.</td></tr>
+          <tr><td><code>flavor=jabber-rpc</code></td><td>XEP-0009</td><td>XML-RPC <code>methodCall</code> <code>mystifier.submitPayload</code> with the payload mapped to <code>struct</code>, <code>array</code>, <code>int</code>, <code>double</code>, <code>boolean</code>, <code>string</code> or <code>base64</code>, and <code>&lt;nil/&gt;</code> for null.</td></tr>
+          <tr><td><code>flavor=ibb</code></td><td>XEP-0047</td><td><code>open</code> (block-size 4096), <code>data</code> iqs with base64 chunks and <code>seq</code> from 0, <code>close</code>; each acknowledged.</td></tr>
+          <tr><td><code>flavor=pubsub</code></td><td>XEP-0060</td><td>A publish to node <code>urn:enterprise:mystifier:v1999</code>, its result, and the <code>pubsub#event</code> notification to the subscriber.</td></tr>
+          <tr><td><code>flavor=forms</code></td><td>XEP-0050, XEP-0004</td><td>An ad-hoc command: execute, an empty form, a <code>submit</code> with one field per leaf (dotted <code>var</code> paths), <code>completed</code>. Lossy: numbers return as strings and null as <code>""</code>.</td></tr>
+          <tr><td><code>transport=tcp</code></td><td>RFC 6120 §9</td><td>Client-to-server streams in the RFC's <code>C:</code>/<code>S:</code> notation: STARTTLS, restart, SASL PLAIN, restart, resource binding <code>gateway</code>, the flavor's stanzas, close. TLS-protected streams are shown in clear, as in the RFC.</td></tr>
+          <tr><td><code>transport=bosh</code></td><td>XEP-0124, XEP-0206</td><td>HTTP/1.1 <code>POST /http-bind</code> requests and responses with exact <code>Content-Length</code>, <code>rid</code> incremented by one per request, <code>xmpp:restart</code>, and a final <code>type='terminate'</code>.</td></tr>
+          <tr><td><code>transport=component</code></td><td>XEP-0114</td><td>A <code>jabber:component:accept</code> stream for <code>gateway.enterprise.example</code>, the SHA-1 <code>&lt;handshake/&gt;</code>, then the flavor's stanzas with explicit <code>from</code> and <code>to</code>.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>
+      All parties live in <code>example</code> domains: the server is <code>enterprise.example</code>, the client is the
+      account <code>mystifier</code> on that server with resource <code>gateway</code>, and the service bus <code>esb.enterprise.example</code>. The SASL and component
+      secret is <code>NOT-A-REAL-SECRET-1999</code>, which the transcript transmits in base64, as SASL PLAIN does. Stream
+      ids, <code>rid</code>, <code>sid</code> and iq ids are derived from the SHA-1 of the payload rather than chosen at random, so
+      identical payloads produce identical transcripts; XEP-0124 §14.1 asks for randomness; the Change Advisory Board asked for reproducibility, and outranks it.
+      A float with an integral value (<code>1.0</code>) returns as an integer from <code>soap</code>, <code>ibb</code> and <code>pubsub</code>; <code>jabber-rpc</code> keeps its <code>.0</code>.
+    </p>
+<div class="docs-code" id="ex-xmpp" data-docs-tabs>
+  <div class="docs-code-panel" data-lang="curl" data-label="curl">
+    <p class="docs-code-label"><span>curl</span> <span class="docs-code-note">Executed over HTTP against the function's WebAssembly handler during document preparation.</span></p>
+    <pre class="docs-pre" tabindex="0"><code># SOAP over XMPP (XEP-0072) on a client-to-server stream: STARTTLS, SASL PLAIN, bind, iq
+curl -s -D - -o order.xmpp -X POST &quot;$MYST_BASE/cgi-bin/EsotericBridge.asmx?proto=xmpp&amp;flavor=soap&amp;transport=tcp&amp;op=encode&quot; \
+  --data-binary '{&quot;order_id&quot;:1999,&quot;customer&quot;:&quot;Acme Corp&quot;,&quot;total&quot;:42.95,&quot;priority&quot;:true}'
+grep -c '' order.xmpp                            # lines in the RFC 6120 section 9 style transcript
+
+# Decode the transcript; flavor and transport are recognised from the transcript itself
+curl -s -X POST &quot;$MYST_BASE/cgi-bin/EsotericBridge.asmx?proto=xmpp&amp;op=decode&quot; --data-binary @order.xmpp; echo</code></pre>
+  </div>
+  <div class="docs-code-panel" data-lang="python" data-label="Python 3">
+    <p class="docs-code-label"><span>Python 3</span> <span class="docs-code-note">Executed over HTTP against the function's WebAssembly handler during document preparation.</span></p>
+    <pre class="docs-pre" tabindex="0"><code>import json, os, urllib.request
+BRIDGE = os.environ[&quot;MYST_BASE&quot;] + &quot;/cgi-bin/EsotericBridge.asmx&quot;
+order = {&quot;order_id&quot;: 1999, &quot;customer&quot;: &quot;Acme Corp&quot;, &quot;total&quot;: 42.95, &quot;priority&quot;: True}
+
+def post(qs, body):
+    req = urllib.request.Request(f&quot;{BRIDGE}?{qs}&quot;, data=body, method=&quot;POST&quot;)
+    with urllib.request.urlopen(req) as r:
+        if r.headers.get(&quot;X-Enterprise-Fault&quot;) == &quot;TRUE_FLAG&quot;:
+            raise RuntimeError(r.headers[&quot;X-Trace-Id&quot;])
+        return r.read()
+
+for flavor in (&quot;soap&quot;, &quot;jabber-rpc&quot;, &quot;ibb&quot;, &quot;pubsub&quot;, &quot;forms&quot;):
+    row = []
+    for transport in (&quot;tcp&quot;, &quot;bosh&quot;, &quot;component&quot;):
+        transcript = post(f&quot;proto=xmpp&amp;flavor={flavor}&amp;transport={transport}&amp;op=encode&quot;, json.dumps(order).encode())
+        back = json.loads(post(&quot;proto=xmpp&amp;op=decode&quot;, transcript))
+        row.append(f&quot;{transport}={len(transcript)} {'ok' if back == order else 'LOSSY'}&quot;)
+    print(f&quot;{flavor:11}&quot;, &quot;  &quot;.join(row))
+print(json.loads(post(&quot;proto=xmpp&amp;op=decode&quot;, post(&quot;proto=xmpp&amp;flavor=forms&amp;op=encode&quot;, json.dumps(order).encode()))))</code></pre>
+  </div>
+  <div class="docs-code-panel" data-lang="javascript" data-label="JavaScript (Node 18+)">
+    <p class="docs-code-label"><span>JavaScript (Node 18+)</span> <span class="docs-code-note">Executed over HTTP against the function's WebAssembly handler during document preparation.</span></p>
+    <pre class="docs-pre" tabindex="0"><code>const BRIDGE = `${process.env.MYST_BASE}/cgi-bin/EsotericBridge.asmx`;
+const order = JSON.stringify({ order_id: 1999, customer: &quot;Acme Corp&quot;, total: 42.95, priority: true });
+
+// In-Band Bytestreams (XEP-0047) over BOSH (XEP-0124/0206): one HTTP request per stanza
+const res = await fetch(`${BRIDGE}?proto=xmpp&amp;flavor=ibb&amp;transport=bosh&amp;op=encode`, { method: &quot;POST&quot;, body: order });
+const transcript = await res.text();
+console.log(res.headers.get(&quot;content-type&quot;));
+console.log(&quot;HTTP requests:&quot;, transcript.match(/^POST \/http-bind HTTP\/1\.1$/gm).length,
+            &quot; rids:&quot;, transcript.match(/rid='\d+'/g).map((r) =&gt; r.slice(5, -1)).join(&quot; &quot;));
+const chunk = transcript.match(/&lt;data [^&gt;]*seq='0'[^&gt;]*&gt;([^&lt;]*)&lt;\/data&gt;/)[1];
+console.log(&quot;IBB seq 0:&quot;, Buffer.from(chunk, &quot;base64&quot;).toString(&quot;utf8&quot;));</code></pre>
+  </div>
+</div>
+<figure class="docs-figure"><figcaption>Figure 11-8. The curl tab, verbatim (transport headers elided)</figcaption><pre class="docs-pre docs-pre-out" tabindex="0"><code>HTTP/1.1 200 OK (ESOTERIC)
+content-type: text/plain; charset=utf-8; xmpp-flavor=soap; xmpp-transport=tcp
+date: Wednesday, 02-Dec-26 17:53:45 GMT
+expires: Thu, 01 Jan 1970 00:00:00 GMT
+server: EnterpriseServiceBus/1.0.0.0.0.1-FINAL-FINAL2 (OS/390)
+warning: 299 api-mystifier &quot;This API revision has been deprecated since 2003&quot;
+x-content-md4: FFD20AA9CBE1A495813A85FDFB411CE5
+x-enterprise-warnings: W-450
+x-esoteric-operation: ENCODE
+x-esoteric-protocol: XMPP-SOAP-TCP
+x-powered-by: COBOL-CGI/0.94b; Axis/1.1beta
+
+83
+{&quot;order_id&quot;:1999,&quot;customer&quot;:&quot;Acme Corp&quot;,&quot;total&quot;:42.95,&quot;priority&quot;:true}</code></pre></figure>
+<figure class="docs-figure"><figcaption>Figure 11-9. <code>order.xmpp</code> from the curl tab, lines 55 to 83 of 83: the SOAP exchange and the stream closes. Lines 1 to 54 negotiate TLS, authenticate and bind.</figcaption><pre class="docs-pre docs-pre-out" tabindex="0"><code>C: &lt;iq id='soap-28d17bdd' to='esb.enterprise.example' type='set'&gt;
+     &lt;env:Envelope xmlns:env='http://www.w3.org/2003/05/soap-envelope'&gt;
+       &lt;env:Header&gt;
+         &lt;m:transaction xmlns:m='urn:enterprise:mystifier:v1999' env:role='http://www.w3.org/2003/05/soap-envelope/role/next' env:mustUnderstand='true'&gt;
+           &lt;m:reference&gt;uuid:0a6fa7b6-0139-56db-8ab6-922d31074535&lt;/m:reference&gt;
+         &lt;/m:transaction&gt;
+       &lt;/env:Header&gt;
+       &lt;env:Body&gt;
+         &lt;m:SubmitPayload xmlns:m='urn:enterprise:mystifier:v1999'&gt;
+           &lt;json xmlns='urn:xmpp:json:0'&gt;{&quot;order_id&quot;:1999,&quot;customer&quot;:&quot;Acme Corp&quot;,&quot;total&quot;:42.95,&quot;priority&quot;:true}&lt;/json&gt;
+         &lt;/m:SubmitPayload&gt;
+       &lt;/env:Body&gt;
+     &lt;/env:Envelope&gt;
+   &lt;/iq&gt;
+
+S: &lt;iq from='esb.enterprise.example' id='soap-28d17bdd' to='mystifier&#64;enterprise.example/gateway' type='result'&gt;
+     &lt;env:Envelope xmlns:env='http://www.w3.org/2003/05/soap-envelope'&gt;
+       &lt;env:Body&gt;
+         &lt;m:SubmitPayloadResponse xmlns:m='urn:enterprise:mystifier:v1999'&gt;
+           &lt;m:status&gt;ACCEPTED&lt;/m:status&gt;
+           &lt;m:digest algorithm='sha1'&gt;e1ae60e4187872613408f0ae4278cbf74dcd6d54&lt;/m:digest&gt;
+         &lt;/m:SubmitPayloadResponse&gt;
+       &lt;/env:Body&gt;
+     &lt;/env:Envelope&gt;
+   &lt;/iq&gt;
+
+C: &lt;/stream:stream&gt;
+
+S: &lt;/stream:stream&gt;</code></pre></figure>
+<figure class="docs-figure"><figcaption>Figure 11-10. Output of the Python tab: transcript sizes in octets for every flavor and transport, and what <code>flavor=forms</code> returns</figcaption><pre class="docs-pre docs-pre-out" tabindex="0"><code>soap        tcp=3580 ok  bosh=4981 ok  component=1733 ok
+jabber-rpc  tcp=3898 ok  bosh=5272 ok  component=2051 ok
+ibb         tcp=3326 ok  bosh=5601 ok  component=1599 ok
+pubsub      tcp=3548 ok  bosh=4969 ok  component=1709 ok
+forms       tcp=4489 LOSSY  bosh=6302 LOSSY  component=2702 LOSSY
+{'order_id': '1999', 'customer': 'Acme Corp', 'total': '42.95', 'priority': True}</code></pre></figure>
+<figure class="docs-figure"><figcaption>Figure 11-11. Output of the JavaScript tab</figcaption><pre class="docs-pre docs-pre-out" tabindex="0"><code>text/plain; charset=utf-8; xmpp-flavor=ibb; xmpp-transport=bosh
+HTTP requests: 8  rids: 1845784800 1845784801 1845784802 1845784803 1845784804 1845784805 1845784806 1845784807
+IBB seq 0: {&quot;order_id&quot;:1999,&quot;customer&quot;:&quot;Acme Corp&quot;,&quot;total&quot;:42.95,&quot;priority&quot;:true}</code></pre></figure>
+<p class="docs-fault-sample">Decoding the literal string <code>HELLO WORLD</code> with this proto yields an opaque fault whose Trace Oracle record reads <a class="docs-xref docs-errref" href="#err-E-4520">E-4520</a>: <q>unknown XMPP transport: expected 'C: ' entries or a BOSH HTTP request</q>. A transcript in which the service bus answers <code>REJECTED</code> reads <q>SOAP response status is not ACCEPTED</q>; one with a tampered digest, <q>SOAP response digest does not match the payload</q>.</p>
+  </section>
 </section>
 
 
@@ -3347,6 +3823,9 @@ cargo run --release --bin api-mystifier -- \
 <tr id="err-E-4515" data-docs-err data-sev="ERROR"><th scope="row"><code>E-4515</code></th><td><code class="docs-subsys">PCM-AFSK-ULAW</code></td><td>Bell 202 AFSK G.711 mu-law PCM Carrier, Framing Or Payload Size Violation</td><td>The WAV was not 8000 Hz mono G.711 mu-law, the carrier was too quiet, a start or stop bit was lost, the payload exceeded 4096 bytes, or an unknown noise-reduction mode was requested.<br /><span class="docs-remedy"><strong>Dubious remediation:</strong> Send RIFF/WAVE, format tag 7 (mu-law), mono, 8000 Hz, 1200 baud mark 1200 Hz / space 2200 Hz, 8N1 framing, &lt;= 4096 payload bytes. Optional nr=dolby-b adds an unofficial Dolby-B-style emulation chunk 'nrsy'.</span></td></tr>
 <tr id="err-E-4516" data-docs-err data-sev="ERROR"><th scope="row"><code>E-4516</code></th><td><code class="docs-subsys">AC3-SYNCFRAME</code></td><td>AC-3-Style Sync Frame Syncword 0x0B77, CRC1/CRC2 Or Sequence Violation</td><td>An AC-3-style frame lost its 0x0B77 syncword, failed CRC1 or CRC2, skipped or reordered a sequence number, or the stream ended without a final frame.<br /><span class="docs-remedy"><strong>Dubious remediation:</strong> Send 128-byte frames: 0x0B77, CRC1 (poly 0x8005) over bytes 4..79, fscod/bsid 00 40, uint16 sequence, length &lt;= 115, flags, payload, CRC2 over bytes 80..125. Not real AC-3 audio and not licensed.</span></td></tr>
 <tr id="err-E-4517" data-docs-err data-sev="ERROR"><th scope="row"><code>E-4517</code></th><td><code class="docs-subsys">PAINFUL-STACK</code></td><td>Painful Wire Stack (LZW, Reed-Solomon, AC-3 Frames, AFSK mu-law WAV) Collapse</td><td>One layer of the painful stack (AFSK, AC-3 framing, Reed-Solomon or LZW) failed to decode; the error was diligently propagated through all four.<br /><span class="docs-remedy"><strong>Dubious remediation:</strong> Decode the stack in reverse order: demodulate the WAV, unframe AC-3 syncframes, correct Reed-Solomon codewords, then uncompress LZW.</span></td></tr>
+<tr id="err-E-4518" data-docs-err data-sev="ERROR"><th scope="row"><code>E-4518</code></th><td><code class="docs-subsys">MACHINE-WORDS</code></td><td>Vintage Machine Word, Byte Order Or Character Set Violation</td><td>The payload did not fit the selected machine: an integer overflowed its word (a PDP-8 word holds 12 bits), a character is missing from the machine's character set (SIXBIT, Radix-50, FIO-DEC, Fieldata and CDC display code have no lower case), a float has no representation in the machine's format (VAX reserved operand), or the tape label, field directory or byte order of a record is inconsistent.<br /><span class="docs-remedy"><strong>Dubious remediation:</strong> Pick arch= pdp1, pdp8, pdp10, pdp11, vax, ibm360, cdc6600, univac1108, x86 or m68k; order= big, little, pdp (NUXI) or mystery for octet-addressed machines only; and keep values within the machine's word size.</span></td></tr>
+<tr id="err-E-4519" data-docs-err data-sev="ERROR"><th scope="row"><code>E-4519</code></th><td><code class="docs-subsys">LEGACY-NETWORK</code></td><td>IPX/SPX, ARPANET 1822/NCP Or 10BASE5 Thicknet Framing Violation</td><td>A legacy network capture failed validation: a bad Ethernet FCS, a truncated frame, a pcap header with the wrong magic or link type, an IPX length that disagrees with its 802.3 length, an SPX sequence gap, an 1822 message longer than 8095 bits, an NCP exchange out of order, or a Manchester code violation on the coax.<br /><span class="docs-remedy"><strong>Dubious remediation:</strong> Use proto= ipx (encap= ethernet_ii, raw_8023, llc or snap; spx= on or off), arpanet (leader=32) or thicknet (line= pcap or manchester), and send captures back unmodified; vampire taps must be at least 2.5 m apart.</span></td></tr>
+<tr id="err-E-4520" data-docs-err data-sev="ERROR"><th scope="row"><code>E-4520</code></th><td><code class="docs-subsys">XMPP</code></td><td>XMPP Stream, Stanza, BOSH Or XEP Profile Violation</td><td>The XMPP transcript was not well-formed, contained a prohibited DOCTYPE or entity, broke BOSH rid ordering or sid continuity, skipped an In-Band Bytestream seq number, carried invalid base64, failed the XEP-0114 handshake or SOAP digest, or used an unknown flavor or transport.<br /><span class="docs-remedy"><strong>Dubious remediation:</strong> Use proto=xmpp with flavor= soap, jabber-rpc, ibb, pubsub or forms and transport= tcp, bosh or component, and return transcripts exactly as received.</span></td></tr>
 <tr id="err-E-4601" data-docs-err data-sev="ERROR"><th scope="row"><code>E-4601</code></th><td><code class="docs-subsys">PERL-PECL</code></td><td>Perl Middleware Script Structure Or Syntax Violation</td><td>The Perl middleware omitted the shebang, use strict, statement terminators or the closing 1;, or used syntax outside the CAB-approved Perl 5.005 subset.<br /><span class="docs-remedy"><strong>Dubious remediation:</strong> Start with #!/usr/bin/perl, declare use strict;, keep one statement per line ending in ';', and end the script with 1;.</span></td></tr>
 <tr id="err-E-4602" data-docs-err data-sev="ERROR"><th scope="row"><code>E-4602</code></th><td><code class="docs-subsys">PERL-PECL</code></td><td>Global Symbol Requires Explicit Package Name (use strict vars)</td><td>A scalar was used before being declared with my under use strict vars.<br /><span class="docs-remedy"><strong>Dubious remediation:</strong> Declare every scalar with my $name = ...; before using it.</span></td></tr>
 <tr id="err-E-4603" data-docs-err data-sev="ERROR"><th scope="row"><code>E-4603</code></th><td><code class="docs-subsys">PERL-PECL</code></td><td>PCRE Backtracking Disabled By Change Advisory Board</td><td>The script attempted a regular expression with metacharacters; PCRE backtracking requires CAB ticket PCRE-1999.<br /><span class="docs-remedy"><strong>Dubious remediation:</strong> Use literal s/old/new/ and tr/a-z/A-Z/ only; regex metacharacters and escapes require CAB ticket PCRE-1999.</span></td></tr>
@@ -3648,9 +4127,12 @@ french-republican                  1999-12-31                 2000-01-01  OK</co
           <tr><td><code>cruelty</code></td><td><code>none</code>, <code>default</code>, <code>max</code></td><td colspan="3">(the preset itself)</td><td><a class="docs-xref docs-errref" href="#err-E-4501">E-4501</a></td></tr>
           <tr><td><code>middleware</code></td><td><code>none</code>, <code>perl</code>, <code>vbscript</code>, <code>abap</code>, <code>cfml</code>: the runtime's sample policy (or <code>X-Legacy-Middleware-Script</code>) is run on the incoming request, may reject it, rewrite its path or add response headers</td><td><code>none</code></td><td><code>abap</code></td><td><code>cfml</code></td><td><a class="docs-xref docs-errref" href="#err-E-4708">E-4708</a></td></tr>
           <tr><td><code>dates</code></td><td><code>none</code> or a <code>format</code> of Table 15-2, applied to the response JSON</td><td><code>none</code></td><td><code>yymmdd</code></td><td><code>comp3</code></td><td><a class="docs-xref docs-errref" href="#err-E-4512">E-4512</a></td></tr>
-          <tr><td><code>proto</code></td><td><code>none</code> or an EsotericBridge protocol of Table 11-1, replacing SOAP + JSN-99</td><td><code>none</code></td><td><code>none</code></td><td><code>mumps</code></td><td><a class="docs-xref docs-errref" href="#err-E-4501">E-4501</a></td></tr>
-          <tr><td><code>wire</code></td><td><code>none</code> or a comma-separated chain of codecs of Table 15-1, applied left to right</td><td><code>none</code></td><td><code>reed-solomon</code></td><td><code>lzw,reed-solomon,ac3</code></td><td><a class="docs-xref docs-errref" href="#err-E-4501">E-4501</a></td></tr>
+          <tr><td><code>proto</code></td><td><code>none</code> or an EsotericBridge protocol of Table 11-1, including <code>xmpp</code> and <code>machine</code>, replacing SOAP + JSN-99</td><td><code>none</code></td><td><code>none</code></td><td><code>mumps</code></td><td><a class="docs-xref docs-errref" href="#err-E-4501">E-4501</a></td></tr>
+          <tr><td><code>wire</code></td><td><code>none</code> or a comma-separated chain of codecs of Table 15-1 and legacy networks of Table 11-3 (<code>ipx</code>, <code>arpanet</code>, <code>thicknet</code>), applied left to right</td><td><code>none</code></td><td><code>reed-solomon</code></td><td><code>lzw,reed-solomon,ac3</code></td><td><a class="docs-xref docs-errref" href="#err-E-4501">E-4501</a></td></tr>
           <tr><td><code>nr</code></td><td><code>none</code>, <code>dolby-b</code>: noise reduction for <code>pcm</code> and <code>painful-stack</code> stages (<code>wire=dolby</code> always uses it)</td><td><code>none</code></td><td><code>none</code></td><td><code>dolby-b</code></td><td><a class="docs-xref docs-errref" href="#err-E-4515">E-4515</a></td></tr>
+          <tr><td><code>flavor</code>, <code>transport</code></td><td>Options of <code>proto=xmpp</code> (Table 11-4)</td><td colspan="3">(not set by presets; the protocol's default applies)</td><td><a class="docs-xref docs-errref" href="#err-E-4520">E-4520</a></td></tr>
+          <tr><td><code>arch</code>, <code>order</code>, <code>float</code>, <code>charset</code></td><td>Options of <code>proto=machine</code> (Table 11-2); <code>arch</code> defaults to <code>vax</code></td><td colspan="3">(not set by presets; the protocol's default applies)</td><td><a class="docs-xref docs-errref" href="#err-E-4518">E-4518</a></td></tr>
+          <tr><td><code>encap</code>, <code>spx</code>, <code>line</code>, <code>ethertype</code>, <code>leader</code></td><td>Options of the <code>ipx</code>, <code>thicknet</code> and <code>arpanet</code> wire stages (Table 11-3)</td><td colspan="3">(not set by presets; the protocol's default applies)</td><td><a class="docs-xref docs-errref" href="#err-E-4519">E-4519</a></td></tr>
         </tbody>
       </table>
     </div>
@@ -3751,6 +4233,74 @@ warning: 299 api-mystifier &quot;This API revision has been deprecated since 200
 cruelty=default                      2880 octets  middleware=abap -&gt; dates=yymmdd -&gt; soap+jsn99 -&gt; wire=reed-solomon
 cruelty=max                           512 octets  middleware=cfml -&gt; dates=comp3 -&gt; proto=mumps -&gt; wire=lzw -&gt; wire=reed-solomon -&gt; wire=ac3
 cruelty=none&amp;dates=roman&amp;wire=rs     2890 octets  dates=roman -&gt; soap+jsn99 -&gt; wire=rs</code></pre></figure>
+    <p>
+      Since revision 9 the <code>proto</code> stage also accepts <code>xmpp</code> (<a class="docs-xref" href="#bridge-xmpp">XMPP</a>) and
+      <code>machine</code> (<a class="docs-xref" href="#bridge-machine">Vintage Machine Words</a>), and the <code>wire</code> chain also accepts the
+      legacy networks <code>ipx</code>, <code>arpanet</code> and <code>thicknet</code> (<a class="docs-xref" href="#bridge-legacynet">Legacy Networks</a>),
+      in any position and any combination. Their options are taken from the same query string, under the names the
+      EsotericBridge uses (the option rows of Table 15-3); one value of each applies to every stage that reads it.
+      All of these option parameters are consumed by the pipeline and are never forwarded upstream, whether or not a
+      stage that reads them was requested. A bad option value is an opaque fault with the protocol's code. Encoded
+      responses are decoded with the EsotericBridge in reverse, as before: one <code>op=decode</code> per stage named in
+      <code>X-Cruelty-Pipeline</code>.
+    </p>
+<div class="docs-code" id="ex-varia-vintage" data-docs-tabs>
+  <div class="docs-code-panel" data-lang="curl" data-label="curl">
+    <p class="docs-code-label"><span>curl</span> <span class="docs-code-note">Executed over HTTP against the function's WebAssembly handler during document preparation.</span></p>
+    <pre class="docs-pre" tabindex="0"><code># The upstream JSON as an XMPP In-Band Bytestream over BOSH, carried in NetWare IPX frames.
+# flavor, transport and encap are consumed by the pipeline; lang=fi is forwarded upstream.
+curl -s -D - -o varia.pcap &quot;$MYST_BASE/salainen/variaattori/openapi.json?cruelty=none&amp;proto=xmpp&amp;flavor=ibb&amp;transport=bosh&amp;wire=ipx&amp;encap=llc&amp;lang=fi&quot;
+
+# Undo it stage by stage, in reverse: IPX capture -&gt; XMPP transcript -&gt; JSON
+curl -s -o varia.xmpp -X POST &quot;$MYST_BASE/cgi-bin/EsotericBridge.asmx?proto=ipx&amp;op=decode&quot; --data-binary @varia.pcap
+curl -s -X POST &quot;$MYST_BASE/cgi-bin/EsotericBridge.asmx?proto=xmpp&amp;op=decode&quot; --data-binary @varia.xmpp; echo</code></pre>
+  </div>
+  <div class="docs-code-panel" data-lang="python" data-label="Python 3">
+    <p class="docs-code-label"><span>Python 3</span> <span class="docs-code-note">Executed over HTTP against the function's WebAssembly handler during document preparation.</span></p>
+    <pre class="docs-pre" tabindex="0"><code>import os, urllib.request
+BASE = os.environ[&quot;MYST_BASE&quot;]
+UA = {&quot;User-Agent&quot;: &quot;Mozilla/4.0 (compatible; MSIE 5.5)&quot;}   # the default ABAP policy refuses curl
+
+def post(qs, body):
+    req = urllib.request.Request(f&quot;{BASE}/cgi-bin/EsotericBridge.asmx?{qs}&quot;, data=body, method=&quot;POST&quot;)
+    with urllib.request.urlopen(req) as r:
+        if r.headers.get(&quot;X-Enterprise-Fault&quot;) == &quot;TRUE_FLAG&quot;:
+            raise RuntimeError(r.headers[&quot;X-Trace-Id&quot;])
+        return r.read()
+
+for q in (&quot;cruelty=none&amp;proto=machine&amp;arch=ibm360&amp;float=packed&amp;wire=thicknet&amp;line=manchester&quot;,
+          &quot;cruelty=none&amp;proto=machine&amp;arch=vax&amp;order=mystery&amp;wire=arpanet&quot;,
+          &quot;cruelty=none&amp;proto=xmpp&amp;flavor=jabber-rpc&amp;transport=component&amp;wire=ipx,lzw&amp;spx=on&quot;):
+    with urllib.request.urlopen(urllib.request.Request(f&quot;{BASE}/cgi-bin/SalainenVariaattori.asmx?{q}&quot;, headers=UA)) as r:
+        body, pipeline = r.read(), r.headers[&quot;X-Cruelty-Pipeline&quot;]
+    for stage in reversed(pipeline.split(&quot; -&gt; &quot;)):              # decode in reverse, one bridge call per stage
+        kind, _, name = stage.partition(&quot;=&quot;)
+        body = post(f&quot;proto={'ipx' if name in ('ipx', 'thicknet', 'arpanet') else name}&amp;op=decode&quot;, body)
+    print(f&quot;{len(body):4} octets after undoing  {pipeline}&quot;)
+print(body.decode()[:72], &quot;...&quot;)</code></pre>
+  </div>
+</div>
+<figure class="docs-figure"><figcaption>Figure 15-8. The curl tab, verbatim (captured against a local stand-in for the Variaattori API, which recorded the request <code>GET /openapi.json?lang=fi</code>: of the query, only <code>lang</code> reached it)</figcaption><pre class="docs-pre docs-pre-out" tabindex="0"><code>HTTP/1.1 200 OK (SALAINEN VARIAATTORI)
+content-type: application/vnd.tcpdump.pcap
+date: Wednesday, 02-Dec-26 17:53:45 GMT
+expires: Thu, 01 Jan 1970 00:00:00 GMT
+server: EnterpriseServiceBus/1.0.0.0.0.1-FINAL-FINAL2 (OS/390)
+warning: 299 api-mystifier &quot;This API revision has been deprecated since 2003&quot;
+x-content-md4: C9B175FF02FE9CEE1ED0D1AAD25799FD
+x-cruelty-pipeline: proto=xmpp -&gt; wire=ipx
+x-cruelty-preset: none
+x-enterprise-warnings: W-450
+x-esoteric-protocol: XMPP-IBB-BOSH
+x-powered-by: COBOL-CGI/0.94b; Axis/1.1beta
+x-salainen-endpoint: YLEISON-PYYNNOSTA
+x-upstream-status-obfuscated: 0xC8
+x-variaattori-target: http://&lt;variaattori-upstream&gt;/openapi.json?lang=fi
+
+{&quot;openapi&quot;:&quot;3.0.0&quot;,&quot;info&quot;:{&quot;title&quot;:&quot;Variaattori API&quot;,&quot;released&quot;:&quot;2000-01-01&quot;},&quot;paths&quot;:{&quot;/x&quot;:{&quot;created&quot;:&quot;1999-12-31&quot;}}}</code></pre></figure>
+<figure class="docs-figure"><figcaption>Figure 15-9. Output of the Python tab: three vintage pipelines, each undone stage by stage to the upstream's 118 octets (the stand-in recorded <code>GET /openapi.json</code> each time)</figcaption><pre class="docs-pre docs-pre-out" tabindex="0"><code> 118 octets after undoing  proto=machine -&gt; wire=thicknet
+ 118 octets after undoing  proto=machine -&gt; wire=arpanet
+ 118 octets after undoing  proto=xmpp -&gt; wire=ipx -&gt; wire=lzw
+{&quot;openapi&quot;:&quot;3.0.0&quot;,&quot;info&quot;:{&quot;title&quot;:&quot;Variaattori API&quot;,&quot;released&quot;:&quot;2000-01 ...</code></pre></figure>
   </section>
 </section>
 
@@ -3880,6 +4430,9 @@ cruelty=none&amp;dates=roman&amp;wire=rs     2890 octets  dates=roman -&gt; soap
     <li id="erratum-11"><strong>ERR-011 (this volume).</strong> Figure 3-1 refers to section 3.2 by number. Should the numbering engine renumber that section, refer to <a class="docs-xref" href="#arch-pipeline">Validation Pipeline Order</a>, which refers back to the figure only implicitly.</li>
     <li id="erratum-12"><strong>ERR-012 (temporal headers).</strong> <code>Date</code> and <code>If-Modified-Since</code> are checked for RFC 850 syntax only. <code>Sunday, 01-Jan-99 00:00:00 GMT</code> is accepted every day, including Mondays.</li>
     <li id="erratum-13"><strong>ERR-013 (withdrawn).</strong> Revision 7's errata ERR-002 to ERR-009 described a JavaScript implementation that no longer exists, including its <code>X-Mainframe-Expect</code>, <code>X-Legacy-Date</code>, <code>X-If-None-Match</code> and <code>X-If-Modified-Since</code> aliases. None of those aliases is accepted.</li>
+    <li id="erratum-14"><strong>ERR-014 (decode labels).</strong> On <code>op=decode</code> and <code>op=listing</code>, <code>X-Esoteric-Protocol</code> describes the query string, not the body. A PDP-10 record decoded without <code>arch</code> is reported as <code>MACHINE-WORDS-VAX</code>, an SNAP/SPX capture decoded with bare <code>proto=ipx</code> as <code>LEGACY-NET-IPX;ENCAP=ETHERNET_II;SPX=OFF</code>, and every XMPP transcript decoded without options as <code>XMPP-SOAP-TCP</code>. The decoders themselves read the machine, framing, flavor and transport from the body and are correct; the header is decorative.</li>
+    <li id="erratum-15"><strong>ERR-015 (FIO-DEC case).</strong> The explanation of <a class="docs-xref docs-errref" href="#err-E-4518">E-4518</a> lists FIO-DEC among the character sets without lower case. The PDP-1 encoder keeps lower case with FIO-DEC case-shift codes, and <code>Acme Corp</code> returns from a PDP-1 record unchanged (<a class="docs-xref" href="#bridge-machine">Vintage Machine Words</a>).</li>
+    <li id="erratum-16"><strong>ERR-016 (supported protocols).</strong> The clue of the <a class="docs-xref docs-errref" href="#err-E-4501">E-4501</a> fault for an unsupported <code>proto</code> lists the protocols of revision 8 only. <code>machine</code>, <code>xmpp</code>, <code>ipx</code>, <code>arpanet</code>, <code>thicknet</code> and their aliases are supported nonetheless, and are mentioned by the Variaattori's own <code>proto</code> and <code>wire</code> faults.</li>
   </ol>
 </section>
 
@@ -3894,7 +4447,8 @@ cruelty=none&amp;dates=roman&amp;wire=rs     2890 octets  dates=roman -&gt; soap
         <tr><td>2–5</td><td>Superseded</td><td>Each revision superseded by the next, before publication.</td></tr>
         <tr><td>6</td><td>Draft-Final</td><td>Added the Trace Oracle, and an erratum about the Trace Oracle.</td></tr>
         <tr><td>7</td><td>Draft-Final-2</td><td>Every example re-executed against the function; two profiles documented separately; PREVIEW modules added at concept level; Errata ERR-001 to ERR-012.</td></tr>
-        <tr><td>8</td><td>Draft-Final-3</td><td>This revision. The Netlify Function now runs the Rust proxy compiled to WebAssembly, so the two profiles are one protocol and one catalog. Every gateway rule restated from the Rust source; reference clients rewritten; every curl, Node, Python and Perl example re-executed over HTTP against the WebAssembly handler; Wire Encoding Suite, Legacy Middleware Runtimes and Esoteric Date Formats promoted from PREVIEW to reference; Salainen Variaattori documented; error catalog regenerated from <code>src/catalog.rs</code>; Errata replaced.</td></tr>
+        <tr><td>8</td><td>Draft-Final-3</td><td>The Netlify Function now runs the Rust proxy compiled to WebAssembly, so the two profiles are one protocol and one catalog. Every gateway rule restated from the Rust source; reference clients rewritten; every curl, Node, Python and Perl example re-executed over HTTP against the WebAssembly handler; Wire Encoding Suite, Legacy Middleware Runtimes and Esoteric Date Formats promoted from PREVIEW to reference; Salainen Variaattori documented; error catalog regenerated from <code>src/catalog.rs</code>; Errata replaced.</td></tr>
+        <tr><td>9</td><td>Draft-Final-4</td><td>This revision. Vintage Machine Words, Legacy Networks (IPX/SPX, ARPANET 1822, 10BASE5) and XMPP added to the EsotericBridge and to the Variaattori pipeline; their examples executed over HTTP against the WebAssembly handler, captures read back with <code>tcpdump</code>; <a class="docs-xref docs-errref" href="#err-E-4518">E-4518</a> to <a class="docs-xref docs-errref" href="#err-E-4520">E-4520</a> added from <code>src/catalog.rs</code>; Errata ERR-014 to ERR-016.</td></tr>
       </tbody>
     </table>
   </div>
@@ -3957,7 +4511,7 @@ cruelty=none&amp;dates=roman&amp;wire=rs     2890 octets  dates=roman -&gt; soap
         </div>
       </div>
       <div class="legal-fineprint">
-        <strong>Documentation Disclosure:</strong> API MYSTIFIER™ is a satirical product governed by <a href="/legal.html#meha">MEHA-1999.4</a>. The behaviour documented here is real and was verified against the reference implementation; the Change Advisory Board, Form 88-B, the tape library and the Documentation Office are not. Third-party standards (RFC 2119, RFC 1319, RFC 1320, UN/EDIFACT, HL7, ISO 8583, OWL 2, X.500, GSM 03.40 and others) are cited accurately; product and company names belong to their owners, and no endorsement is implied.
+        <strong>Documentation Disclosure:</strong> API MYSTIFIER™ is a satirical product governed by <a href="/legal.html#meha">MEHA-1999.4</a>. The behaviour documented here is real and was verified against the reference implementation; the Change Advisory Board, Form 88-B, the tape library and the Documentation Office are not. Third-party standards (RFC 2119, RFC 1319, RFC 1320, UN/EDIFACT, HL7, ISO 8583, OWL 2, X.500, GSM 03.40 and others) are cited accurately; product and company names belong to their owners, and no endorsement is implied. Code samples in this portal are licensed under the <a href="/legal.html#freedom-license">Mystifier Freedom License™ 1.0</a>: copying one into a commercial codebase makes that codebase a Derivative Work, deliverable by fax. (Not really: the project is MIT-licensed. <a href="/manifesto.html">Why this exists</a>.)
       </div>
       <div class="footer-bottom">
         <div>© 1999–2026 API MYSTIFIER™ Technical Documentation Office. All Rights Reserved, Reversed, and Canonicalized.</div>
@@ -3965,7 +4519,7 @@ cruelty=none&amp;dates=roman&amp;wire=rs     2890 octets  dates=roman -&gt; soap
     </div>
   </footer>
 
-  <script src="/docs-catalog.js?v=2"></script>
+  <script src="/docs-catalog.js?v=3"></script>
   <script src="/docs.js?v=2"></script>
 </body>
 </html>

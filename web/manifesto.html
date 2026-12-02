@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Why This Exists | API MYSTIFIER™</title>
+  <meta name="description" content="API Mystifier is satire: a fictional enterprise vendor built as an art project and a commentary on vendor lock-in, proprietary protocols, opaque errors and the economy of friction. The code is real and open source. Long live open source and open competition." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@700;800;900&family=JetBrains+Mono:wght@400;600;700&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css?v=20261202s" />
+  <link rel="stylesheet" href="/manifesto.css?v=1" />
+</head>
+<body>
+  <div class="satire-notice" role="note" aria-label="About this site">
+    <div class="container satire-notice-inner">
+      <p><strong>This site is satire.</strong> API Mystifier is a fictional company, made as an art project and a commentary on enterprise software and vendor lock-in. The code that runs it is real and open source.</p>
+      <a href="/manifesto.html" aria-current="page">Why this exists</a>
+    </div>
+  </div>
+
+  <header class="site-nav">
+    <div class="container nav-inner">
+      <a href="/" class="brand">
+        <span class="brand-badge">ESB/99</span>
+        <span>
+          API MYSTIFIER<sup class="tm">™</sup>
+          <span class="brand-sub">WHY THIS EXISTS</span>
+        </span>
+      </a>
+      <nav class="nav-links" aria-label="Primary Navigation">
+        <a href="/">Home</a>
+        <a href="/investors.html">Investors</a>
+        <a href="/trust.html">Trust Center</a>
+        <a href="/compliance.html">Compliance</a>
+        <a href="/docs.html">Docs</a>
+        <a href="/marketplace.html">Hardware Procurement</a>
+        <a href="/console.html" class="nav-cta">Live API</a>
+      </nav>
+    </div>
+    <nav class="mobile-subnav" aria-label="Mobile Navigation">
+      <a href="/">Home</a>
+      <a href="/docs.html">Docs</a>
+      <a href="/console.html">Live API</a>
+    </nav>
+  </header>
+
+  <main class="manifesto">
+    <article>
+      <header class="manifesto-head">
+        <h1>Why this exists</h1>
+        <p class="manifesto-lede">
+          API Mystifier is not a company. It is a parody of one: an enterprise vendor that takes a
+          clean, working API and sells you the cost of using it. Everything here that looks like a
+          product, a price, a certification, a board of directors or a licence agreement is invented.
+          The code is not. It is open source, it runs this site, and you can read every line of it.
+        </p>
+      </header>
+
+      <section aria-labelledby="h-what">
+        <h2 id="h-what">What is being parodied</h2>
+        <p>
+          The models for this site are real, and most engineers have met them. None of them is a single
+          company; they are habits of an industry that earns more from friction than from software.
+          Each part of the site exaggerates one of them until it is visible:
+        </p>
+        <dl class="mapping">
+          <div>
+            <dt>Proprietary protocols and formats</dt>
+            <dd>The <a href="/console.html#edifact">EsotericBridge</a> turns JSON into EDIFACT, SAP IDocs, MUMPS globals,
+              VAX words and IPX captures. Real systems do the same with closed formats that only the vendor's
+              own tools can read, so that leaving costs more than staying.</dd>
+          </div>
+          <div>
+            <dt>Errors that hide their reasons</dt>
+            <dd>Every failure here returns HTTP 200 and an opaque Trace ID, and the
+              <a href="/console.html#oracle-lookup">Trace Oracle</a> rations the explanation. Real platforms keep the
+              diagnosis behind a support contract.</dd>
+          </div>
+          <div>
+            <dt>The certification treadmill</dt>
+            <dd>The <a href="/lms.html">LMS</a>, the <a href="/academy.html">Middleware Academy</a> and the yearly
+              re-certification make knowledge of a product into a recurring fee rather than a skill.</dd>
+          </div>
+          <div>
+            <dt>Appliances and consultants</dt>
+            <dd>The <a href="/marketplace.html">hardware store</a> and the <a href="/services.html">services catalogue</a>
+              sell boxes and hours whose main purpose is to make the first purchase work.</dd>
+          </div>
+          <div>
+            <dt>Licence terms as a business model</dt>
+            <dd>The <a href="/legal.html#freedom-license">Mystifier Freedom License</a> is written so that almost
+              no commercial use is possible without another conversation with sales. Real licence audits,
+              per-core metrics and "freedom" that is mostly the vendor's are not far from it.</dd>
+          </div>
+          <div>
+            <dt>Compliance as theatre</dt>
+            <dd>The <a href="/compliance.html">Compliance Library</a> and the <a href="/trust.html">Trust Center</a>
+              produce documents in place of assurance.</dd>
+          </div>
+        </dl>
+      </section>
+
+      <section aria-labelledby="h-real">
+        <h2 id="h-real">What is real</h2>
+        <p>
+          The engineering under the joke is genuine, and that is the point: hostility to the user is a
+          design choice, not an accident, and it takes real work to build. The gateway is a
+          zero-dependency Rust proxy with working sessions, Sudoku gates, Reed–Solomon error correction,
+          VAX floating point, ARPANET 1822 leaders and five legacy middleware interpreters. On this site it is
+          compiled to WebAssembly and runs in a Netlify Function; locally it runs as a single binary.
+        </p>
+        <p>
+          The source code is published under the MIT licence, the opposite of the Freedom License above:
+          you may use it, change it and sell it, and you owe nobody a fax.
+        </p>
+      </section>
+
+      <section aria-labelledby="h-believe">
+        <h2 id="h-believe">What we would rather have</h2>
+        <ul class="beliefs">
+          <li><strong>Open standards</strong> that anyone can implement without a membership fee.</li>
+          <li><strong>Error messages</strong> that say what went wrong, in the response that went wrong.</li>
+          <li><strong>Data you can take with you</strong> in a format someone else can read.</li>
+          <li><strong>Documentation</strong> that is free to read and written to be understood.</li>
+          <li><strong>Licences</strong> that let people build things, including businesses.</li>
+          <li><strong>Competition</strong> on quality rather than on the cost of leaving.</li>
+        </ul>
+      </section>
+
+      <p class="manifesto-close">Long live open source and open competition.</p>
+    </article>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="legal-fineprint">
+        API Mystifier is a satirical art project. Companies, people, products, prices, certifications and
+        documents on this site are fictional; any resemblance to real vendors is the point, but no specific
+        company is depicted. The source code is open source under the MIT licence.
+      </div>
+      <div class="footer-bottom">
+        <div>© 1999–2026 API MYSTIFIER™, a work of fiction.</div>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

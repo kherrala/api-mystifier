@@ -941,10 +941,10 @@ Deploy this repository on Netlify (or run 'netlify dev') to hit the live serverl
     }
   }
 
-  document.getElementById("liveBtnDirectRest").addEventListener("click", () => {
+  document.getElementById("liveBtnDirectRest")?.addEventListener("click", () => {
     callLiveEndpoint("GET /api/v1/items (Direct REST — Forbidden!)", "/api/v1/items", { method: "GET" });
   });
-  document.getElementById("liveBtnLookup").addEventListener("click", () => {
+  document.getElementById("liveBtnLookup")?.addEventListener("click", () => {
     if (!lastLiveTraceId) {
       liveOut.textContent = "Click '1. Call Direct GET /api/v1/items' first to generate a real live Trace ID!";
       return;
@@ -958,22 +958,22 @@ Deploy this repository on Netlify (or run 'netlify dev') to hit the live serverl
       }
     );
   });
-  document.getElementById("liveBtnSudoku").addEventListener("click", () => {
+  document.getElementById("liveBtnSudoku")?.addEventListener("click", () => {
     callLiveEndpoint(
       "POST /cgi-bin/SudokuGate.asmx?op=NewPuzzle",
       "/cgi-bin/SudokuGate.asmx?op=NewPuzzle",
       { method: "POST", headers: { "X-Client-Identity": "NETLIFY-WEB-VISITOR" } }
     );
   });
-  document.getElementById("liveBtnWsdl").addEventListener("click", () => {
+  document.getElementById("liveBtnWsdl")?.addEventListener("click", () => {
     callLiveEndpoint("GET /cgi-bin/GatewayServlet.asmx?WSDL", "/cgi-bin/GatewayServlet.asmx?WSDL");
   });
-  document.getElementById("liveBtnCatalog").addEventListener("click", () => {
+  document.getElementById("liveBtnCatalog")?.addEventListener("click", () => {
     callLiveEndpoint("POST /cgi-bin/TraceOracle.asmx?op=ListCatalog", "/cgi-bin/TraceOracle.asmx?op=ListCatalog", {
       method: "POST",
     });
   });
-  document.getElementById("liveBtnPqBad").addEventListener("click", () => {
+  document.getElementById("liveBtnPqBad")?.addEventListener("click", () => {
     callLiveEndpoint(
       "POST /cgi-bin/GatewayServlet.asmx?pqc=check (Classical X25519 — Shor Panic!)",
       "/cgi-bin/GatewayServlet.asmx?pqc=check",
@@ -987,7 +987,7 @@ Deploy this repository on Netlify (or run 'netlify dev') to hit the live serverl
       }
     );
   });
-  document.getElementById("liveBtnPqGood").addEventListener("click", () => {
+  document.getElementById("liveBtnPqGood")?.addEventListener("click", () => {
     callLiveEndpoint(
       "POST /cgi-bin/GatewayServlet.asmx?pqc=check (Hybrid X25519MLKEM768 PQ-TLS)",
       "/cgi-bin/GatewayServlet.asmx?pqc=check",
@@ -1013,35 +1013,35 @@ Deploy this repository on Netlify (or run 'netlify dev') to hit the live serverl
     }
   }
 
-  document.getElementById("liveBtnEdifact").addEventListener("click", () => {
+  document.getElementById("liveBtnEdifact")?.addEventListener("click", () => {
     callLiveEndpoint(
       "POST /cgi-bin/EsotericBridge.asmx?proto=edifact&op=encode (UN/EDIFACT D.96A)",
       "/cgi-bin/EsotericBridge.asmx?proto=edifact&op=encode",
       { method: "POST", headers: { "Content-Type": "application/json" }, body: currentWorkbenchJson() }
     );
   });
-  document.getElementById("liveBtnHl7").addEventListener("click", () => {
+  document.getElementById("liveBtnHl7")?.addEventListener("click", () => {
     callLiveEndpoint(
       "POST /cgi-bin/EsotericBridge.asmx?proto=hl7&op=encode (HL7 v2.3 MLLP)",
       "/cgi-bin/EsotericBridge.asmx?proto=hl7&op=encode",
       { method: "POST", headers: { "Content-Type": "application/json" }, body: currentWorkbenchJson() }
     );
   });
-  document.getElementById("liveBtnIso8583").addEventListener("click", () => {
+  document.getElementById("liveBtnIso8583")?.addEventListener("click", () => {
     callLiveEndpoint(
       "POST /cgi-bin/EsotericBridge.asmx?proto=iso8583&op=encode (ISO 8583 Bitmap)",
       "/cgi-bin/EsotericBridge.asmx?proto=iso8583&op=encode",
       { method: "POST", headers: { "Content-Type": "application/json" }, body: currentWorkbenchJson() }
     );
   });
-  document.getElementById("liveBtnOwl").addEventListener("click", () => {
+  document.getElementById("liveBtnOwl")?.addEventListener("click", () => {
     callLiveEndpoint(
       "POST /cgi-bin/EsotericBridge.asmx?proto=owl&op=encode (W3C OWL 2 Web 3.0 RDF/XML)",
       "/cgi-bin/EsotericBridge.asmx?proto=owl&op=encode",
       { method: "POST", headers: { "Content-Type": "application/json" }, body: currentWorkbenchJson() }
     );
   });
-  document.getElementById("liveBtnSapIdoc").addEventListener("click", () => {
+  document.getElementById("liveBtnSapIdoc")?.addEventListener("click", () => {
     callLiveEndpoint(
       "POST /cgi-bin/EsotericBridge.asmx?proto=sap-idoc&op=encode (SAP R/3 EDI_DC40 524B + EDI_DD40 1,063B)",
       "/cgi-bin/EsotericBridge.asmx?proto=sap-idoc&op=encode",

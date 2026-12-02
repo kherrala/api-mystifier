@@ -8,21 +8,16 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@700;800;900&family=JetBrains+Mono:wght@400;600;700&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=20261129b" />
+  <link rel="stylesheet" href="/styles.css?v=20261202s" />
 </head>
 <body>
-  <!-- Black Friday -> Cyber Monday Mainframe Sale Event Bar -->
-  <div class="bf-banner" role="region" aria-label="Black Friday and Cyber Monday Enterprise Event">
-    <div class="container bf-banner-inner">
-      <div class="bf-banner-copy">
-        <span class="bf-pill">BLACK FRIDAY → CYBER MONDAY</span>
-        <span>Cyber Monday Mainframe Event: Save <strong>$2,000</strong> on $10k+ racks, certifications &amp; Care+™ + FREE Sputnik-1 20.005 MHz Foil Sticker.</span>
-        <span class="bf-code">CODE: CYBERMONDAY1999</span>
-        <span id="cyberCountdown" class="bf-countdown" aria-live="off">CYBER MONDAY WINDOW: 23:59:59</span>
-      </div>
-      <a href="/marketplace.html?promo=CYBERMONDAY1999#order-form" class="btn btn-gold btn-sm">Claim Cyber Monday Rebate →</a>
+  <div class="satire-notice" role="note" aria-label="About this site">
+    <div class="container satire-notice-inner">
+      <p><strong>This site is satire.</strong> API Mystifier is a fictional company, made as an art project and a commentary on enterprise software and vendor lock-in. The code that runs it is real and open source.</p>
+      <a href="/manifesto.html">Why this exists</a>
     </div>
   </div>
+  <!-- Black Friday -> Cyber Monday Mainframe Sale Event Bar -->
 
   <!-- Global Fortune-500 Corporate Utility Bar -->
   <div class="spec-topbar" role="region" aria-label="Global Enterprise Governance Status">
@@ -63,7 +58,7 @@
         <a href="/configure.html">Configure</a>
         <a href="/trainers.html">Trainers</a>
         <a href="/blog.html">Research (26)</a>
-        <a href="#live-api" class="nav-cta">
+        <a href="/console.html" class="nav-cta">
           <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
           Live Gateway
         </a>
@@ -858,59 +853,29 @@
     <section id="live-api" class="section">
       <div class="container">
         <div class="section-head">
-          <h2>Live Production Gateway Test Console</h2>
+          <h2>Try the Live Gateway</h2>
           <p>
-            This Netlify deployment hosts a live serverless instance of the API Mystifier gateway at
-            <code>/cgi-bin/GatewayServlet.asmx</code>, <code>/cgi-bin/SudokuGate.asmx</code>,
-            and <code>/cgi-bin/TraceOracle.asmx</code>. Execute live HTTP calls below.
+            This site runs the real gateway: the Rust proxy, compiled to WebAssembly, answering from a Netlify Function.
+            Three calls to start with; the <a href="/console.html">API console</a> has every call, with an editable
+            request, decoded responses, downloads and history.
           </p>
         </div>
 
         <div class="pane">
           <div class="pane-head">
-            <span>LIVE NETLIFY ENDPOINT RUNNER (REAL FETCH CALLS TO THIS SITE)</span>
+            <span>LIVE CALLS TO THIS SITE</span>
             <span id="liveApiStatus" style="color: var(--emerald-bay)">READY</span>
           </div>
           <div class="sabotage-buttons">
-            <button id="liveBtnDirectRest" class="sab-btn" type="button">1. Direct GET /api/v1/items (Opaque Fault)</button>
-            <button id="liveBtnLookup" class="btn btn-gold btn-sm" type="button">2. Lookup Last Trace ID (POST TraceOracle)</button>
-            <button id="liveBtnSudoku" class="mini-btn" type="button">3. Fetch Live 9×9 Sudoku</button>
-            <button id="liveBtnWsdl" class="mini-btn" type="button">4. Fetch Live WSDL 1.1 (?WSDL)</button>
-            <button id="liveBtnCatalog" class="mini-btn" type="button">5. Dump Live Error Catalog</button>
-            <button id="liveBtnPqBad" class="sab-btn" type="button">6. Classical X25519 TLS Panic (E-2501)</button>
-            <button id="liveBtnPqGood" class="mini-btn" type="button">7. Hybrid X25519MLKEM768 PQ-TLS Check</button>
-            <button id="liveBtnEdifact" class="mini-btn" type="button">8. Live UN/EDIFACT D.96A</button>
-            <button id="liveBtnHl7" class="mini-btn" type="button">9. Live HL7 v2.3 MLLP</button>
-            <button id="liveBtnIso8583" class="mini-btn" type="button">10. Live ISO 8583 Bitmap</button>
-            <button id="liveBtnOwl" class="mini-btn" type="button">11. Live W3C OWL 2 (Web 3.0)</button>
-            <button id="liveBtnSapIdoc" class="mini-btn" type="button">12. Live SAP IDoc (1063B)</button>
-            <button id="liveBtnSputnik" class="mini-btn" type="button">13. Live Sputnik PS-1 (20.005 MHz)</button>
-            <button id="liveBtnAbapVb" class="mini-btn" type="button">14. Live ABAP for Visual Basic 6.0</button>
-            <button id="liveBtnPerl" class="mini-btn" type="button">15. Live Perl &amp; PECL Middleware</button>
-            <button id="liveBtnMumps" class="mini-btn" type="button">16. Live MUMPS ^Global Export</button>
-            <button id="liveBtnX500" class="mini-btn" type="button">17. Live X.500 Directory Entry</button>
-            <button id="liveBtnGsm" class="mini-btn" type="button">18. Live GSM SMS-SUBMIT PDUs</button>
-            <button id="liveBtnNmt" class="mini-btn" type="button">19. Live NMT-450 Data Call</button>
-            <button class="mini-btn live-wire" data-proto="reed-solomon" type="button">20. Reed–Solomon RS(255,223)</button>
-            <button class="mini-btn live-wire" data-proto="lzw" type="button">21. Lempel–Ziv–Welch .Z</button>
-            <button class="mini-btn live-wire" data-proto="pcm" type="button">22. Bell 202 PCM μ-law Modem WAV</button>
-            <button class="mini-btn live-wire" data-proto="dolby" type="button">23. PCM + Dolby-B-Style NR (Unofficial)</button>
-            <button class="mini-btn live-wire" data-proto="ac3" type="button">24. AC-3-Style Sync Frames</button>
-            <button class="mini-btn live-wire" data-proto="painful-stack" type="button">25. Painful Stack: LZW → RS → AC-3 → PCM</button>
-            <button class="mini-btn live-wire" data-proto="dates" data-format="yymmdd" type="button">26. Dates: YYMMDD, No Y2K Window</button>
-            <button class="mini-btn live-wire" data-proto="dates" data-format="julian" type="button">27. Dates: Julian Calendar</button>
-            <button class="mini-btn live-wire" data-proto="machine" data-query="arch=vax&amp;order=mystery" data-listing="1" type="button">28. VAX Words, Mystery Byte Order</button>
-            <button class="mini-btn live-wire" data-proto="machine" data-query="arch=pdp10" data-listing="1" type="button">29. PDP-10 36-Bit Octal Core Dump</button>
-            <button class="mini-btn live-wire" data-proto="machine" data-query="arch=cdc6600" data-listing="1" type="button">30. CDC 6600 60-Bit Display Code</button>
-            <button class="mini-btn live-wire" data-proto="ipx" data-query="encap=llc&amp;spx=on" data-listing="1" type="button">31. NetWare IPX/SPX Capture (.pcap)</button>
-            <button class="mini-btn live-wire" data-proto="arpanet" data-listing="1" type="button">32. ARPANET 1822 + NCP Trace</button>
-            <button class="mini-btn live-wire" data-proto="thicknet" data-query="line=manchester" data-listing="1" type="button">33. Thicknet 10BASE5 Manchester Coax</button>
-            <button class="mini-btn live-wire" data-proto="xmpp" data-query="flavor=soap&amp;transport=bosh" type="button">34. SOAP over XMPP over BOSH</button>
+            <button id="liveBtnDirectRest" class="sab-btn" type="button">Direct GET /api/v1/items (opaque fault)</button>
+            <button id="liveBtnLookup" class="btn btn-gold btn-sm" type="button">Ask the Trace Oracle why</button>
+            <button class="mini-btn live-wire" data-proto="machine" data-query="arch=pdp10" data-listing="1" type="button">PDP-10 36-bit octal core dump</button>
+            <button class="mini-btn live-wire" data-proto="xmpp" data-query="flavor=soap&amp;transport=bosh" type="button">SOAP over XMPP over BOSH</button>
+            <a class="btn btn-primary btn-sm" href="/console.html">Open the API console</a>
           </div>
           <audio id="liveAudio" controls hidden style="width:100%;margin:8px 0"></audio>
-          <pre id="liveApiOutput" class="code-output">Click any button above to fire a real HTTP request at this site's Netlify Function sample API.
-Try clicking #1 ("Direct GET /api/v1/items") -> observe HTTP 200 OK with ONLY an opaque X-Trace-Id -> then click #2 ("Lookup Last Trace ID") up to 4 times to watch live magnetic-tape archival. Or test #8–#19 to hit /cgi-bin/EsotericBridge.asmx live (UN/EDIFACT, HL7 v2.3, ISO 8583, W3C OWL 2, SAP R/3 IDoc, Soviet Sputnik-1 NIP-16, the ABAP compatibility layer for Visual Basic 6.0, ANSI MUMPS globals, X.500 directory entries, GSM SMS PDUs, and NMT-450 data calls), #15 for the Perl &amp; PECL middleware, #20–#25 for the wire encoding suite (Reed–Solomon, LZW, Bell 202 PCM modem audio, Dolby-B-style noise reduction, AC-3-style frames, and all of them stacked), and #26–#27 for esoteric date formats without Y2K remediation.</pre>
-          <div id="liveApiFoot" class="pane-foot">Endpoints: /cgi-bin/GatewayServlet.asmx · /cgi-bin/EsotericBridge.asmx · /cgi-bin/SudokuGate.asmx · /cgi-bin/TraceOracle.asmx · /cgi-bin/middleware.pl · /cgi-bin/middleware.asp · /cgi-bin/middleware.abap · /cgi-bin/middleware.cfm · /api/v1/*</div>
+          <pre id="liveApiOutput" class="code-output">Start with the direct REST call: HTTP 200 OK, and nothing but an opaque X-Trace-Id. Then ask the Trace Oracle what actually went wrong (three lookups before the trace is archived to magnetic tape).</pre>
+          <div id="liveApiFoot" class="pane-foot">Endpoints: /cgi-bin/GatewayServlet.asmx · /cgi-bin/EsotericBridge.asmx · /cgi-bin/SudokuGate.asmx · /cgi-bin/TraceOracle.asmx · /cgi-bin/middleware.{pl,asp,abap,cfm} · /api/v1/* · <a href="/console.html">API console</a></div>
         </div>
       </div>
     </section>
@@ -1436,7 +1401,7 @@ cargo run --release --bin reference-client -- --proxy 127.0.0.1:8080</code></pre
         </div>
       </div>
       <div class="legal-fineprint">
-        <strong>Safe Harbor, Arbitration &amp; Regulatory Disclosures:</strong> Transmitting a TCP SYN packet to any API MYSTIFIER™ endpoint constitutes irrevocable acceptance of the <a href="/legal.html#meha">Master Enterprise Hostility Agreement (MEHA-1999.4)</a>, waiver of RFC 8259 JSON semantics, <a href="/legal.html#privacy-tape">write-only 9-track magnetic tape trace archival</a> after Lookup #3, and <a href="/legal.html#arbitration">mandatory 9×9 Sudoku arbitration</a>. Forward-looking statements regarding 14-week onboarding cycles and 18.4× wire bloat fall under our <a href="/legal.html#safe-harbor">PSLRA 1995-Adjacent Safe Harbor</a>. API MYSTIFIER™, ESB/99™, JSN-99™, Q-TAPE-3329™, and 1999 SOA Synergy Quadrant™ are satirical project marks; zero payment cards are processed on this site.
+        <strong>Safe Harbor, Arbitration &amp; Regulatory Disclosures:</strong> Transmitting a TCP SYN packet to any API MYSTIFIER™ endpoint constitutes irrevocable acceptance of the <a href="/legal.html#meha">Master Enterprise Hostility Agreement (MEHA-1999.4)</a>, waiver of RFC 8259 JSON semantics, <a href="/legal.html#privacy-tape">write-only 9-track magnetic tape trace archival</a> after Lookup #3, and <a href="/legal.html#arbitration">mandatory 9×9 Sudoku arbitration</a>. Forward-looking statements regarding 14-week onboarding cycles and 18.4× wire bloat fall under our <a href="/legal.html#safe-harbor">PSLRA 1995-Adjacent Safe Harbor</a>. API MYSTIFIER™, ESB/99™, JSN-99™, Q-TAPE-3329™, and 1999 SOA Synergy Quadrant™ are satirical project marks; zero payment cards are processed on this site. All Mystifier software is offered under the <a href="/legal.html#freedom-license">Mystifier Freedom License™ 1.0</a>, which grants you the freedom to stop using it upon payment of the Exit Fee. (The real source code is MIT; <a href="/manifesto.html">why this exists</a>.)
       </div>
       <div class="footer-bottom">
         <div>
@@ -1447,7 +1412,7 @@ cargo run --release --bin reference-client -- --proxy 127.0.0.1:8080</code></pre
     </div>
   </footer>
 
-  <script src="/app.js?v=20261202a"></script>
+  <script src="/app.js?v=20261202b"></script>
   <script src="/films.js?v=20261128p"></script>
 </body>
 </html>
