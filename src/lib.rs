@@ -10,6 +10,8 @@ pub mod encoding;
 pub mod esoteric_dates;
 pub mod esoteric_wire;
 pub mod esoteric_wire_ext;
+pub mod legacy_net;
+pub mod machine_words;
 pub mod middleware_common;
 pub mod mw_abap;
 pub mod mw_cfml;
@@ -28,3 +30,4 @@ pub mod upstream;
 #[cfg(target_arch = "wasm32")]
 pub mod wasm_api;
 pub mod wire_codecs;
+pub mod xmpp;

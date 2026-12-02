@@ -899,6 +899,13 @@
             <button class="mini-btn live-wire" data-proto="painful-stack" type="button">25. Painful Stack: LZW → RS → AC-3 → PCM</button>
             <button class="mini-btn live-wire" data-proto="dates" data-format="yymmdd" type="button">26. Dates: YYMMDD, No Y2K Window</button>
             <button class="mini-btn live-wire" data-proto="dates" data-format="julian" type="button">27. Dates: Julian Calendar</button>
+            <button class="mini-btn live-wire" data-proto="machine" data-query="arch=vax&amp;order=mystery" data-listing="1" type="button">28. VAX Words, Mystery Byte Order</button>
+            <button class="mini-btn live-wire" data-proto="machine" data-query="arch=pdp10" data-listing="1" type="button">29. PDP-10 36-Bit Octal Core Dump</button>
+            <button class="mini-btn live-wire" data-proto="machine" data-query="arch=cdc6600" data-listing="1" type="button">30. CDC 6600 60-Bit Display Code</button>
+            <button class="mini-btn live-wire" data-proto="ipx" data-query="encap=llc&amp;spx=on" data-listing="1" type="button">31. NetWare IPX/SPX Capture (.pcap)</button>
+            <button class="mini-btn live-wire" data-proto="arpanet" data-listing="1" type="button">32. ARPANET 1822 + NCP Trace</button>
+            <button class="mini-btn live-wire" data-proto="thicknet" data-query="line=manchester" data-listing="1" type="button">33. Thicknet 10BASE5 Manchester Coax</button>
+            <button class="mini-btn live-wire" data-proto="xmpp" data-query="flavor=soap&amp;transport=bosh" type="button">34. SOAP over XMPP over BOSH</button>
           </div>
           <audio id="liveAudio" controls hidden style="width:100%;margin:8px 0"></audio>
           <pre id="liveApiOutput" class="code-output">Click any button above to fire a real HTTP request at this site's Netlify Function sample API.
@@ -1440,7 +1447,7 @@ cargo run --release --bin reference-client -- --proxy 127.0.0.1:8080</code></pre
     </div>
   </footer>
 
-  <script src="/app.js?v=20261129h"></script>
+  <script src="/app.js?v=20261202a"></script>
   <script src="/films.js?v=20261128p"></script>
 </body>
 </html>

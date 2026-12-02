@@ -857,8 +857,10 @@ impl<'a> StdJsonParser<'a> {
                 .map(JsonValue::Float)
                 .map_err(|_| format!("Invalid float: {}", s))
         } else {
+            // Integers beyond i64 are still valid JSON numbers: keep them as doubles.
             s.parse::<i64>()
                 .map(JsonValue::Int)
+                .or_else(|_| s.parse::<f64>().map(JsonValue::Float))
                 .map_err(|_| format!("Invalid int: {}", s))
         }
     }

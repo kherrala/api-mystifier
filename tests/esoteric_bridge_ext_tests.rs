@@ -1,4 +1,4 @@
-//! End-to-end tests for the EsotericBridge protocols ported from the Netlify function:
+//! End-to-end tests for the EsotericBridge protocols:
 //! X.500, GSM SMS, NMT-450, the wire encoding suite and the esoteric date transcoder.
 
 use api_mystifier::config::ProxyConfig;
@@ -9,10 +9,12 @@ use std::net::{SocketAddr, TcpStream};
 const SAMPLE: &str = r#"{"order_id":1999,"shipped":"2000-01-01","nested":{"due":"1999-12-31"},"note":"Hyvää päivää"}"#;
 
 fn start() -> MystifierServer {
-    let mut cfg = ProxyConfig::default();
-    cfg.listen_addr = "127.0.0.1:0".parse().unwrap();
-    cfg.upstream_addr = "127.0.0.1:9".to_string(); // the bridge never calls the upstream
-    cfg.min_request_gap_ms = 0;
+    let cfg = ProxyConfig {
+        listen_addr: "127.0.0.1:0".parse().unwrap(),
+        upstream_addr: "127.0.0.1:9".to_string(), // the bridge never calls the upstream
+        min_request_gap_ms: 0,
+        ..ProxyConfig::default()
+    };
     MystifierServer::start(cfg).unwrap()
 }
 
@@ -221,5 +223,35 @@ fn esoteric_dates_without_y2k() {
         SAMPLE.as_bytes(),
     );
     assert!(header(&h, "X-Trace-Id").is_some());
+    server.stop();
+}
+
+#[test]
+fn x500_and_nmt_reject_non_ascii_transcripts() {
+    let server = start();
+    for proto in ["x500", "nmt"] {
+        let (_, wire) = bridge(
+            server.local_addr,
+            &format!("proto={}", proto),
+            "encode",
+            SAMPLE.as_bytes(),
+        );
+        // A high-bit byte used to be masked to 7 bits; now the transcript is refused.
+        let mut tainted = wire.clone();
+        tainted.insert(0, 0xC3);
+        tainted.insert(1, 0xA9);
+        let (h, _) = bridge(
+            server.local_addr,
+            &format!("proto={}", proto),
+            "decode",
+            &tainted,
+        );
+        assert!(
+            header(&h, "X-Trace-Id").is_some(),
+            "{} accepted a non-ASCII transcript: {}",
+            proto,
+            h
+        );
+    }
     server.stop();
 }
