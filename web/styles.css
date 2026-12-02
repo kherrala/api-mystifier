@@ -4000,3 +4000,47 @@ body.high-contrast-print {
   text-underline-offset: 2px;
 }
 .hw-compliance-link:hover { color: var(--corp-blue-hover); }
+
+/* Site-wide notice: this is a fictional satire site (replaces the promotion banners). */
+.satire-notice {
+  background: var(--navy-deep);
+  color: #e8eef8;
+  border-bottom: 1px solid var(--navy-border);
+  font-size: 14px;
+}
+
+.satire-notice-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 20px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+.satire-notice p {
+  margin: 0;
+  line-height: 1.45;
+}
+
+.satire-notice strong {
+  color: #ffffff;
+}
+
+.satire-notice a {
+  flex: none;
+  color: var(--gold-bay);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.satire-notice a:hover {
+  color: #ffffff;
+}
+
+.satire-notice a:focus-visible {
+  outline: 2px solid var(--gold-bay);
+  outline-offset: 2px;
+}

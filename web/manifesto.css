@@ -1,0 +1,132 @@
+/* "Why this exists" (manifesto.html): a reading page in the site's world. */
+
+.manifesto {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 56px 24px 72px;
+  color: var(--ink-body);
+  font-size: 18px;
+  line-height: 1.65;
+}
+
+.manifesto-head {
+  margin-bottom: 40px;
+  padding-bottom: 28px;
+  border-bottom: 1.5px solid var(--border-strong);
+}
+
+.manifesto h1 {
+  margin: 0 0 18px;
+  font-family: var(--display);
+  font-weight: 900;
+  font-size: 3rem;
+  line-height: 1.05;
+  letter-spacing: -0.025em;
+  color: var(--ink);
+}
+
+.manifesto-lede {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.6;
+  color: var(--ink);
+}
+
+.manifesto section {
+  margin-top: 44px;
+}
+
+.manifesto h2 {
+  margin: 0 0 12px;
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: 1.6rem;
+  line-height: 1.2;
+  color: var(--ink);
+}
+
+.manifesto p {
+  margin: 0 0 16px;
+  max-width: 68ch;
+}
+
+.manifesto a {
+  color: var(--corp-blue);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.manifesto a:hover {
+  color: var(--corp-blue-hover);
+}
+
+.manifesto a:focus-visible {
+  outline: 2px solid var(--cobalt);
+  outline-offset: 2px;
+}
+
+.mapping {
+  margin: 24px 0 0;
+  display: grid;
+  gap: 20px;
+}
+
+.mapping div {
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.mapping dt {
+  font-weight: 700;
+  color: var(--ink);
+  margin-bottom: 4px;
+}
+
+.mapping dd {
+  margin: 0;
+}
+
+.beliefs {
+  margin: 12px 0 0;
+  padding-left: 1.2em;
+}
+
+.beliefs li {
+  margin-bottom: 10px;
+}
+
+.beliefs strong {
+  color: var(--ink);
+}
+
+.manifesto-close {
+  margin: 56px 0 0;
+  padding-top: 28px;
+  border-top: 1.5px solid var(--border-strong);
+  font-family: var(--display);
+  font-weight: 900;
+  font-size: 2rem;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: var(--vermilion);
+  text-wrap: balance;
+}
+
+@media (max-width: 640px) {
+  .manifesto {
+    padding: 36px 18px 56px;
+    font-size: 17px;
+  }
+
+  .manifesto h1 {
+    font-size: 2.3rem;
+  }
+
+  .manifesto-lede {
+    font-size: 18px;
+  }
+
+  .manifesto-close {
+    font-size: 1.6rem;
+  }
+}

@@ -120,6 +120,7 @@ sabotage: ## Send a sabotaged request (override SABOTAGE=bad-sudoku|standard-jso
 
 web-check: ## Validate Netlify config, website JS, and Netlify Function syntax
 	node --check web/app.js
+	node --check web/console.js
 	node --check web/blog-data.js
 	node --check web/blog.js
 	node --check web/marketplace.js
