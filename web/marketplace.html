@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@700;800;900&family=JetBrains+Mono:wght@400;600;700&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=20261202t" />
+  <link rel="stylesheet" href="/styles.css?v=20261202v2" />
 </head>
 <body>
   <div class="satire-notice" role="note" aria-label="About this site">
@@ -84,18 +84,21 @@
             <h1>Global Enterprise Procurement Portal</h1>
             <p>
               Standardize your datacenter racks, architect credentials, and printed reference shelves
-              with <strong>15 GSA-eligible SKUs</strong>: 9 certified hardware appliances &amp; media (including
+              with <strong>45 GSA-eligible SKUs</strong>: 9 certified hardware appliances &amp; media (including
               <code>ONTOLOGY-2U™</code>, <code>SAP-IDOC-1063™</code>, and <code>FAX-GATEWAY-G3™</code>),
-              3 proctored enterprise certifications, and 3 physical specification binder &amp; microfiche
-              compendiums—dispatched via <strong>Form 88-B</strong>.
+              <strong>26 esoteric Field Replaceable Units (FRU service parts)</strong>, 3 proctored enterprise
+              certifications, 3 physical specification binder compendiums, and 4 audiophile cables—dispatched
+              via <strong>Form 88-B</strong>.
             </p>
             <div class="subpage-actions">
               <a href="/configure.html" class="btn btn-gold">Configure Custom System (CTO) →</a>
+              <a href="#service-parts" class="btn btn-secondary">Esoteric Service Parts (26)</a>
+              <a href="#vhs-briefings" class="btn btn-secondary">1980s VHS Archive (9)</a>
               <a href="#order-form" class="btn btn-secondary">
                 <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
                 Form 88-B Manifest (<span id="heroCartCount">0</span>)
               </a>
-              <a href="#spec-matrix" class="btn btn-secondary">Full 19-SKU Matrix</a>
+              <a href="#spec-matrix" class="btn btn-secondary">Full 45-SKU Matrix</a>
             </div>
           </div>
 
@@ -150,8 +153,9 @@
       <div class="container">
         <div class="blog-controls" style="margin-bottom:28px">
           <div class="blog-filters" role="tablist" aria-label="Filter procurement catalog by category">
-            <button class="filter-btn active" data-store-cat="all" type="button" role="tab" aria-selected="true">All Catalog Items (19)</button>
+            <button class="filter-btn active" data-store-cat="all" type="button" role="tab" aria-selected="true">All Catalog Items (45)</button>
             <button class="filter-btn" data-store-cat="hardware" type="button" role="tab" aria-selected="false">Hardware &amp; Media (9)</button>
+            <button class="filter-btn" data-store-cat="parts" type="button" role="tab" aria-selected="false">Service Parts &amp; FRUs (26)</button>
             <button class="filter-btn" data-store-cat="certification" type="button" role="tab" aria-selected="false">Certifications &amp; Exams (3)</button>
             <button class="filter-btn" data-store-cat="documentation" type="button" role="tab" aria-selected="false">Documentation &amp; Binders (3)</button>
             <button class="filter-btn" data-store-cat="audiophile" type="button" role="tab" aria-selected="false">Audiophile Cables (4)</button>
@@ -180,7 +184,10 @@
               </p>
             </div>
 
-            <a class="hw-compliance-link" href="/compliance.html#Q-TAPE-3329">Compliance documents: CE, RoHS, WEEE, carbon footprint</a>
+            <div class="hw-card-links">
+              <a class="hw-compliance-link" href="/compliance.html#Q-TAPE-3329">Compliance documents: CE, RoHS, WEEE, carbon footprint</a>
+              <a class="hw-parts-link" href="#service-parts" data-jump-parts="Q-TAPE-3329">Esoteric Service Parts (3 FRUs) →</a>
+            </div>
             <div class="hw-spec-pills">
               <span class="hw-spec-pill">q=3329 Lattice Core</span>
               <span class="hw-spec-pill">15 mK Dilution Cryostat</span>
@@ -218,7 +225,10 @@
               <h3>MYSTIFIER-9000™ 4U Rackmount XML Appliance</h3>
               <p>Dedicated hardware XML-DSig canonicalizer with glowing amber Nixie cruelty gauges, a physical brass keylock for Cruelty Level 5, and an integrated twin-reel front-panel archiver.</p>
               <div class="hw-specs">4U Steel Chassis · 1,999W Dual PSU · 12-NS ASIC · Brass Keylock</div>
-              <a class="hw-compliance-link" href="/compliance.html#ESB-9000-4U">Compliance documents: CE, RoHS, WEEE, carbon footprint</a>
+              <div class="hw-card-links">
+                <a class="hw-compliance-link" href="/compliance.html#ESB-9000-4U">Compliance documents: CE, RoHS, WEEE, carbon footprint</a>
+                <a class="hw-parts-link" href="#service-parts" data-jump-parts="ESB-9000-4U">Esoteric Service Parts (3 FRUs) →</a>
+              </div>
               <div class="hw-foot">
                 <div class="hw-price-block">
                   <span class="hw-price-label">Rackmount Appliance</span>
@@ -244,7 +254,10 @@
               <h3>SUDOKU-HSM-81™ Proof-of-Humanity Accelerator</h3>
               <p>FIPS-adjacent tamper-evident aluminum HSM featuring a live 9×9 mechanical LED Sudoku matrix on the bezel. Generates 240,000 isomorphic puzzles/sec while rejecting unpiped rows with E-6502.</p>
               <div class="hw-specs">Dual 10G SFP+ · 9×9 Amber LED Matrix · Tamper Hex Security Bolts</div>
-              <a class="hw-compliance-link" href="/compliance.html#SUDOKU-HSM-81">Compliance documents: CE, RoHS, WEEE, carbon footprint</a>
+              <div class="hw-card-links">
+                <a class="hw-compliance-link" href="/compliance.html#SUDOKU-HSM-81">Compliance documents: CE, RoHS, WEEE, carbon footprint</a>
+                <a class="hw-parts-link" href="#service-parts" data-jump-parts="SUDOKU-HSM-81">Esoteric Service Parts (3 FRUs) →</a>
+              </div>
               <div class="hw-foot">
                 <div class="hw-price-block">
                   <span class="hw-price-label">Hardware Security Module</span>
@@ -270,7 +283,10 @@
               <h3>TYPE-APL-1979™ Mechanical Middleware Keyboard</h3>
               <p>4.2 kg buckling-spring workstation keyboard featuring luminous amber APL2 glyphs (<code>⍴ ⍳ ⌽ ⍒ ⎕</code>) and a giant crimson "200 OK FAULT" slam key for executive middleware authoring.</p>
               <div class="hw-specs">4.2 kg Buckling Spring · PS/2 + AT DIN-5 · Native APL2 Legend Set</div>
-              <a class="hw-compliance-link" href="/compliance.html#TYPE-APL-1979">Compliance documents: CE, RoHS, WEEE, carbon footprint</a>
+              <div class="hw-card-links">
+                <a class="hw-compliance-link" href="/compliance.html#TYPE-APL-1979">Compliance documents: CE, RoHS, WEEE, carbon footprint</a>
+                <a class="hw-parts-link" href="#service-parts" data-jump-parts="TYPE-APL-1979">Esoteric Service Parts (3 FRUs) →</a>
+              </div>
               <div class="hw-foot">
                 <div class="hw-price-block">
                   <span class="hw-price-label">Middleware Peripheral</span>
@@ -296,7 +312,10 @@
               <h3>EBCDIC-037-PRO™ Parallel-Port BOM Injector</h3>
               <p>Smoked-amber DB-25 Centronics hardware dongle that physically injects <code>EF BB BF</code> + <code>0E 0F</code> Shift-Out/Shift-In bytes into every outbound TCP stream. Warranty void upon valid JSON.</p>
               <div class="hw-specs">Gold-Plated DB-25 Parallel · Zero USB Support · 3 Emerald Status LEDs</div>
-              <a class="hw-compliance-link" href="/compliance.html#CP037-DB25">Compliance documents: CE, RoHS, WEEE, carbon footprint</a>
+              <div class="hw-card-links">
+                <a class="hw-compliance-link" href="/compliance.html#CP037-DB25">Compliance documents: CE, RoHS, WEEE, carbon footprint</a>
+                <a class="hw-parts-link" href="#service-parts" data-jump-parts="CP037-DB25">Esoteric Service Parts (3 FRUs) →</a>
+              </div>
               <div class="hw-foot">
                 <div class="hw-price-block">
                   <span class="hw-price-label">Inline Encoding Key</span>
@@ -322,7 +341,10 @@
               <h3>ONTOLOGY-2U™ W3C Web 3.0 OWL 2 Tableaux Reasoner</h3>
               <p>Dedicated 2U Semantic Web 3.0 chassis validating <code>http://www.w3.org/2002/07/owl#</code> RDF/XML graphs and <code>&lt;owl:Restriction&gt;</code> axioms at line rate. Physically trips a breaker on blockchain impostors (<code>E-4504</code>).</p>
               <div class="hw-specs">2U Aluminum Rack · HermiT/Pellet ASIC · Fiber SFP+ · Triple-Graph LEDs</div>
-              <a class="hw-compliance-link" href="/compliance.html#OWL-REAS-2U">Compliance documents: CE, RoHS, WEEE, carbon footprint</a>
+              <div class="hw-card-links">
+                <a class="hw-compliance-link" href="/compliance.html#OWL-REAS-2U">Compliance documents: CE, RoHS, WEEE, carbon footprint</a>
+                <a class="hw-parts-link" href="#service-parts" data-jump-parts="OWL-REAS-2U">Esoteric Service Parts (3 FRUs) →</a>
+              </div>
               <div class="hw-foot">
                 <div class="hw-price-block">
                   <span class="hw-price-label">Semantic Web 3.0 Appliance</span>
@@ -348,7 +370,10 @@
               <h3>SAP-IDOC-1063™ Tractor-Feed Greenbar Line Printer</h3>
               <p>132-column industrial impact line printer calibrated exclusively to print exact 524-byte <code>EDI_DC40</code> and 1,063-byte <code>EDI_DD40</code> <code>SDATA</code> segments onto continuous perforated greenbar fanfold paper at 98 dB.</p>
               <div class="hw-specs">132-Col Tractor Feed · Client MANDT 800 Ready · Centronics Parallel · 98 dB</div>
-              <a class="hw-compliance-link" href="/compliance.html#IDOC-PRT-1063">Compliance documents: CE, RoHS, WEEE, carbon footprint</a>
+              <div class="hw-card-links">
+                <a class="hw-compliance-link" href="/compliance.html#IDOC-PRT-1063">Compliance documents: CE, RoHS, WEEE, carbon footprint</a>
+                <a class="hw-parts-link" href="#service-parts" data-jump-parts="IDOC-PRT-1063">Esoteric Service Parts (3 FRUs) →</a>
+              </div>
               <div class="hw-foot">
                 <div class="hw-price-block">
                   <span class="hw-price-label">SAP Impact Peripheral</span>
@@ -374,7 +399,10 @@
               <h3>FAX-GATEWAY-G3™ Group 3 Compliance Transceiver</h3>
               <p>2U rackmount 14.4 kbps thermal facsimile appliance dedicated to outbound SOC 2 Type II report delivery, inbound GDPR EBCDIC-037 erasure intake, and mandatory audible 1994 carrier-tone handshake verification.</p>
               <div class="hw-specs">2U Steel Rack · Dual RJ-11 PSTN · 14.4 kbps V.17 · Thermal Roll Feeder</div>
-              <a class="hw-compliance-link" href="/compliance.html#FAX-SOC2-G3">Compliance documents: CE, RoHS, WEEE, carbon footprint</a>
+              <div class="hw-card-links">
+                <a class="hw-compliance-link" href="/compliance.html#FAX-SOC2-G3">Compliance documents: CE, RoHS, WEEE, carbon footprint</a>
+                <a class="hw-parts-link" href="#service-parts" data-jump-parts="FAX-SOC2-G3">Esoteric Service Parts (3 FRUs) →</a>
+              </div>
               <div class="hw-foot">
                 <div class="hw-price-block">
                   <span class="hw-price-label">Compliance Transceiver</span>
@@ -400,7 +428,10 @@
               <h3>Certified 1600 BPI 9-Track Magnetic Tape Vault (10-Pack)</h3>
               <p>Ten factory-degaussed 2,400-foot 1600 BPI open-reel magnetic tapes engineered for write-only Trace Oracle archival after Lookup #3 (<code>E-9001</code>). Pre-labeled for Kouvola Sub-Basement 4B shelving.</p>
               <div class="hw-specs">10× 10.5-Inch Open Reels · 1600 BPI Phase-Encoded · Write-Protect Rings</div>
-              <a class="hw-compliance-link" href="/compliance.html#TAPE-REEL-1600">Compliance documents: CE, RoHS, WEEE, carbon footprint</a>
+              <div class="hw-card-links">
+                <a class="hw-compliance-link" href="/compliance.html#TAPE-REEL-1600">Compliance documents: CE, RoHS, WEEE, carbon footprint</a>
+                <a class="hw-parts-link" href="#service-parts" data-jump-parts="TAPE-REEL-1600">Esoteric Service Parts (2 FRUs) →</a>
+              </div>
               <div class="hw-foot">
                 <div class="hw-price-block">
                   <span class="hw-price-label">Archival Media 10-Pack</span>
@@ -414,6 +445,26 @@
             </div>
           </article>
         </div>
+        </div>
+
+        <!-- Esoteric Service Parts & Field Replaceable Units (FRU) -->
+        <div id="service-parts" data-catalog-group="parts" style="margin-top:52px">
+          <div class="section-head" style="margin-bottom:20px">
+            <h2>Esoteric Service Parts &amp; Field Replaceable Units (FRUs)</h2>
+            <p>
+              Keep every appliance calibrated to 1987–1999 hostility tolerances. Select a parent hardware device below
+              to inspect its certified hydrocoptic marzelvanes, Exc-C14N girdlesprings, anti-blockchain trip coils,
+              98 dB hammer banks, and hydraulic slam switches—all requisitionable directly on Form 88-B.
+            </p>
+          </div>
+
+          <div id="partsDeviceFilters" class="parts-device-filters" role="group" aria-label="Filter esoteric service parts by parent hardware device"></div>
+
+          <div id="servicePartsGrid" class="fru-grid" aria-live="polite">
+            <noscript>
+              <p>Enable JavaScript to browse and add all 26 device-specific Field Replaceable Units (FRUs) to Form 88-B.</p>
+            </noscript>
+          </div>
         </div>
 
         <!-- Enterprise Certifications & Proctored Exams -->
@@ -698,12 +749,61 @@
       </div>
     </section>
 
-    <!-- Enterprise Hardware Specification Matrix -->
-    <section id="spec-matrix" class="section alt-bg">
+    <!-- 1980s Corporate VHS Hardware & Service Parts Briefings -->
+    <section id="vhs-briefings" class="section alt-bg">
       <div class="container">
         <div class="section-head">
-          <h2>Complete 19-SKU Enterprise Procurement Specification Matrix</h2>
-          <p>Compare hardware appliances, archival tape media, proctored architect certifications, and ring-bound documentation compendiums across GSA Schedule GS-35F-1999.</p>
+          <h2>1980s VHS Corporate Archive: Briefings, Testimonials &amp; Tech Deep Dives</h2>
+          <p>
+            Digitized directly from Kouvola Sub-Basement 4B Betacam &amp; VHS-SP master cassettes (1985–1989) and streaming
+            on the official <a href="https://www.youtube.com/channel/UCBRXhHq-qJ3JBlztvT6UCYg" target="_blank" rel="noopener noreferrer"><strong>API Mystifier Corporation YouTube Channel ↗</strong></a>.
+            Filter across <strong>5 product briefings</strong>, <strong>2 Fortune-500 customer testimonials</strong>, and
+            <strong>2 technical deep dives</strong>.
+          </p>
+        </div>
+
+        <div class="vhs-cat-filters" data-vhs-cats role="group" aria-label="Filter 1980s VHS archive by category"></div>
+
+        <div class="vhs-theater-layout" data-vhs-theater>
+          <div class="vhs-deck-card">
+            <div class="vhs-deck-bar">
+              <span class="vhs-deck-led">VCR-87 HI-FI STEREO · SP</span>
+              <span class="vhs-deck-title" data-vhs-title>PRODUCT BRIEFING · TAPE #87-01 · OCT 14 1987 · SP</span>
+            </div>
+            <div class="vhs-screen-wrap">
+              <iframe
+                class="vhs-yt-embed"
+                data-vhs-iframe
+                src="https://www.youtube-nocookie.com/embed/Bzlo8371XLU?rel=0&amp;modestbranding=1"
+                title="The MYSTIFIER-9000™ &amp; Q-TAPE-3329™ Retro-Encabulation Briefing"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                referrerpolicy="strict-origin-when-cross-origin"
+                allowfullscreen
+              ></iframe>
+            </div>
+            <div class="vhs-deck-footer">
+              <div class="vhs-presenter-line">
+                <strong data-vhs-presenter>Chuck "Synergy" Henderson — Principal Director, Interoperability Friction (1987)</strong>
+                <span data-vhs-desc>Chuck explains how six hydrocoptic lattice marzelvanes and a Helium-3 panendermic capstan eliminate RESTful side-fumbling forever.</span>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <a class="btn btn-secondary btn-sm" data-vhs-yt-link href="https://www.youtube.com/watch?v=Bzlo8371XLU" target="_blank" rel="noopener noreferrer">Watch on YouTube ↗</a>
+                <a class="btn btn-gold btn-sm" data-vhs-cta href="#service-parts">Order Featured Hardware &amp; Marzelvanes →</a>
+              </div>
+            </div>
+          </div>
+
+          <div class="vhs-tape-list" data-vhs-list role="group" aria-label="Select a 1980s VHS corporate cassette"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Enterprise Hardware Specification Matrix -->
+    <section id="spec-matrix" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>Complete 45-SKU Enterprise Procurement &amp; Service Parts Matrix</h2>
+          <p>Compare hardware appliances, 26 esoteric Field Replaceable Units (FRUs), archival tape media, proctored architect certifications, ring-bound compendiums, and audiophile cables across GSA Schedule GS-35F-1999.</p>
         </div>
 
         <div class="matrix-wrap">
@@ -714,11 +814,11 @@
                 <th>Catalog Item</th>
                 <th>Category</th>
                 <th>Primary Deliverable / Acceleration</th>
-                <th>Delivery / Format</th>
+                <th>Delivery / Service Interval</th>
                 <th class="col-featured">List Price</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody id="specMatrixBody">
               <tr>
                 <td><code>Q-TAPE-3329</code></td>
                 <td><strong>Q-TAPE-3329™ Cryo Archiver</strong></td>
@@ -1083,6 +1183,8 @@
     </div>
   </footer>
 
-  <script src="/marketplace.js?v=20261128p"></script>
+  <script src="/parts-data.js?v=20261202v"></script>
+  <script src="/marketplace.js?v=20261202v"></script>
+  <script src="/vhs-theater.js?v=20261202yt"></script>
 </body>
 </html>

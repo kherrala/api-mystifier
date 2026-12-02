@@ -285,6 +285,21 @@
     },
   };
 
+  // Register all esoteric service parts (FRUs) from parts-data.js into the live Form 88-B catalog.
+  const SERVICE_PARTS = Array.isArray(window.API_MYSTIFIER_SERVICE_PARTS)
+    ? window.API_MYSTIFIER_SERVICE_PARTS
+    : [];
+  SERVICE_PARTS.forEach((p) => {
+    CATALOG[p.sku] = {
+      sku: p.sku,
+      category: "parts",
+      deviceSku: p.deviceSku,
+      name: `[FRU] ${p.name}`,
+      price: p.price,
+      img: p.deviceImg,
+    };
+  });
+
   let activePromoCode = "";
   const promoInputEl = document.getElementById("orderPromoCode");
   const promoStatusEl = document.getElementById("promoStatus");
@@ -426,7 +441,7 @@
     renderCart();
   }
 
-  document.querySelectorAll(".hw-add").forEach((btn) => {
+  function bindAddButton(btn) {
     btn.addEventListener("click", () => {
       const sku = btn.dataset.sku;
       addSku(sku);
@@ -438,7 +453,115 @@
         btn.classList.remove("btn-emerald");
       }, 950);
     });
-  });
+  }
+
+  document.querySelectorAll(".hw-add").forEach(bindAddButton);
+
+  // Render Esoteric Service Parts (FRU) catalog & per-device filter
+  const servicePartsGridEl = document.getElementById("servicePartsGrid");
+  const partsDeviceFiltersEl = document.getElementById("partsDeviceFilters");
+  const specMatrixBodyEl = document.getElementById("specMatrixBody");
+  let activePartsDevice = "all";
+
+  function renderServiceParts(deviceSku, highlightMatch = false) {
+    if (!servicePartsGridEl) return;
+    activePartsDevice = deviceSku || "all";
+    if (partsDeviceFiltersEl) {
+      partsDeviceFiltersEl.querySelectorAll("[data-parts-device]").forEach((b) => {
+        const isAct = b.dataset.partsDevice === activePartsDevice;
+        b.classList.toggle("active", isAct);
+        b.setAttribute("aria-pressed", String(isAct));
+      });
+    }
+    const list = activePartsDevice === "all"
+      ? SERVICE_PARTS
+      : SERVICE_PARTS.filter((p) => p.deviceSku === activePartsDevice);
+
+    servicePartsGridEl.innerHTML = "";
+    list.forEach((part) => {
+      const card = document.createElement("article");
+      card.className = highlightMatch && activePartsDevice !== "all" ? "fru-card fru-highlight" : "fru-card";
+      card.id = `fru-${part.sku}`;
+      card.innerHTML = `
+        <div class="fru-meta-bar">
+          <span class="fru-meta-sku">${part.sku}</span>
+          <span class="fru-meta-interval">${part.interval}</span>
+        </div>
+        <div class="fru-body">
+          <div class="fru-device-row">
+            <img class="fru-device-thumb" src="${part.deviceImg}" width="44" height="28" loading="lazy" alt="" aria-hidden="true" />
+            <div class="fru-device-label">FOR: ${part.deviceSku} · ${part.deviceName}</div>
+          </div>
+          <h3>${part.name}</h3>
+          <p>${part.desc}</p>
+          <div class="fru-specs">${part.specs}</div>
+          <div class="fru-foot">
+            <div class="hw-price-block">
+              <span class="hw-price-label">Certified FRU Spare</span>
+              <span class="hw-price">$${part.price.toLocaleString("en-US")}</span>
+            </div>
+            <button class="btn btn-primary btn-sm hw-add" data-sku="${part.sku}" type="button">
+              <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              Add FRU
+            </button>
+          </div>
+        </div>
+      `;
+      servicePartsGridEl.appendChild(card);
+      const addBtn = card.querySelector(".hw-add");
+      if (addBtn) bindAddButton(addBtn);
+    });
+  }
+
+  if (partsDeviceFiltersEl && SERVICE_PARTS.length > 0) {
+    const deviceOrder = [];
+    const deviceCounts = new Map();
+    SERVICE_PARTS.forEach((p) => {
+      if (!deviceCounts.has(p.deviceSku)) {
+        deviceOrder.push(p.deviceSku);
+        deviceCounts.set(p.deviceSku, 0);
+      }
+      deviceCounts.set(p.deviceSku, deviceCounts.get(p.deviceSku) + 1);
+    });
+
+    const allBtn = document.createElement("button");
+    allBtn.type = "button";
+    allBtn.className = "parts-device-btn active";
+    allBtn.dataset.partsDevice = "all";
+    allBtn.setAttribute("aria-pressed", "true");
+    allBtn.textContent = `All Devices (${SERVICE_PARTS.length})`;
+    allBtn.addEventListener("click", () => renderServiceParts("all"));
+    partsDeviceFiltersEl.appendChild(allBtn);
+
+    deviceOrder.forEach((dSku) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "parts-device-btn";
+      btn.dataset.partsDevice = dSku;
+      btn.setAttribute("aria-pressed", "false");
+      btn.textContent = `${dSku} (${deviceCounts.get(dSku)})`;
+      btn.addEventListener("click", () => renderServiceParts(dSku));
+      partsDeviceFiltersEl.appendChild(btn);
+    });
+
+    renderServiceParts("all");
+  }
+
+  // Append Esoteric Service Parts rows into the Enterprise Specification Matrix
+  if (specMatrixBodyEl && SERVICE_PARTS.length > 0) {
+    SERVICE_PARTS.forEach((part) => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td><code>${part.sku}</code></td>
+        <td><strong>${part.name}</strong></td>
+        <td>Service Part (${part.deviceSku})</td>
+        <td>${part.specs.split("·")[0].trim()}</td>
+        <td>${part.interval}</td>
+        <td class="col-featured">$${part.price.toLocaleString("en-US")}</td>
+      `;
+      specMatrixBodyEl.appendChild(tr);
+    });
+  }
 
   document.getElementById("btnClearCart").addEventListener("click", () => {
     cart.clear();
@@ -448,22 +571,34 @@
   // Category filter buttons on Procurement Catalog
   const catButtons = document.querySelectorAll("[data-store-cat]");
   const catalogSections = document.querySelectorAll("[data-catalog-group]");
-  if (catButtons.length > 0) {
-    catButtons.forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const selected = btn.dataset.storeCat;
-        catButtons.forEach((b) => {
-          const isAct = b === btn;
-          b.classList.toggle("active", isAct);
-          b.setAttribute("aria-selected", String(isAct));
-        });
-        catalogSections.forEach((sec) => {
-          const group = sec.dataset.catalogGroup;
-          sec.style.display = selected === "all" || group === selected ? "" : "none";
-        });
-      });
+  function selectStoreCategory(selected) {
+    catButtons.forEach((b) => {
+      const isAct = b.dataset.storeCat === selected;
+      b.classList.toggle("active", isAct);
+      b.setAttribute("aria-selected", String(isAct));
+    });
+    catalogSections.forEach((sec) => {
+      const group = sec.dataset.catalogGroup;
+      sec.style.display = selected === "all" || group === selected ? "" : "none";
     });
   }
+  if (catButtons.length > 0) {
+    catButtons.forEach((btn) => {
+      btn.addEventListener("click", () => selectStoreCategory(btn.dataset.storeCat));
+    });
+  }
+
+  // Per-device "Esoteric Service Parts →" jump links on hardware cards
+  document.querySelectorAll("[data-jump-parts]").forEach((link) => {
+    link.addEventListener("click", (e) => {
+      e.preventDefault();
+      const targetDevice = link.dataset.jumpParts;
+      selectStoreCategory("parts");
+      renderServiceParts(targetDevice, true);
+      const sec = document.getElementById("service-parts");
+      if (sec) sec.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  });
 
   // Promo code apply button
   const applyPromoBtn = document.getElementById("btnApplyPromo");
@@ -499,11 +634,16 @@
     applyPromoBtn.addEventListener("click", () => applyPromo(promoInputEl.value));
   }
 
-  // Support deep links like /marketplace.html?add=Q-TAPE-3329 or CTO /marketplace.html?build=SKU1,SKU2&promo=BLACKFRIDAY1999
+  // Support deep links like /marketplace.html?add=Q-TAPE-3329, ?parts=Q-TAPE-3329, or CTO /marketplace.html?build=SKU1,SKU2&promo=BLACKFRIDAY1999
   const params = new URLSearchParams(window.location.search);
   const preBuild = (params.get("build") || "").trim();
   const prePromo = (params.get("promo") || "").trim();
   const preAdd = (params.get("add") || "").toUpperCase();
+  const preParts = (params.get("parts") || "").trim().toUpperCase();
+  if (preParts) {
+    selectStoreCategory("parts");
+    renderServiceParts(preParts, true);
+  }
   if (preBuild) {
     preBuild.split(",").forEach((s) => {
       const sku = s.trim().toUpperCase();
